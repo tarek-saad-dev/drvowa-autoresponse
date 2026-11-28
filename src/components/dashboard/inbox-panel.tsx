@@ -491,8 +491,7 @@ export function InboxPanel({
   const previousMessageKey = useRef("");
   const restoringOlder = useRef<{ height: number; top: number } | null>(null);
 
-  const selected = conversations.find(c => c.conversationId === selectedId)
-    ?? (selectedSnapshot?.conversationId === selectedId ? selectedSnapshot : null);
+  const selected = selectedSnapshot?.conversationId === selectedId ? selectedSnapshot : conversations.find(c => c.conversationId === selectedId) ?? null;
   const draft = selectedId ? drafts[selectedId] ?? "" : "";
   const status = selected ? conversationStatus(selected) : null;
 
@@ -536,7 +535,7 @@ export function InboxPanel({
       if (requestId !== listRequestRef.current) return;
       const latest = serializeConversations(data.conversations ?? []);
       if(data.resetRevision!==undefined && data.resetRevision!==resetRevisionRef.current && (resetRevisionRef.current!==undefined || data.resetRevision!==null)){
-        resetRevisionRef.current=data.resetRevision;setConversations(latest);selectedIdRef.current=null;setSelectedId(null);setSelectedSnapshot(null);setMessages([]);setDrafts({});setDetailsOpen(false);setMobileThread(false);setPrivacySelection(null);setCounts(data.counts??{total:0,unread:0});setCursor(data.nextCursor??null);setHasMore(Boolean(data.hasMore));return;
+        browsingOlderRef.current=false;setBrowsingOlder(false);resetRevisionRef.current=data.resetRevision;setConversations(latest);selectedIdRef.current=null;setSelectedId(null);setSelectedSnapshot(null);setMessages([]);setDrafts({});setDetailsOpen(false);setMobileThread(false);setPrivacySelection(null);setCounts(data.counts??{total:0,unread:0});setCursor(data.nextCursor??null);setHasMore(Boolean(data.hasMore));return;
       }
       if(data.resetRevision!==undefined)resetRevisionRef.current=data.resetRevision;
       setConversations(prev => {
@@ -554,6 +553,7 @@ export function InboxPanel({
         for (const row of latest) byId.set(row.conversationId, row);
         return sortRows([...byId.values()]);
       });
+      if (requestedSelectedId && requestedSelectedId === selectedIdRef.current && data.selectedConversation === null) setConversations(prev=>prev.filter(c=>c.conversationId!==requestedSelectedId));
       if (data.counts) setCounts(data.counts);
       const updatedSelection = latest.find(c => c.conversationId === selectedIdRef.current);
       if (updatedSelection) setSelectedSnapshot(updatedSelection);
@@ -573,6 +573,10 @@ export function InboxPanel({
       if (requestId === listRequestRef.current) setLoadingList(false);
     }
   }, [filter, debouncedSearch, initialSelectedId]);
+
+  const refreshListRef = useRef(loadFirstPage);
+  useEffect(() => { refreshListRef.current=loadFirstPage; }, [loadFirstPage]);
+  const refreshAfterAction = useCallback(() => refreshListRef.current(false), []);
 
   const loadNextPage = useCallback(async () => {
     if (!hasMore || !cursor || loadingMore || loadingList || listBusyRef.current) return;
@@ -807,12 +811,12 @@ export function InboxPanel({
         setSelectedSnapshot(prev => prev?.conversationId === id
           ? { ...prev, hasOpenEscalation: true, aiMode: "HUMAN_PAUSED", aiPauseReason: "ESCALATION" } : prev);
         if (data.created) setCounts(prev => ({ ...prev, followUp: (prev.followUp ?? 0) + 1 }));
-        void loadFirstPage();
       }
+      void refreshAfterAction();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تصعيد المحادثة");
     } finally { setEscalating(false); }
-  }, [escalating, loadFirstPage]);
+  }, [escalating, refreshAfterAction]);
 
   const updateEscalation = useCallback(async (status: "ACKNOWLEDGED" | "RESOLVED") => {
     const id = selectedIdRef.current;
@@ -842,11 +846,11 @@ export function InboxPanel({
         setNotice(status === "RESOLVED"
           ? "تم إغلاق حالة التدخل. تقدر ترجع البوت من أعلى المحادثة لما تكون جاهز."
           : "تم تأكيد استلام الحالة. صاحب البيزنس يعرف إنها قيد المتابعة.");
-        void loadFirstPage();
       }
+      void refreshAfterAction();
     } catch (err) { setError(err instanceof Error ? err.message : "تعذر تحديث التصعيد"); }
     finally { setEscalating(false); }
-  }, [loadFirstPage, fetchEscalation]);
+  }, [refreshAfterAction, fetchEscalation]);
 
   const loadOlder = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -1043,7 +1047,7 @@ export function InboxPanel({
         lastMessageAtUtc: new Date().toISOString(),
       })));
       await loadMessages(id, true);
-      void loadFirstPage();
+      void refreshAfterAction();
       shouldStickBottom.current = true;
       scrollToBottom();
     } catch (err) {
@@ -1051,7 +1055,7 @@ export function InboxPanel({
     } finally {
       setSending(false);
     }
-  }, [drafts, sending, whatsappSendReady, loadMessages, scrollToBottom, loadFirstPage]);
+  }, [drafts, sending, whatsappSendReady, loadMessages, scrollToBottom, refreshAfterAction]);
 
   const resumeAi = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -1092,11 +1096,11 @@ export function InboxPanel({
             : result?.reason === "STALE_INBOUND"
               ? "البوت رجع. الرسالة السابقة قديمة ومش هيرد عليها تلقائيًا."
               : "الرد الآلي رجع للمحادثة. مفيش رد جديد اتجدول.");
-      void loadFirstPage();
+      void refreshAfterAction();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تشغيل الموظف الذكي");
     } finally { setResuming(false); }
-  }, [conversations, resuming, loadFirstPage]);
+  }, [conversations, resuming, refreshAfterAction]);
 
   const resumeAllAi = useCallback(async () => {
     if (resumingAll || !canResumeAll) return;
@@ -1137,9 +1141,9 @@ export function InboxPanel({
     if (!response.ok) throw new Error(mapUserFacingError(data, "تعذر متابعة حالة الرد"));
     if (selectedIdRef.current !== id) return null;
     setNotice(aiDeliveryNotice(data.job ?? null));
-    if (data.job?.status === "SENT") { void loadMessages(id, true); void loadFirstPage(); }
+    if (data.job?.status === "SENT") { void loadMessages(id, true); void refreshAfterAction(); }
     return data.job ?? null;
-  }, [loadMessages, loadFirstPage]);
+  }, [loadMessages, refreshAfterAction]);
 
   useEffect(() => {
     if (!trackedReply) return;
