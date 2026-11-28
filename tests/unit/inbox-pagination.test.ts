@@ -15,6 +15,7 @@ vi.mock("@/lib/db", () => ({
 
 import {
   countConversationsForBusiness,
+  countReviewConversationsForBusiness,
   listConversationsForBusiness,
   listMessagesForConversation,
 } from "@/modules/messaging/repository";
@@ -121,5 +122,27 @@ describe("OTP activity in inbox timeline", () => {
     const [statement] = mocks.query.mock.calls[0];
     expect(statement).toContain("FROM InboxTimeline");
     expect(statement).toContain("MessageID < @beforeMessageId");
+  });
+});
+
+
+describe("global inbox review queue", () => {
+  it("uses the same scoped predicate for the review count and paginated list", async () => {
+    mocks.query.mockReset(); mocks.query.mockResolvedValueOnce({recordset:[{ReviewCount:71}]}).mockResolvedValueOnce({recordset:[]});
+    expect(await countReviewConversationsForBusiness({businessId})).toBe(71);
+    await listConversationsForBusiness({businessId,filter:"REVIEW",limit:60,search:"test"});
+    const [countSql,listSql]=mocks.query.mock.calls.map(c=>c[0] as string);
+    for(const statement of [countSql,listSql]) {
+      expect(statement).toContain("WHERE c.BusinessID = @businessId");
+      expect(statement).toContain("VwPrivacyVisibleConversation");
+      expect(statement).toContain("N'IN_PROGRESS',N'WAITING_CUSTOMER'");
+      expect(statement).toContain("s.AutoReplyEnabled=1");
+      expect(statement).toContain("N'AI_DISABLED',N'AI_DISABLED_BEFORE_SEND'");
+      expect(statement).toContain("mo.TextContent<>@otpMarker");
+      expect(statement).toContain("@reviewNow");
+    }
+    expect(countSql).not.toContain("TOP (@limit)");
+    expect(listSql).toContain("TOP (@limit)");
+    expect(listSql).toContain("CHARINDEX(@search");
   });
 });

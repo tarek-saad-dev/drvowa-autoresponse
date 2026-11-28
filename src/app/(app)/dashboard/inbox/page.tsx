@@ -20,6 +20,7 @@ const INBOX_FILTERS = new Set([
   "UNREAD",
   "HUMAN",
   "FOLLOW_UP",
+  "REVIEW",
   "AUTO",
   "ARCHIVED",
   "PINNED",
@@ -40,6 +41,7 @@ export default async function InboxPage({ searchParams }: {
       | "UNREAD"
       | "HUMAN"
       | "FOLLOW_UP"
+      | "REVIEW"
       | "AUTO"
       | "ARCHIVED"
       | "PINNED"
