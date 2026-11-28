@@ -37,6 +37,8 @@ export async function GET(request: Request) {
       before = { at: new Date(beforeAt), conversationId: beforeId };
     }
 
+    const selectedId = url.searchParams.get("selectedId");
+    if (selectedId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedId)) return jsonError("Invalid selected conversation",400);
     const revision = await getWorkspaceResetRevision(businessId);
     const [batch, counts] = await Promise.all([
       listInboxConversations({
@@ -45,10 +47,12 @@ export async function GET(request: Request) {
       getInboxConversationCounts({ businessId }),
     ]);
     const conversations = batch.slice(0, pageSize);
+    const selectedConversation = selectedId ? (conversations.find(c=>c.conversationId.toLowerCase()===selectedId.toLowerCase()) ?? (await listInboxConversations({businessId,conversationId:selectedId,limit:1}))[0] ?? null) : undefined;
     const hasMore = batch.length > pageSize;
     const last = conversations.at(-1);
     return jsonOk({
       conversations,
+      ...(selectedId ? {selectedConversation} : {}),
       resetRevision: revision?.id ?? null,
       counts,
       hasMore,

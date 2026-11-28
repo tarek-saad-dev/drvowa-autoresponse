@@ -403,6 +403,7 @@ export function InboxPanel({
   const [cursor, setCursor] = useState<ConversationCursor | null>(initialCursor);
   const [loadingList, setLoadingList] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [browsingOlder, setBrowsingOlder] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
@@ -473,13 +474,14 @@ export function InboxPanel({
   const [error, setError] = useState<string | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
 
-  const selectedIdRef = useRef<string | null>(null);
+  const selectedIdRef = useRef<string | null>(initialSelectedId ?? null);
   const initialDeepLinkOpened = useRef<string | null>(null);
   const mobileThreadRef = useRef(false);
   const readWatermarksRef = useRef<Map<string, string>>(new Map());
   const listRequestRef = useRef(0);
   const resetRevisionRef = useRef<string|null|undefined>(initialResetRevision);
   const listBusyRef = useRef(false);
+  const browsingOlderRef = useRef(false);
   const listScroller = useRef<HTMLDivElement | null>(null);
   const listSentinel = useRef<HTMLDivElement | null>(null);
   const messageScroller = useRef<HTMLDivElement | null>(null);
@@ -489,8 +491,7 @@ export function InboxPanel({
   const previousMessageKey = useRef("");
   const restoringOlder = useRef<{ height: number; top: number } | null>(null);
 
-  const selected = conversations.find(c => c.conversationId === selectedId)
-    ?? (selectedSnapshot?.conversationId === selectedId ? selectedSnapshot : null);
+  const selected = selectedSnapshot?.conversationId === selectedId ? selectedSnapshot : conversations.find(c => c.conversationId === selectedId) ?? null;
   const draft = selectedId ? drafts[selectedId] ?? "" : "";
   const status = selected ? conversationStatus(selected) : null;
 
@@ -510,11 +511,14 @@ export function InboxPanel({
 
   const loadFirstPage = useCallback(async (silent = false) => {
     const requestId = ++listRequestRef.current;
+    const requestedSelectedId = selectedIdRef.current;
+    const workQueue = filter === "REVIEW" || filter === "FOLLOW_UP";
     if (!silent) setLoadingList(true);
     try {
       const params = new URLSearchParams({
         limit: String(LIST_PAGE_SIZE), filter, search: debouncedSearch,
       });
+      if (requestedSelectedId) params.set("selectedId", requestedSelectedId);
       const response = await fetch("/api/inbox/conversations?" + params.toString(), {
         credentials: "same-origin", cache: "no-store",
       });
@@ -522,6 +526,7 @@ export function InboxPanel({
         conversations?: Array<ConversationRow & { lastMessageAtUtc: Date | string | null }>;
         counts?: Counts;
         resetRevision?: string|null;
+        selectedConversation?: ConversationRow | null;
         hasMore?: boolean;
         nextCursor?: ConversationCursor | null;
         error?: string;
@@ -530,10 +535,11 @@ export function InboxPanel({
       if (requestId !== listRequestRef.current) return;
       const latest = serializeConversations(data.conversations ?? []);
       if(data.resetRevision!==undefined && data.resetRevision!==resetRevisionRef.current && (resetRevisionRef.current!==undefined || data.resetRevision!==null)){
-        resetRevisionRef.current=data.resetRevision;setConversations(latest);selectedIdRef.current=null;setSelectedId(null);setSelectedSnapshot(null);setMessages([]);setDrafts({});setDetailsOpen(false);setMobileThread(false);setPrivacySelection(null);setCounts(data.counts??{total:0,unread:0});setCursor(data.nextCursor??null);setHasMore(Boolean(data.hasMore));return;
+        browsingOlderRef.current=false;setBrowsingOlder(false);resetRevisionRef.current=data.resetRevision;setConversations(latest);selectedIdRef.current=null;setSelectedId(null);setSelectedSnapshot(null);setMessages([]);setDrafts({});setDetailsOpen(false);setMobileThread(false);setPrivacySelection(null);setCounts(data.counts??{total:0,unread:0});setCursor(data.nextCursor??null);setHasMore(Boolean(data.hasMore));return;
       }
       if(data.resetRevision!==undefined)resetRevisionRef.current=data.resetRevision;
       setConversations(prev => {
+        if (workQueue) return latest;
         if (!silent) {
           // Preserve the selected deep-link target even when it predates the
           // most recent page or is archived and absent from the active filter.
@@ -547,10 +553,17 @@ export function InboxPanel({
         for (const row of latest) byId.set(row.conversationId, row);
         return sortRows([...byId.values()]);
       });
+      if (requestedSelectedId && requestedSelectedId === selectedIdRef.current && data.selectedConversation === null) setConversations(prev=>prev.filter(c=>c.conversationId!==requestedSelectedId));
       if (data.counts) setCounts(data.counts);
       const updatedSelection = latest.find(c => c.conversationId === selectedIdRef.current);
       if (updatedSelection) setSelectedSnapshot(updatedSelection);
-      if (!silent) {
+      else if (requestedSelectedId && requestedSelectedId === selectedIdRef.current && data.selectedConversation) {
+        setSelectedSnapshot(serializeConversations([data.selectedConversation])[0] ?? null);
+      } else if (requestedSelectedId && requestedSelectedId === selectedIdRef.current && data.selectedConversation === null) {
+        setSelectedSnapshot(null); selectedIdRef.current=null; setSelectedId(null); setMessages([]); setMobileThread(false); setDetailsOpen(false);
+      }
+      if (!silent || workQueue) {
+        browsingOlderRef.current=false; setBrowsingOlder(false);
         setCursor(data.nextCursor ?? null);
         setHasMore(Boolean(data.hasMore));
       }
@@ -560,6 +573,10 @@ export function InboxPanel({
       if (requestId === listRequestRef.current) setLoadingList(false);
     }
   }, [filter, debouncedSearch, initialSelectedId]);
+
+  const refreshListRef = useRef(loadFirstPage);
+  useEffect(() => { refreshListRef.current=loadFirstPage; }, [loadFirstPage]);
+  const refreshAfterAction = useCallback(() => refreshListRef.current(false), []);
 
   const loadNextPage = useCallback(async () => {
     if (!hasMore || !cursor || loadingMore || loadingList || listBusyRef.current) return;
@@ -584,6 +601,7 @@ export function InboxPanel({
       if (!response.ok) throw new Error(mapUserFacingError(data, "تعذر تحميل محادثات أكثر"));
       if (requestId !== listRequestRef.current) return;
       const next = serializeConversations(data.conversations ?? []);
+      if (filter === "REVIEW" || filter === "FOLLOW_UP") { browsingOlderRef.current=true; setBrowsingOlder(true); }
       setConversations(prev => {
         const known = new Set(prev.map(c => c.conversationId));
         return sortRows([...prev, ...next.filter(c => !known.has(c.conversationId))]);
@@ -616,6 +634,7 @@ export function InboxPanel({
     listRequestRef.current += 1;
     setCursor(null);
     setHasMore(false);
+    browsingOlderRef.current=false; setBrowsingOlder(false);
     setConversations([]);
     listScroller.current?.scrollTo({ top: 0 });
     void loadFirstPage();
@@ -793,10 +812,11 @@ export function InboxPanel({
           ? { ...prev, hasOpenEscalation: true, aiMode: "HUMAN_PAUSED", aiPauseReason: "ESCALATION" } : prev);
         if (data.created) setCounts(prev => ({ ...prev, followUp: (prev.followUp ?? 0) + 1 }));
       }
+      void refreshAfterAction();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تصعيد المحادثة");
     } finally { setEscalating(false); }
-  }, [escalating]);
+  }, [escalating, refreshAfterAction]);
 
   const updateEscalation = useCallback(async (status: "ACKNOWLEDGED" | "RESOLVED") => {
     const id = selectedIdRef.current;
@@ -820,16 +840,17 @@ export function InboxPanel({
           setSelectedSnapshot(prev => prev?.conversationId === id
             ? { ...prev, hasOpenEscalation: false, followUpPhase: null } : prev);
           // The follow-up filter must immediately stop listing a resolved case.
-          if (filter === "FOLLOW_UP" || filter === "REVIEW") void loadFirstPage();
+          // Refresh both the queue and the selected conversation after the action.
           setCounts(prev => ({ ...prev, followUp: Math.max(0, (prev.followUp ?? 0) - 1) }));
         }
         setNotice(status === "RESOLVED"
           ? "تم إغلاق حالة التدخل. تقدر ترجع البوت من أعلى المحادثة لما تكون جاهز."
           : "تم تأكيد استلام الحالة. صاحب البيزنس يعرف إنها قيد المتابعة.");
       }
+      void refreshAfterAction();
     } catch (err) { setError(err instanceof Error ? err.message : "تعذر تحديث التصعيد"); }
     finally { setEscalating(false); }
-  }, [filter, loadFirstPage, fetchEscalation]);
+  }, [refreshAfterAction, fetchEscalation]);
 
   const loadOlder = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -894,7 +915,7 @@ export function InboxPanel({
 
   useEffect(() => {
     const tick = () => {
-      if (document.hidden) return;
+      if (document.hidden || listBusyRef.current || browsingOlderRef.current) return;
       void loadFirstPage(true);
     };
     const interval = window.setInterval(tick, LIST_POLL_MS);
@@ -1026,6 +1047,7 @@ export function InboxPanel({
         lastMessageAtUtc: new Date().toISOString(),
       })));
       await loadMessages(id, true);
+      void refreshAfterAction();
       shouldStickBottom.current = true;
       scrollToBottom();
     } catch (err) {
@@ -1033,7 +1055,7 @@ export function InboxPanel({
     } finally {
       setSending(false);
     }
-  }, [drafts, sending, whatsappSendReady, loadMessages, scrollToBottom]);
+  }, [drafts, sending, whatsappSendReady, loadMessages, scrollToBottom, refreshAfterAction]);
 
   const resumeAi = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -1074,10 +1096,11 @@ export function InboxPanel({
             : result?.reason === "STALE_INBOUND"
               ? "البوت رجع. الرسالة السابقة قديمة ومش هيرد عليها تلقائيًا."
               : "الرد الآلي رجع للمحادثة. مفيش رد جديد اتجدول.");
+      void refreshAfterAction();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تشغيل الموظف الذكي");
     } finally { setResuming(false); }
-  }, [conversations, resuming]);
+  }, [conversations, resuming, refreshAfterAction]);
 
   const resumeAllAi = useCallback(async () => {
     if (resumingAll || !canResumeAll) return;
@@ -1118,9 +1141,9 @@ export function InboxPanel({
     if (!response.ok) throw new Error(mapUserFacingError(data, "تعذر متابعة حالة الرد"));
     if (selectedIdRef.current !== id) return null;
     setNotice(aiDeliveryNotice(data.job ?? null));
-    if (data.job?.status === "SENT") void loadMessages(id, true);
+    if (data.job?.status === "SENT") { void loadMessages(id, true); void refreshAfterAction(); }
     return data.job ?? null;
-  }, [loadMessages]);
+  }, [loadMessages, refreshAfterAction]);
 
   useEffect(() => {
     if (!trackedReply) return;
@@ -1255,6 +1278,7 @@ export function InboxPanel({
               </button>
             ))}
           </div>
+          {browsingOlder && (filter === "REVIEW" || filter === "FOLLOW_UP") && <button type="button" onClick={() => void loadFirstPage()} className="mt-2 text-xs font-bold text-primary hover:underline">بتعرض محادثات أقدم — تحديث القائمة</button>}
           {filter === "REVIEW" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">الرسائل اللي تحتاج ردك أو تعذر الرد عليها أو تحتاج مراجعة أمان.</p>}
           {filter === "FOLLOW_UP" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">حالات المتابعة المفتوحة مع الفريق، مش كل حالات تعطل الرد الآلي.</p>}
           {filter === "AUTO" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">محادثات في وضع الرد الآلي؛ حالة تشغيل الرد لكل محادثة موضحة تحت اسم العميل.</p>}
