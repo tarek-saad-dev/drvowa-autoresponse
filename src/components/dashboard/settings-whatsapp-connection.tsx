@@ -49,7 +49,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         setView(data);
         // QR is tied to a live socket generation; discard it when reconnecting.
         if (data.uiState !== "QR_REQUIRED") setQr(null);
-        if (!pairingTimedOut.current || data.uiState === "READY") setError(null);
+        if (data.uiState === "READY") setError(null);
         if (data.uiState === "READY") {
           pairingTimedOut.current = false;
           setQr(null); setExpanded(false); setPairingActive(false);
@@ -100,6 +100,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   useEffect(() => {
     // Short polling only while pairing. Slow health refresh while connected, with no live status fabrication.
     const timer = window.setInterval(() => {
+      if (busy) return;
       if (pairingActive && Date.now() >= pairingDeadline.current) {
         pairingTimedOut.current = true;
         setPairingActive(false);
@@ -110,9 +111,10 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
       if (shouldPoll) void refreshQr().catch(() => {});
     }, shouldPoll ? 2500 : 20_000);
     return () => window.clearInterval(timer);
-  }, [refresh, refreshQr, shouldPoll, pairingActive]);
+  }, [refresh, refreshQr, shouldPoll, pairingActive, busy]);
 
   async function connect() {
+    if (busy || pairingActive) return;
     setError(null); setBusy(true); setExpanded(true);
     pairingTimedOut.current = false;
     setQr(null);
@@ -123,6 +125,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
       const data = (await res.json().catch(() => ({}))) as ConnectionView;
       if (!res.ok || !data.uiState) throw new Error(mapUserFacingError(data, "تعذر بدء ربط واتساب."));
       if (alive.current) setView(data);
+      pairingDeadline.current = Date.now() + 60_000;
       if (data.uiState === "READY") {
         setPairingActive(false);
         await refresh();
@@ -159,9 +162,9 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const reliabilityWarning = Boolean(reliability?.issue) || (ready && Boolean(reliability) && reliability?.evidence !== "both");
   const connecting = pairingActive || view?.uiState === "CONNECTING" || view?.uiState === "STARTING";
   const pairing = view?.uiState === "QR_REQUIRED";
-  const hasError = Boolean(error);
+  const hasError = Boolean(error) || view?.uiState === "ERROR";
   const heading = loading || !view ? "جاري التحقق من واتساب" :
-    hasError ? "تعذر ربط واتساب" :
+    hasError && !ready ? "تعذر ربط واتساب" :
     ready ? (degraded ? "واتساب متصل، والاستقبال محتاج مراجعة" : "واتساب متصل") :
     pairing ? "امسح QR لربط واتساب" :
     connecting ? "جاري ربط واتساب" : "واتساب غير متصل";
@@ -185,7 +188,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         ) : !loading && !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
           <Button type="button" size="sm" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
         ) : !loading && hasError && view?.uiState !== "RUNTIME_DISABLED" ? (
-          <Button type="button" size="sm" onClick={() => void connect()} disabled={busy}>إعادة محاولة الربط</Button>
+          <Button type="button" size="sm" onClick={() => void connect()} disabled={busy || pairingActive}>إعادة محاولة الربط</Button>
         ) : !loading && view?.uiState === "RUNTIME_DISABLED" ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>إعادة التحقق</Button>
         ) : null}
@@ -205,7 +208,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           {expanded ? <p className="mt-2 text-xs text-muted-foreground">سيب الصفحة مفتوحة أثناء الربط. الرمز بيتجدد تلقائيًا.</p> : null}
         </div>
       ) : null}
-      {error ? <div className="mt-3"><Alert variant="warning">{error}</Alert></div> : null}
+      {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => void refresh()}>تحقق من حالة الاتصال</button></div> : null}
     </section>
   );
 }

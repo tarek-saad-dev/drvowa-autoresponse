@@ -9,6 +9,7 @@ export async function GET() {
     return jsonOk({
       uiState: view.uiState,
       message: view.message ?? null,
+      code: view.code ?? null,
       runtime: view.runtime,
       compatibility: view.compatibility ?? null,
       connection: view.connection

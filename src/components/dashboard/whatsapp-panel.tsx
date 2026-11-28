@@ -271,6 +271,7 @@ export function WhatsAppConnectionPanel({
   useEffect(() => {
     if (!pairingActive && !ACTIVE_POLL_STATES.includes(view.uiState)) return;
     const id = window.setInterval(() => {
+      if (busy) return;
       if (pairingActive && Date.now() >= pairingDeadline.current) {
         setPairingActive(false);
         setError("رمز QR ما ظهرش خلال دقيقة. جرّب إعادة الربط، ولو المشكلة مستمرة راجع حالة خدمة واتساب.");
@@ -289,9 +290,10 @@ export function WhatsAppConnectionPanel({
       })();
     }, 1500);
     return () => window.clearInterval(id);
-  }, [view.uiState, pairingActive, refreshStatus, refreshQr]);
+  }, [view.uiState, pairingActive, refreshStatus, refreshQr, busy]);
 
   async function connect() {
+    if (busy || pairingActive) return;
     setBusy(true);
     setError(null);
     setQrImageDataUrl(null);
@@ -309,6 +311,7 @@ export function WhatsAppConnectionPanel({
         throw new Error(mapUserFacingError(data, "تعذر بدء الربط."));
       }
       setView(data);
+      pairingDeadline.current = Date.now() + 60_000;
       if (data.uiState === "READY") {
         setPairingActive(false);
       } else if (data.uiState === "ERROR" || data.uiState === "RUNTIME_DISABLED") {
