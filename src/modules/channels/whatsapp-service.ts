@@ -104,6 +104,7 @@ export type WhatsAppConnectionView = {
   };
   /** Never include tokens or accountKey in browser responses from higher layers when not needed */
   message?: string;
+  code?: string;
 };
 
 /** Debounce compatibility DB writes per connection (ms). */
@@ -592,6 +593,17 @@ export async function getWhatsAppConnectionView(params: {
   }
 }
 
+function safePairingError(code: string): string {
+  switch (code) {
+    case "RUNTIME_TIMEOUT": case "IPC_TIMEOUT": return "RUNTIME_TIMEOUT";
+    case "AUTH_OWNERSHIP_CONFLICT": case "ENGINE_OWNERSHIP_CONFLICT": return "WHATSAPP_SESSION_CONFLICT";
+    case "WORKER_STOP_PENDING": return "WORKER_STOP_PENDING";
+    case "MULTI_ACCOUNT_DISABLED": case "RUNTIME_NOT_CONFIGURED": case "RUNTIME_TOKEN_MISSING": return "WHATSAPP_TEMPORARILY_DISABLED";
+    case "RUNTIME_UNAVAILABLE": return "RUNTIME_UNAVAILABLE";
+    default: return "WHATSAPP_START_FAILED";
+  }
+}
+
 export async function startWhatsAppPairing(params: {
   businessId: string;
   historyImportEnabled?: boolean;
@@ -634,6 +646,7 @@ export async function startWhatsAppPairing(params: {
       connection: withPhone,
       uiState: mapUiState(withPhone, runtime, null),
       runtime: sanitizeRuntimeView(runtime),
+      ...(runtime.state === "ERROR" ? {code: safePairingError(runtime.lastErrorCode ?? "START_FAILED")} : {}),
     });
   } catch (error) {
     if (error instanceof WhatsAppRuntimeError) {
@@ -642,7 +655,7 @@ export async function startWhatsAppPairing(params: {
         connection,
         uiState: mapUiState(connection, null, error),
         runtime: null,
-        message: error.message,
+        code: safePairingError(error.code),
       });
     }
     throw error;

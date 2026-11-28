@@ -194,6 +194,8 @@ export async function startAccount(
     "POST",
     `/api/accounts/${encodeURIComponent(accountKey)}/start`,
     {
+      // V7 may need to stop an old worker and wait for a fresh IPC handshake.
+      timeoutMs: 45_000,
       body: {
         runtimeEngine: options?.runtimeEngine === "BAILEYS_V7" ? "BAILEYS_V7" : "BAILEYS_V6",
         rePair: options?.rePair === true,

@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     return jsonOk({
       uiState: view.uiState,
       message: view.message ?? null,
+      code: view.code ?? null,
       connection: view.connection
         ? {
             channelConnectionId: view.connection.channelConnectionId,
