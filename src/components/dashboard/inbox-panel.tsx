@@ -1344,7 +1344,7 @@ export function InboxPanel({
         </div>
         <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-t border-border bg-surface/80 px-4 text-[10px] text-muted-foreground">
           <span>{filter === "ALL" && !debouncedSearch ? "معروض " + loadedCount + " من " + counts.total : "معروض " + loadedCount + " نتيجة"}</span>
-          {failedCount > 0 ? <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="font-bold text-warning hover:underline">{counts.review ?? failedCount} بحاجة لمراجعتك{counts.review === undefined ? " من المعروض" : ""}</button> : <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />متابعة مباشرة</span>}
+          {(counts.review ?? failedCount) > 0 ? <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="font-bold text-warning hover:underline">{counts.review ?? failedCount} بحاجة لمراجعتك{counts.review === undefined ? " من المعروض" : ""}</button> : <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />متابعة مباشرة</span>}
         </div>
       </aside>
 

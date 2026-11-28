@@ -146,6 +146,13 @@ describe("inbox review and management UX", () => {
     expect(html).not.toContain("مسح سجل واتساب بالكامل");
     expect(html).not.toContain("#reset-whatsapp");
   });
+  it("shows the global review count even when the loaded page has no review rows", () => {
+    const html = renderToStaticMarkup(createElement(InboxPanel, {
+      initialConversations:[row],initialCounts:{total:150,unread:0,followUp:0,review:72},initialCursor:null,initialHasMore:true,
+    }));
+    expect(html).toContain("72 بحاجة لمراجعتك");
+    expect(html).not.toContain("من المعروض");
+  });
   it("keeps a genuine failed reply distinct from an open team case and waiting for customer", () => {
     expect(conversationStatus({...row,aiReplyHealth:{state:"FAILED",reason:"WHATSAPP_SEND_FAILED",errorCode:null}})).toMatchObject({label:"بحاجة لمراجعتك",attention:true});
     expect(conversationStatus({...row,hasOpenEscalation:true,followUpPhase:"WAITING_CUSTOMER"})).toMatchObject({label:"بانتظار العميل",attention:false});
