@@ -1228,6 +1228,7 @@ export async function listConversationsForBusiness(params: {
   before?: ConversationPageCursor | null;
   search?: string;
   filter?: ConversationFilter;
+  conversationId?: string;
 }): Promise<ConversationListItem[]> {
   const limit = Math.min(Math.max(params.limit ?? 50, 1), 500);
   const before = params.before ?? null;
@@ -1249,7 +1250,7 @@ export async function listConversationsForBusiness(params: {
         ? "AND (ai.Mode = N'AUTO' OR ai.Mode IS NULL)"
         : "";
   // Open cases remain visible even if a chat has been archived.
-  const visibleSql = filter === "ARCHIVED" || filter === "FOLLOW_UP" || filter === "REVIEW" ? "" : "AND c.IsArchived=0";
+  const visibleSql = params.conversationId || filter === "ARCHIVED" || filter === "FOLLOW_UP" || filter === "REVIEW" ? "" : "AND c.IsArchived=0";
   // Resolve the anchor's full DATETIME2 precision on SQL Server. JavaScript
   // Date JSON loses sub-millisecond precision and can otherwise skip chats.
   const cursorSql = before
@@ -1330,6 +1331,7 @@ export async function listConversationsForBusiness(params: {
      WHERE c.BusinessID = @businessId
        AND EXISTS (SELECT 1 FROM dbo.VwPrivacyVisibleConversation pv WHERE pv.BusinessID=c.BusinessID AND pv.ConversationID=c.ConversationID)
        ${visibleSql}
+       ${params.conversationId ? "AND c.ConversationID=@conversationId" : ""}
        ${filterSql}
        ${cursorSql}
        ${searchSql}
@@ -1348,6 +1350,7 @@ export async function listConversationsForBusiness(params: {
       ...(search ? [{ name: "search", type: sql.NVarChar(96), value: search }] : []),
       {name:"otpMarker",type:sql.NVarChar(200),value:OTP_INBOX_MARKER},
       ...(filter === "REVIEW" ? [{name:"reviewNow",type:sql.DateTime2,value:now}] : []),
+      ...(params.conversationId ? [{name:"conversationId",type:sql.UniqueIdentifier,value:params.conversationId}] : []),
     ],
   );
 

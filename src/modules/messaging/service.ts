@@ -327,6 +327,7 @@ export async function listInboxConversations(params: {
   before?: repo.ConversationPageCursor | null;
   search?: string;
   filter?: repo.ConversationFilter;
+  conversationId?: string;
 }): Promise<ConversationListItem[]> {
   return repo.listConversationsForBusiness(params);
 }

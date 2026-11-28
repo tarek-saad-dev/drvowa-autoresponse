@@ -146,3 +146,14 @@ describe("global inbox review queue", () => {
     expect(listSql).toContain("CHARINDEX(@search");
   });
 });
+
+it("looks up a selected conversation outside the active filter without bypassing tenant or privacy scope", async()=>{
+ mocks.query.mockReset();mocks.query.mockResolvedValue({recordset:[]});
+ await listConversationsForBusiness({businessId,conversationId:"22222222-2222-4222-8222-222222222222",limit:1});
+ const [statement,args]=mocks.query.mock.calls[0];
+ expect(statement).toContain("c.ConversationID=@conversationId");
+ expect(statement).toContain("WHERE c.BusinessID = @businessId");
+ expect(statement).toContain("VwPrivacyVisibleConversation");
+ expect(statement).not.toContain("AND c.IsArchived=0");
+ expect(args).toContainEqual(expect.objectContaining({name:"conversationId",value:"22222222-2222-4222-8222-222222222222"}));
+});
