@@ -333,16 +333,19 @@ export async function listInboxConversations(params: {
 
 export async function getInboxConversationCounts(params: {
   businessId: string;
-}): Promise<{ total: number; unread: number; followUp: number }> {
-  const [counts, followUp] = await Promise.all([
+}): Promise<{ total: number; unread: number; followUp: number; review: number }> {
+  const [counts, followUp, review] = await Promise.all([
     repo.countConversationsForBusiness(params),
+    // Keep the review count independent of page size and search.
+    // Promise order is preserved below.
     countOpenEscalations(params.businessId).catch((error: unknown) => {
       // Old workspaces may not have escalations storage yet.
       if (isMissingObjectError(error)) return 0;
       throw error;
     }),
+    repo.countReviewConversationsForBusiness(params),
   ]);
-  return { ...counts, followUp };
+  return { ...counts, followUp, review };
 }
 
 export async function getDashboardDailyActivity(params: {

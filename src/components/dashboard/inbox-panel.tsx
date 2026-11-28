@@ -19,14 +19,14 @@ import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type { AiReplyHealth, AiReplyHealthReason } from "@/types/domain";
 
 export type ConversationAiMode = "AUTO" | "HUMAN_PAUSED" | "SAFETY_PAUSED";
-type InboxFilter = "ALL" | "UNREAD" | "HUMAN" | "FOLLOW_UP" | "AUTO" | "ARCHIVED" | "PINNED";
+type InboxFilter = "ALL" | "UNREAD" | "HUMAN" | "FOLLOW_UP" | "REVIEW" | "AUTO" | "ARCHIVED" | "PINNED";
 type GlyphName =
   | "chat" | "back" | "search" | "refresh" | "settings" | "bot"
   | "book" | "send" | "info" | "close" | "check" | "alert"
   | "chevron" | "menu" | "home" | "spark" | "arrow-down" | "user" | "pin";
 
 type ConversationCursor = { beforeAt: string; beforeId: string };
-type Counts = { total: number; unread: number; followUp?: number };
+type Counts = { total: number; unread: number; followUp?: number; review?: number };
 
 export type ConversationRow = {
   conversationId: string;
@@ -820,7 +820,7 @@ export function InboxPanel({
           setSelectedSnapshot(prev => prev?.conversationId === id
             ? { ...prev, hasOpenEscalation: false, followUpPhase: null } : prev);
           // The follow-up filter must immediately stop listing a resolved case.
-          if (filter === "FOLLOW_UP") void loadFirstPage();
+          if (filter === "FOLLOW_UP" || filter === "REVIEW") void loadFirstPage();
           setCounts(prev => ({ ...prev, followUp: Math.max(0, (prev.followUp ?? 0) - 1) }));
         }
         setNotice(status === "RESOLVED"
@@ -1165,6 +1165,7 @@ export function InboxPanel({
   const actionFilters: Array<{ id: InboxFilter; label: string; count?: number }> = [
     { id: "ALL", label: "الكل", count: counts.total },
     { id: "UNREAD", label: "غير مقروء", count: counts.unread },
+    { id: "REVIEW", label: "بحاجة لمراجعتك", count: counts.review },
     { id: "FOLLOW_UP", label: "متابعة الفريق", count: counts.followUp ?? 0 },
     { id: "HUMAN", label: "مع الفريق" },
     { id: "AUTO", label: "وضع الرد الآلي" },
@@ -1254,6 +1255,7 @@ export function InboxPanel({
               </button>
             ))}
           </div>
+          {filter === "REVIEW" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">الرسائل اللي تحتاج ردك أو تعذر الرد عليها أو تحتاج مراجعة أمان.</p>}
           {filter === "FOLLOW_UP" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">حالات المتابعة المفتوحة مع الفريق، مش كل حالات تعطل الرد الآلي.</p>}
           {filter === "AUTO" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">محادثات في وضع الرد الآلي؛ حالة تشغيل الرد لكل محادثة موضحة تحت اسم العميل.</p>}
         </header>
@@ -1267,7 +1269,7 @@ export function InboxPanel({
           ) : grouped.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center px-8 text-center">
               <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary"><Glyph name="chat" size={26} /></span>
-              <p className="text-sm font-bold">{debouncedSearch ? "مفيش نتائج مطابقة" : filter === "FOLLOW_UP" ? "مفيش حالات متابعة مفتوحة" : "مفيش محادثات في الفلتر ده"}</p>
+              <p className="text-sm font-bold">{debouncedSearch ? "مفيش نتائج مطابقة" : filter === "REVIEW" ? "مفيش محادثات بحاجة لمراجعتك" : filter === "FOLLOW_UP" ? "مفيش حالات متابعة مفتوحة" : "مفيش محادثات في الفلتر ده"}</p>
               <p className="mt-1.5 text-xs leading-6 text-muted-foreground">جرّب اسم تاني أو غيّر الفلتر لعرض محادثات أكتر.</p>
               {(debouncedSearch || filter !== "ALL") && <button type="button" onClick={() => { setSearchText(""); setFilter("ALL"); }} className="mt-3 min-h-10 rounded-lg bg-primary/10 px-4 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">اعرض الكل</button>}
             </div>
@@ -1342,7 +1344,7 @@ export function InboxPanel({
         </div>
         <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-t border-border bg-surface/80 px-4 text-[10px] text-muted-foreground">
           <span>{filter === "ALL" && !debouncedSearch ? "معروض " + loadedCount + " من " + counts.total : "معروض " + loadedCount + " نتيجة"}</span>
-          {failedCount > 0 ? <span className="font-bold text-warning">{failedCount} تحتاج مراجعة من المعروض</span> : <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />متابعة مباشرة</span>}
+          {failedCount > 0 ? <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="font-bold text-warning hover:underline">{counts.review ?? failedCount} بحاجة لمراجعتك{counts.review === undefined ? " من المعروض" : ""}</button> : <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />متابعة مباشرة</span>}
         </div>
       </aside>
 

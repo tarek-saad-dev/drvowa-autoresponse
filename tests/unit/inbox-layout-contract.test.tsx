@@ -141,6 +141,7 @@ describe("inbox review and management UX", () => {
     expect(html).not.toContain("AI بيتابع");
     expect(html).not.toContain("فحص آخر رد");
     expect(html).toContain("تحديد محادثات");
+    expect(html).toContain("بحاجة لمراجعتك");
     expect(html).toContain("الخصوصية وإدارة البيانات");
     expect(html).not.toContain("مسح سجل واتساب بالكامل");
     expect(html).not.toContain("#reset-whatsapp");
