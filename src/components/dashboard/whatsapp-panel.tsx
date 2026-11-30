@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
+import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { inboundIssueCopy } from "@/lib/dashboard/inbound-issue-copy";
 import type { InboundDeliveryIssue } from "@/modules/channels/whatsapp-service";
 import { reliabilityCopy, type ReliabilityView } from "@/modules/channels/reliability-view";
@@ -169,6 +170,9 @@ export function WhatsAppConnectionPanel({
   const [historyImportEnabled, setHistoryImportEnabled] = useState(false);
   const [pairingActive, setPairingActive] = useState(false);
   const pairingDeadline = useRef(0);
+  const [waitExpired, setWaitExpired] = useState(false);
+  const pollBusy = useRef(false);
+  const waiting = pairingNeedsWait(view.uiState, Boolean(qrImageDataUrl), pairingActive);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const mounted = useRef(true);
@@ -202,6 +206,7 @@ export function WhatsAppConnectionPanel({
       setView(data);
       if (data.uiState !== "QR_REQUIRED") setQrImageDataUrl(null);
       if (data.uiState === "READY") {
+        setError(null); setWaitExpired(false); pairingDeadline.current=0;
         setQrImageDataUrl(null);
         setPairingActive(false);
       }
@@ -224,6 +229,7 @@ export function WhatsAppConnectionPanel({
     }
     if (!mounted.current) return data;
     if (data.uiState === "READY") {
+      setWaitExpired(false); pairingDeadline.current=0;
       setError(null);
       setQrImageDataUrl(null);
       setPairingActive(false);
@@ -232,6 +238,7 @@ export function WhatsAppConnectionPanel({
     }
     if (!data.qrImageDataUrl) setQrImageDataUrl(null);
     if (data.qrImageDataUrl) {
+      setWaitExpired(false); pairingDeadline.current=0;
       setError(null);
       setQrImageDataUrl(data.qrImageDataUrl);
       setPairingActive(false);
@@ -269,14 +276,17 @@ export function WhatsAppConnectionPanel({
   }, [view.uiState, refreshStatus]);
 
   useEffect(() => {
+    pairingDeadline.current = pairingWaitDeadline(pairingDeadline.current, waiting, Date.now());
     if (!pairingActive && !ACTIVE_POLL_STATES.includes(view.uiState)) return;
     const id = window.setInterval(() => {
       if (busy) return;
-      if (pairingActive && Date.now() >= pairingDeadline.current) {
+      if (document.hidden || pollBusy.current) return;
+      if (waiting && !waitExpired && pairingDeadline.current && Date.now() >= pairingDeadline.current) {
         setPairingActive(false);
-        setError("رمز QR ما ظهرش خلال دقيقة. جرّب إعادة الربط، ولو المشكلة مستمرة راجع حالة خدمة واتساب.");
+        setWaitExpired(true); setError(PAIRING_WAIT_MESSAGE);
         return;
       }
+      pollBusy.current=true;
       void (async () => {
         try {
           const status = await refreshStatus();
@@ -286,18 +296,19 @@ export function WhatsAppConnectionPanel({
           if (status.uiState === "READY") setQrImageDataUrl(null);
         } catch {
           // Temporary runtime delay: keep checking until the deadline.
-        }
+        } finally { pollBusy.current=false; }
       })();
-    }, 1500);
+    }, waitExpired ? 20_000 : 2500);
     return () => window.clearInterval(id);
-  }, [view.uiState, pairingActive, refreshStatus, refreshQr, busy]);
+  }, [view.uiState, pairingActive, refreshStatus, refreshQr, busy, waiting, waitExpired]);
 
   async function connect() {
     if (busy || pairingActive) return;
     setBusy(true);
     setError(null);
     setQrImageDataUrl(null);
-    pairingDeadline.current = Date.now() + 60_000;
+    setWaitExpired(false);
+    pairingDeadline.current = Date.now() + PAIRING_WAIT_MS;
     setPairingActive(true);
     try {
       const res = await fetch("/api/channels/whatsapp/connect", {
@@ -311,7 +322,7 @@ export function WhatsAppConnectionPanel({
         throw new Error(mapUserFacingError(data, "تعذر بدء الربط."));
       }
       setView(data);
-      pairingDeadline.current = Date.now() + 60_000;
+      pairingDeadline.current = Date.now() + PAIRING_WAIT_MS;
       if (data.uiState === "READY") {
         setPairingActive(false);
       } else if (data.uiState === "ERROR" || data.uiState === "RUNTIME_DISABLED") {
@@ -489,7 +500,7 @@ export function WhatsAppConnectionPanel({
 
       {pairingActive && (state === "NOT_CONNECTED" || state === "DISCONNECTED" || state === "LOGGED_OUT") ? (
         <Alert variant="info" aria-live="polite">
-          بنعيد تشغيل اتصال واتساب وبنستنى QR يظهر. لو مظهرش خلال دقيقة هتقدر تعيد المحاولة.
+          بنعيد تشغيل اتصال واتساب وبنستنى QR يظهر. لو الاتصال اتأخر هتقدر تعيد المحاولة.
         </Alert>
       ) : null}
 
@@ -499,7 +510,8 @@ export function WhatsAppConnectionPanel({
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-2xl text-primary">
               …
             </div>
-            <p className="mt-4 text-lg font-bold">ثواني وبنكون جاهزين</p>
+            <p className="mt-4 text-lg font-bold">{waitExpired ? "الاتصال اتأخر" : "بنجّهز الاتصال"}</p>
+            {waitExpired && <div className="mt-4 flex flex-wrap justify-center gap-2"><Button onClick={() => void connect()} disabled={busy}>إعادة محاولة الربط</Button><Button variant="outline" onClick={() => void refreshStatus().catch(() => {})} disabled={busy}>تحقق من الحالة</Button></div>}
             <p className="mt-2 text-sm text-muted-foreground">{explanation}</p>
           </CardContent>
         </Card>
