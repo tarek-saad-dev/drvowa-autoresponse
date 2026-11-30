@@ -215,6 +215,11 @@ export async function stopAccount(
   return result.status;
 }
 
+export async function unlinkAccount(accountKey:string):Promise<RuntimeAccountStatus> {
+  const result=await runtimeFetch<{status:RuntimeAccountStatus}>("POST",`/api/accounts/${encodeURIComponent(accountKey)}/unlink`,{timeoutMs:45_000});
+  return result.status;
+}
+
 export async function getAccountStatus(
   accountKey: string,
 ): Promise<RuntimeAccountStatus> {

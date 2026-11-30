@@ -29,6 +29,7 @@ import {
   getAccountStatus,
   startAccount,
   stopAccount,
+  unlinkAccount,
   WhatsAppRuntimeError,
   type RuntimeAccountStatus,
   type RuntimeInboundDelivery,
@@ -664,6 +665,7 @@ export async function startWhatsAppPairing(params: {
 
 export async function stopWhatsAppRuntime(params: {
   businessId: string;
+  unlink?: boolean;
 }): Promise<WhatsAppConnectionView> {
   const connection = await repo.findWhatsAppConnection({
     businessId: params.businessId,
@@ -677,7 +679,8 @@ export async function stopWhatsAppRuntime(params: {
   }
 
   try {
-    const runtime = await stopAccount(connection.externalAccountKey);
+    const runtime = await (params.unlink ? unlinkAccount(connection.externalAccountKey) : stopAccount(connection.externalAccountKey));
+    if (params.unlink && (runtime.state !== "STOPPED" || runtime.ready)) throw new WhatsAppRuntimeError("Unlink not confirmed",{code:"UNLINK_FAILED",status:409});
     const synced = await syncConnectionFromRuntime({
       businessId: params.businessId,
       connection,
@@ -694,6 +697,7 @@ export async function stopWhatsAppRuntime(params: {
     });
   } catch (error) {
     if (error instanceof WhatsAppRuntimeError) {
+      if (params.unlink) throw error;
       return withCustomerCompatibility({
         connection,
         uiState: mapUiState(connection, null, error),
