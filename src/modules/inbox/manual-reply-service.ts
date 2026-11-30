@@ -169,7 +169,7 @@ export async function sendManualInboxReply(params: {
 
   const statusLower = (sendResult.status ?? "").toLowerCase();
   const isDuplicate = statusLower === "duplicate";
-  const isSent = statusLower === "sent" || sendResult.success;
+  const isSent = statusLower === "sent" && sendResult.success === true;
 
   if (sendResult.code === "OUTBOUND_RESULT_UNKNOWN") {
     if (held) {

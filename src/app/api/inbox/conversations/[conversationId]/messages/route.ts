@@ -9,6 +9,7 @@ import {
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import { sendManualInboxReply } from "@/modules/inbox/manual-reply-service";
 import { listInboxMessages } from "@/modules/messaging";
+import { attachRecentOutboundEvidence } from "@/modules/inbox/outbound-delivery-evidence";
 
 type RouteContext = {
   params: Promise<{ conversationId: string }>;
@@ -50,7 +51,7 @@ export async function GET(request: Request, context: RouteContext) {
       limit,
       before,
     });
-    return jsonOk({ conversationId, messages });
+    return jsonOk({ conversationId, messages: before ? messages : await attachRecentOutboundEvidence(businessId,messages) });
   } catch (error) {
     return handleApiError(error);
   }
