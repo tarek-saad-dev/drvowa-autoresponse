@@ -54,6 +54,7 @@ type MessageRow = {
   contentType: string;
   textContent: string | null;
   providerMessageId?: string;
+  deliveryEvidence?: "DELIVERED" | "UNCONFIRMED" | "UNKNOWN";
   mediaMimeType?: string | null;
   mediaFileName?: string | null;
   mediaSizeBytes?: number | null;
@@ -212,6 +213,10 @@ function messageClock(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" :
     new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+}
+
+export function outboundEvidenceLabel(value: MessageRow["deliveryEvidence"]) {
+  return value==="DELIVERED" ? "تم التسليم" : value==="UNCONFIRMED" ? "لم يتأكد التسليم بعد" : "التسليم غير مؤكد";
 }
 
 function messageDayKey(m: MessageRow) {
@@ -700,7 +705,10 @@ export function InboxPanel({
       if (silent) {
         setMessages(prev => {
           const byId = new Map(prev.map(m => [m.messageId, m]));
-          for (const item of next) byId.set(item.messageId, item);
+          for (const item of next) {
+            const previous=byId.get(item.messageId);
+            byId.set(item.messageId, previous?.deliveryEvidence==="DELIVERED" ? {...item,deliveryEvidence:"DELIVERED"} : item);
+          }
           return [...byId.values()].sort((a,b) => {
             const ta = new Date(a.providerTimestampUtc || a.createdAtUtc).getTime();
             const tb = new Date(b.providerTimestampUtc || b.createdAtUtc).getTime();
@@ -1338,7 +1346,7 @@ export function InboxPanel({
                             "min-w-0 flex-1 truncate text-[12.5px] leading-5 " +
                             (c.unread ? "text-foreground" : "text-muted-foreground")
                           } dir="auto">
-                            {c.lastMessageDirection === "OUTBOUND" ? "✓ " : ""}
+                            {c.lastMessageDirection === "OUTBOUND" ? "↗ " : ""}
                             {c.lastMessagePreview?.trim() || "مرفق أو رسالة بدون نص"}
                           </p>
                           {c.unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" aria-label="رسالة غير مقروءة" title="رسالة غير مقروءة" /> : null}
@@ -1529,7 +1537,7 @@ export function InboxPanel({
                                   }>
                                     {outgoing && (
                                       <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold opacity-70">
-                                        <Glyph name={m.origin === "AI" ? "bot" : "check"} size={13} />
+                                        {m.origin === "AI" && <Glyph name="bot" size={13} />}
                                         {m.origin === "AI" ? "الموظف الذكي" : m.origin === "HUMAN" ? (m.actorName || "الفريق") : m.origin === "SYSTEM" && m.actorName === "OTP" ? "رمز تحقق · النظام" : "رسالة صادرة"}
                                       </div>
                                     )}
@@ -1577,7 +1585,7 @@ export function InboxPanel({
                                     </p>}
                                     <div className="mt-1 flex items-center justify-end gap-1 text-[9px] opacity-60" dir="ltr">
                                       <time>{messageClock(m.providerTimestampUtc || m.receivedAtUtc)}</time>
-                                      {outgoing && <Glyph name="check" size={13} />}
+                                      {outgoing && <span dir="rtl" title={outboundEvidenceLabel(m.deliveryEvidence)} aria-label={outboundEvidenceLabel(m.deliveryEvidence)}>{m.deliveryEvidence === "DELIVERED" ? "✓✓" : outboundEvidenceLabel(m.deliveryEvidence)}</span>}
                                     </div>
                                   </article>
                                 </div>

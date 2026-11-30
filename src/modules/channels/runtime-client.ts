@@ -237,6 +237,14 @@ export async function getAccountQr(accountKey: string): Promise<{
   );
 }
 
+export type OutboundDeliveryEvidence = "DELIVERED" | "UNCONFIRMED" | "UNKNOWN";
+export async function getAccountDeliveryEvidence(accountKey:string, ids:string[]):Promise<Map<string,OutboundDeliveryEvidence>> {
+  const result=await runtimeFetch<{records?:Array<{id:string;status:OutboundDeliveryEvidence}>}>("POST",
+    `/api/accounts/${encodeURIComponent(accountKey)}/delivery-evidence`, {body:{ids:ids.slice(0,50)},timeoutMs:3500});
+  const allowed=new Set(ids);
+  return new Map((Array.isArray(result?.records)?result.records:[]).filter(r=>allowed.has(r.id)&&["DELIVERED","UNCONFIRMED","UNKNOWN"].includes(r.status)).map(r=>[r.id,r.status]));
+}
+
 export type RuntimeSendResult = {
   success: boolean;
   status?: string;
