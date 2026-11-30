@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,10 +34,13 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const [pairingActive, setPairingActive] = useState(false);
   const pairingDeadline = useRef(0);
   const pairingTimedOut = useRef(false);
+  const [waitExpired, setWaitExpired] = useState(false);
+  const pollBusy = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   const lock = useRef(false);
-  const shouldPoll = pairingActive || view?.uiState === "QR_REQUIRED" || view?.uiState === "STARTING" || view?.uiState === "CONNECTING";
+  const waiting = pairingNeedsWait(view?.uiState, Boolean(qr), pairingActive);
+  const shouldPoll = !waitExpired && (waiting || view?.uiState === "QR_REQUIRED");
 
   const refresh = useCallback(async () => {
     if (lock.current) return;
@@ -52,6 +56,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         if (data.uiState === "READY") setError(null);
         if (data.uiState === "READY") {
           pairingTimedOut.current = false;
+          setWaitExpired(false); pairingDeadline.current = 0;
           setQr(null); setExpanded(false); setPairingActive(false);
         }
       }
@@ -74,12 +79,14 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
     if (!alive.current) return;
     if (data.uiState === "READY") {
       pairingTimedOut.current = false;
+      setWaitExpired(false); pairingDeadline.current = 0;
       setError(null);
       setQr(null);
       setPairingActive(false);
       await refresh();
     } else if (data.qrImageDataUrl) {
       pairingTimedOut.current = false;
+      setWaitExpired(false); pairingDeadline.current = 0;
       setError(null);
       setQr(data.qrImageDataUrl);
       setPairingActive(false);
@@ -98,34 +105,37 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   }, [refresh]);
 
   useEffect(() => {
+    pairingDeadline.current = pairingWaitDeadline(pairingDeadline.current, waiting, Date.now());
     // Short polling only while pairing. Slow health refresh while connected, with no live status fabrication.
     const timer = window.setInterval(() => {
       if (busy) return;
-      if (pairingActive && Date.now() >= pairingDeadline.current) {
+      if (document.hidden || pollBusy.current) return;
+      if (waiting && !waitExpired && pairingDeadline.current && Date.now() >= pairingDeadline.current) {
         pairingTimedOut.current = true;
         setPairingActive(false);
-        setError("رمز QR ما ظهرش خلال دقيقة. جرّب إعادة الربط، ولو المشكلة مستمرة راجع حالة خدمة واتساب.");
+        setWaitExpired(true); setError(PAIRING_WAIT_MESSAGE);
         return;
       }
-      void refresh();
-      if (shouldPoll) void refreshQr().catch(() => {});
+      pollBusy.current = true;
+      void (async () => { await refresh(); if (shouldPoll) await refreshQr().catch(() => {}); })().finally(() => {pollBusy.current=false;});
     }, shouldPoll ? 2500 : 20_000);
     return () => window.clearInterval(timer);
-  }, [refresh, refreshQr, shouldPoll, pairingActive, busy]);
+  }, [refresh, refreshQr, shouldPoll, waiting, waitExpired, busy]);
 
   async function connect() {
     if (busy || pairingActive) return;
     setError(null); setBusy(true); setExpanded(true);
     pairingTimedOut.current = false;
+    setWaitExpired(false);
     setQr(null);
-    pairingDeadline.current = Date.now() + 60_000;
+    pairingDeadline.current = Date.now() + PAIRING_WAIT_MS;
     setPairingActive(true);
     try {
       const res = await fetch("/api/channels/whatsapp/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ historyImportEnabled }) });
       const data = (await res.json().catch(() => ({}))) as ConnectionView;
       if (!res.ok || !data.uiState) throw new Error(mapUserFacingError(data, "تعذر بدء ربط واتساب."));
       if (alive.current) setView(data);
-      pairingDeadline.current = Date.now() + 60_000;
+      pairingDeadline.current = Date.now() + PAIRING_WAIT_MS;
       if (data.uiState === "READY") {
         setPairingActive(false);
         await refresh();
@@ -162,7 +172,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const reliabilityWarning = Boolean(reliability?.issue) || (ready && Boolean(reliability) && reliability?.evidence !== "both");
   const connecting = pairingActive || view?.uiState === "CONNECTING" || view?.uiState === "STARTING";
   const pairing = view?.uiState === "QR_REQUIRED";
-  const hasError = Boolean(error) || view?.uiState === "ERROR";
+  const hasError = Boolean(error) || waitExpired || view?.uiState === "ERROR";
   const heading = loading || !view ? "جاري التحقق من واتساب" :
     hasError && !ready ? "تعذر ربط واتساب" :
     ready ? (degraded ? "واتساب متصل، والاستقبال محتاج مراجعة" : "واتساب متصل") :
@@ -196,7 +206,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
       {!loading && !ready && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
         <WhatsAppHistoryConsent enabled={historyImportEnabled} onChange={setHistoryImportEnabled} disabled={busy} />
       ) : null}
-      {connecting || pairing ? (
+      {(connecting || pairing) && !waitExpired ? (
         <div className="mt-4 border-t border-border pt-4">
           <p className="text-xs text-muted-foreground">{pairing ? "من واتساب: الأجهزة المرتبطة ← ربط جهاز، وبعدها امسح الكود." : "بنتأكد من الاتصال..."}</p>
           {pairing && qr ? (
@@ -208,7 +218,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           {expanded ? <p className="mt-2 text-xs text-muted-foreground">سيب الصفحة مفتوحة أثناء الربط. الرمز بيتجدد تلقائيًا.</p> : null}
         </div>
       ) : null}
-      {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => void refresh()}>تحقق من حالة الاتصال</button></div> : null}
+      {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => { void refresh().then(() => refreshQr()).catch(() => {}); }}>تحقق من حالة الاتصال</button></div> : null}
     </section>
   );
 }
