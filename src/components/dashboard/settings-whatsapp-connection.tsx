@@ -154,12 +154,12 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   }
 
   async function disconnect() {
-    if (!window.confirm("عايز تفصل رقم واتساب ده؟ البوت مش هيستقبل رسائل جديدة لحد ما توصّله تاني.")) return;
+    if (busy || !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج مسح QR جديد. المحادثات المحفوظة هتفضل موجودة.")) return;
     setError(null); setBusy(true);
     try {
-      const res = await fetch("/api/channels/whatsapp/disconnect", { method: "POST" });
+      const res = await fetch("/api/channels/whatsapp/disconnect", { method: "POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({unlink:true}) });
       const data = (await res.json().catch(() => ({}))) as ConnectionView;
-      if (!res.ok) throw new Error(mapUserFacingError(data, "تعذر قطع الاتصال."));
+      if (!res.ok || data.uiState!=="NOT_CONNECTED") throw new Error(mapUserFacingError(data, "تعذر تأكيد فك الربط."));
       if (alive.current) { setView(data); setQr(null); setExpanded(false); }
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر قطع الاتصال."); }
     finally { if (alive.current) setBusy(false); }
@@ -193,8 +193,8 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
             {reliabilityMessage && !hasError ? <p className={`mt-1 text-xs ${reliabilityWarning ? "text-warning" : "text-muted-foreground"}`} aria-live="polite">{reliabilityMessage}</p> : null}
           </div>
         </div>
-        {!loading && !hasError && ready ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>قطع الاتصال</Button>
+        {!loading && ready ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>فك الربط</Button>
         ) : !loading && !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
           <Button type="button" size="sm" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
         ) : !loading && hasError && view?.uiState !== "RUNTIME_DISABLED" ? (

@@ -345,19 +345,20 @@ export function WhatsAppConnectionPanel({
     }
   }
 
-  async function disconnect() {
+  async function disconnect(unlink=false) {
+    if(busy || (unlink && !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج مسح QR جديد. المحادثات المحفوظة هتفضل موجودة."))) return;
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/channels/whatsapp/disconnect", {
-        method: "POST",
+        method: "POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({unlink}),
       });
       const data = (await res.json()) as ConnectionPayload & {
         error?: string;
         code?: string;
       };
-      if (!res.ok) {
-        throw new Error(mapUserFacingError(data, "تعذر إيقاف الاتصال."));
+      if (!res.ok || (unlink && data.uiState!=="NOT_CONNECTED")) {
+        throw new Error(mapUserFacingError(data, "تعذر تأكيد فك الربط."));
       }
       setView(data);
       setQrImageDataUrl(null);
@@ -630,14 +631,14 @@ export function WhatsAppConnectionPanel({
             <CardContent>
               <Button
                 variant="outline"
-                onClick={() => void disconnect()}
+                onClick={() => void disconnect(true)}
                 disabled={busy}
                 className="w-full"
               >
-                {busy ? "جاري التنفيذ..." : "قطع الاتصال"}
+                {busy ? "جاري التنفيذ..." : "فك الربط"}
               </Button>
               <p className="mt-3 text-center text-[11px] leading-5 text-muted-foreground">
-                استخدمها فقط لو ناوي تربط رقم مختلف أو تعيد الجلسة.
+                الربط القادم هيحتاج QR جديد. المحادثات المحفوظة هتفضل موجودة.
               </p>
             </CardContent>
           </Card>
