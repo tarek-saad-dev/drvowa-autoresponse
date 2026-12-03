@@ -51,3 +51,11 @@ export function mapDbStatusFromRuntime(
       return { status: "PENDING", isActive: false };
   }
 }
+
+/** Narrow background repair: never treat transport errors or stale metadata as READY. */
+export function shouldReconcileRecoveredConnection(
+  previous: {status:string;isActive:boolean;runtimeEngine:string},
+  live: {state:string;ready:boolean;qrAvailable:boolean;runtimeEngine?:string},
+): boolean {
+  return previous.status==="ERROR" && !previous.isActive && live.state==="READY" && live.ready===true && live.qrAvailable===false && live.runtimeEngine===previous.runtimeEngine;
+}

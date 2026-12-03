@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mapDbStatusFromRuntime } from "@/modules/channels/connection-lifecycle";
+import { mapDbStatusFromRuntime, shouldReconcileRecoveredConnection } from "@/modules/channels/connection-lifecycle";
 
 describe("mapDbStatusFromRuntime", () => {
   it("activates on READY after pairing", () => {
@@ -60,4 +60,17 @@ describe("mapDbStatusFromRuntime", () => {
       isActive: false,
     });
   });
+});
+
+describe("automatic recovery reconciliation",()=>{
+ const error={status:"ERROR",isActive:false,runtimeEngine:"BAILEYS_V7"};
+ const ready={state:"READY",ready:true,qrAvailable:false,runtimeEngine:"BAILEYS_V7"};
+ it("restores only an errored channel with confirmed matching runtime readiness",()=>{
+  expect(shouldReconcileRecoveredConnection(error,ready)).toBe(true);
+  for(const status of ["INACTIVE","DISCONNECTED","PENDING","ACTIVE"]) expect(shouldReconcileRecoveredConnection({...error,status},ready)).toBe(false);
+  expect(shouldReconcileRecoveredConnection(error,{...ready,ready:false})).toBe(false);
+  expect(shouldReconcileRecoveredConnection(error,{...ready,qrAvailable:true})).toBe(false);
+  expect(shouldReconcileRecoveredConnection(error,{...ready,state:"CONNECTING"})).toBe(false);
+  expect(shouldReconcileRecoveredConnection(error,{...ready,runtimeEngine:"BAILEYS_V6"})).toBe(false);
+ });
 });

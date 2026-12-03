@@ -1,12 +1,13 @@
 import { query, sql } from "@/lib/db";
 import { getAccountStatus } from "@/modules/channels/runtime-client";
 import { buildIncidentView } from "@/modules/channels/incident-view";
+import { shouldReconcileRecoveredConnection } from "@/modules/channels/connection-lifecycle";
 import { ALERT_KIND, planIncidentAlerts } from "@/modules/reliability/whatsapp-alert-policy";
 
 // Round-robin cursor prevents repeatedly scanning the first accounts.
 // Single existing AI worker owns the tick; SQL unique key protects retries.
 let cursor: string | null = null;
-type AccountRow = { BusinessID: string; ChannelConnectionID: string; ExternalAccountKey: string };
+type AccountRow = { BusinessID: string; ChannelConnectionID: string; ExternalAccountKey: string; RuntimeEngine: string; Status: string; IsActive: boolean; ObservedVersion: string };
 function params(row: AccountRow, reference: string, code: string) {
   return [
     { name: "businessId", type: sql.UniqueIdentifier, value: row.BusinessID },
@@ -17,10 +18,13 @@ function params(row: AccountRow, reference: string, code: string) {
 }
 export async function scanWhatsAppIncidentAlerts() {
   const result = await query<AccountRow>(
-    `SELECT TOP (8) BusinessID, ChannelConnectionID, ExternalAccountKey
+    `SELECT TOP (8) BusinessID, ChannelConnectionID, ExternalAccountKey,
+        ISNULL(RuntimeEngine,N'BAILEYS_V6') AS RuntimeEngine, Status, IsActive,
+        CONVERT(nvarchar(33),UpdatedAtUtc,126) AS ObservedVersion
       FROM dbo.TblChannelConnection
-      WHERE Channel=N'WHATSAPP' AND Provider=N'BAILEYS' AND RuntimeEngine=N'BAILEYS_V7'
-        AND ExternalAccountKey IS NOT NULL AND (IsActive=1 OR Status=N'ERROR')
+      WHERE Channel=N'WHATSAPP' AND Provider=N'BAILEYS'
+        AND ExternalAccountKey IS NOT NULL
+        AND ((RuntimeEngine=N'BAILEYS_V7' AND IsActive=1) OR Status=N'ERROR')
         AND (@cursor IS NULL OR ChannelConnectionID>@cursor)
       ORDER BY ChannelConnectionID`,
     [{ name: "cursor", type: sql.UniqueIdentifier, value: cursor }],
@@ -31,6 +35,31 @@ export async function scanWhatsAppIncidentAlerts() {
     cursor = row.ChannelConnectionID;
     try {
       const live = await getAccountStatus(row.ExternalAccountKey);
+      // An automatic runtime recovery can otherwise leave SQL ERROR forever
+      // until a customer opens settings. Update only the observed error row,
+      // with a version/identity guard. Never auto-enable an intentionally
+      // disconnected or admin-disabled channel; never change other fields.
+      if (shouldReconcileRecoveredConnection(
+        {status:row.Status,isActive:row.IsActive,runtimeEngine:row.RuntimeEngine},
+        live,
+      )) {
+        await query(
+          `UPDATE dbo.TblChannelConnection
+            SET Status=N'ACTIVE',IsActive=1,UpdatedAtUtc=SYSUTCDATETIME()
+            WHERE BusinessID=@businessId AND ChannelConnectionID=@channelId
+              AND ExternalAccountKey=@accountKey AND ISNULL(RuntimeEngine,N'BAILEYS_V6')=@engine
+              AND Status=N'ERROR' AND IsActive=0
+              AND CONVERT(nvarchar(33),UpdatedAtUtc,126)=@version`,
+          [
+            {name:"businessId",type:sql.UniqueIdentifier,value:row.BusinessID},
+            {name:"channelId",type:sql.UniqueIdentifier,value:row.ChannelConnectionID},
+            {name:"accountKey",type:sql.NVarChar(256),value:row.ExternalAccountKey},
+            {name:"engine",type:sql.NVarChar(32),value:row.RuntimeEngine},
+            {name:"version",type:sql.NVarChar(33),value:row.ObservedVersion},
+          ],
+        );
+      }
+      if(row.RuntimeEngine!=="BAILEYS_V7")continue;
       const view = buildIncidentView(live.incidentMonitor);
       if (!view || view.stale) { unavailable++; continue; }
       const actions = planIncidentAlerts(row.ChannelConnectionID, view);
