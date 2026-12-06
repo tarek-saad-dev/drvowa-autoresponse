@@ -16,6 +16,7 @@ import { deliverNextCustomerHoldMessage } from "../src/modules/escalations/custo
 import { createAiWorkerRunner } from "../src/modules/ai/worker-runner";
 import { resumeDueHumanConversations } from "../src/modules/ai/bulk-resume-service";
 import { runReliabilityAudit } from "../src/modules/reliability/service";
+import { reportDataHealth } from "../src/modules/reliability/data-health";
 import { scanWhatsAppIncidentAlerts } from "../src/modules/reliability/whatsapp-alert-service";
 import { scanPulseBatch } from "../src/modules/pulse/scanner";
 import { runPulseShadowBatch } from "../src/modules/pulse/shadow-worker";
@@ -142,9 +143,16 @@ async function main(): Promise<void> {
   // Read-only reconciliation; never blindly resend ambiguous WhatsApp results.
   let stoppingAudit = false;
   let auditBusy = false;
+  let dataHealthBusy=false,nextDataHealthAt=0;
   const auditTick = async () => {
     if (stoppingAudit || auditBusy) return;
     auditBusy = true;
+    // Existing audit cadence, one metadata sample per hour. No new daemon,
+    // no per-message scans, no writes and no contention with AI pool.
+    if(!dataHealthBusy && Date.now()>=nextDataHealthAt && process.env.DRVO_DATA_HEALTH_ENABLED!=="false"){
+      dataHealthBusy=true;nextDataHealthAt=Date.now()+60*60_000;
+      void reportDataHealth().catch(()=>console.warn("[data-health] CHECK_UNAVAILABLE")).finally(()=>{dataHealthBusy=false;});
+    }
     try {
       const result = await runReliabilityAudit();
       if (result.receiptIncidents || result.aiIncidents) console.info("[reliability] incidents_detected", result);
