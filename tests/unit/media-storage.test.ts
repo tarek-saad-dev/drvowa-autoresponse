@@ -20,6 +20,8 @@ describe("local media adapter",()=>{
    const duplicate=await stageMedia(body([new TextEncoder().encode("other")]),5,undefined,root);
    try{await expect(duplicate.publish(key)).rejects.toMatchObject({code:"MEDIA_RECONCILIATION_REQUIRED"});}finally{await duplicate.dispose();}
    expect(await readFile(join(root,key),"utf8")).toBe("hello world");
+   const retry=await stageMedia(body([bytes]),11,undefined,root);
+   try{await expect(retry.publish(key)).resolves.toBeUndefined();}finally{await retry.dispose();}
   }finally{await stage.dispose();}
   expect(await readdir(root)).toEqual([key]);
  });

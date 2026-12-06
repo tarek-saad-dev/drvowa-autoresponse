@@ -27,6 +27,19 @@ function objectPath(root: string, key: string) {
   return join(root,key);
 }
 function errno(error: unknown) { return (error as NodeJS.ErrnoException | null)?.code; }
+async function matchesPublishedObject(path:string,size:number,checksum:string){
+  let handle:Awaited<ReturnType<typeof open>>|undefined;
+  try{
+    handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);
+    const stat=await handle.stat();
+    if(!stat.isFile()||stat.size!==size)return false;
+    const hash=createHash("sha256");let read=0;
+    const stream=handle.createReadStream({highWaterMark:CHUNK_BYTES,autoClose:false});
+    for await(const chunk of stream){read+=chunk.length;if(read>size)return false;hash.update(chunk);}
+    return read===size&&hash.digest("hex")===checksum;
+  }catch{return false;}
+  finally{if(handle)await handle.close().catch(()=>{});}
+}
 
 export type StagedMedia = {
   size: number;
@@ -78,11 +91,22 @@ export async function stageMedia(body: ReadableStream<Uint8Array>, expectedBytes
         if(disposed||published)throw new MediaStorageError("MEDIA_STAGE_UNAVAILABLE",409);
         try{
           // Atomic same-filesystem publication, never overwrite existing media.
-          await link(stagedPath,objectPath(root,key));
+          const target=objectPath(root,key);
+          try{await link(stagedPath,target);}
+          catch(error){
+            if(errno(error)!=="EEXIST")throw error;
+            // A crash between publication and SQL commit may leave an exact
+            // orphan. Reattach only a byte-for-byte match under the caller's
+            // tenant privacy lock; mismatch always requires operator review.
+            if(!(await matchesPublishedObject(target,size,checksum)))
+              throw new MediaStorageError("MEDIA_RECONCILIATION_REQUIRED",409);
+          }
+          // Persist the directory entry before allowing the SQL reference.
+          const dir=await open(root,"r");
+          try{await dir.sync();}finally{await dir.close();}
           published=true;
         }catch(error){
           if(error instanceof MediaStorageError)throw error;
-          if(errno(error)==="EEXIST")throw new MediaStorageError("MEDIA_RECONCILIATION_REQUIRED",409);
           throw new MediaStorageError("MEDIA_STORAGE_UNAVAILABLE",503);
         }
       },
