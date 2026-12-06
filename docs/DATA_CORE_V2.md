@@ -18,3 +18,9 @@
 
 ## Outstanding data inventory
 Message content/metadata, conversations, runtime inbound receipt, outbound observation, AI reply job, Pulse signal/assessment/scan, CRM activity, integration event log, usage reservation/events, billing and media purge queue must be inventoried before retention changes. Protect unresolved operations, billing records, active credentials, and all tenant boundaries. Existing backup/retention risks remain separate P0.
+
+## Phase 3A — independent retention planning (read-only)
+- Extend existing OWNER-only retention GET with an explicitly requested pair of previewTextDays/previewMediaDays. Same allowed durations, 90/30 as UI planning defaults, no policy save, no schema migration, no purge.
+- Count physical retained message content, including hidden records. Text is logical SQL text byte length; media is reference count and declared bytes, with unknown sizes reported. Not physical disk savings, not proof of file presence, not deletion eligibility, no backup implications. Historical age uses provider time when present and no later than stored time; fallback is reported. Existing policy still uses stored time and remains unchanged.
+- Tenant/channel scope and four previews per minute per business using existing in-process rate limiter. One aggregate query on request only; no polling or background scan. Benchmark index use and scan duration at scale before higher-volume rollout.
+- Next: independent persisted policy, explicit consent, expiry eligibility and active-operation safeguards, durable media tombstone to prevent reimport, per-tenant bounded batches, recovery tests and backup verification. Do not activate deletion from preview.
