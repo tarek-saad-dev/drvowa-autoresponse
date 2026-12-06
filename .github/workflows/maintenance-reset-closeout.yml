@@ -43,14 +43,21 @@ jobs:
             fi
           done
           echo "=== RESTORE FINANCIAL MONITORING ==="
-          systemctl start drvowa-financial-reconcile.service
           systemctl start drvowa-financial-reconcile.timer
+          systemctl start drvowa-financial-reconcile.service
           systemctl is-active drvowa-financial-reconcile.timer
           echo "=== EXACT MANIFEST COMPARISON ==="
           git fetch origin maintenance/production-clean-reset
-          git show ed85602a1e5dff819fb5d3f3561177395987d2bd:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
+          git show origin/maintenance/production-clean-reset:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
           echo "=== STORAGE ==="
           df -h /
           du -sh /home/drvowa/app/data/whatsapp-media
           echo "AUDIT_COMPLETE_NO_FINANCIAL_RECORD_DELETION"
+          echo "=== FINAL CLOSEOUT ==="
+          AUDIT=$(mktemp "$PWD/.closeout.XXXXXX.mjs")
+          trap 'rm -f -- "$AUDIT"' EXIT
+          git show 6577f1a1cebcc05bed1c2a1090d0d28aed0f56d7:scripts/production-reset-closeout.mjs > "$AUDIT"
+          node --check "$AUDIT"
+          node --env-file=.env.production.local "$AUDIT" --verify-and-clean-temp
+          df -h /
           REMOTE

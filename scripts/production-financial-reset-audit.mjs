@@ -12,7 +12,15 @@ if(ids.size!==4)throw Error("DUPLICATE_MANIFEST_EVENT");
 const pool=await new sql.ConnectionPool({server:process.env.DB_SERVER,port:Number(process.env.DB_PORT),database:process.env.DB_NAME,user:process.env.DB_USER,password:process.env.DB_PASSWORD,options:{encrypt:process.env.DB_ENCRYPT!=="false",trustServerCertificate:process.env.DB_TRUST_SERVER_CERTIFICATE==="true"},requestTimeout:30000}).connect();
 const req=()=>pool.request().input("source",sql.NVarChar(100),source);
 try{
- const run=(await req().query("SELECT TOP(1) RunID,Status,StartedAtUtc,CompletedAtUtc,TraversalComplete,EventsRead,ErrorCode,AcceptedFromUtc,AcceptedBeforeUtc FROM dbo.TblSaasFinancialReconciliationRun WHERE SourceKey=@source ORDER BY StartedAtUtc DESC,RunID DESC")).recordset[0];
+ let run;
+ const deadline=Date.now()+120000;
+ // The timer may start a new scan immediately after the manual one. Use the
+ // latest recent completed full scan, never a partially traversed observation.
+ do {
+  run=(await req().query("SELECT TOP(1) RunID,Status,StartedAtUtc,CompletedAtUtc,TraversalComplete,EventsRead,ErrorCode,AcceptedFromUtc,AcceptedBeforeUtc FROM dbo.TblSaasFinancialReconciliationRun WHERE SourceKey=@source AND TraversalComplete=1 AND Status IN ('DISCREPANCIES_OBSERVED','OBSERVED_MATCHES_PROVISIONAL') AND AcceptedFromUtc IS NULL AND AcceptedBeforeUtc IS NULL AND CompletedAtUtc>=DATEADD(minute,-5,SYSUTCDATETIME()) ORDER BY CompletedAtUtc DESC,RunID DESC")).recordset[0];
+  if(run||Date.now()>=deadline)break;
+  await new Promise(resolve=>setTimeout(resolve,3000));
+ }while(true);
  console.log("LATEST_RECONCILIATION",JSON.stringify(run??null));
  if(!run||!run.TraversalComplete||!["DISCREPANCIES_OBSERVED","OBSERVED_MATCHES_PROVISIONAL"].includes(run.Status)||run.AcceptedFromUtc||run.AcceptedBeforeUtc)throw Error("COMPLETE_FULL_SCAN_REQUIRED");
  const eventRows=(await req().input("run",sql.UniqueIdentifier,run.RunID).query("SELECT e.EventID,e.EventType,e.AmountMinor,e.CurrencyCode,e.AcceptedAtUtc FROM dbo.TblSaasFinancialReconciliationObservation o JOIN dbo.TblSaasFinancialReconciliationEvent e ON e.SourceKey=o.SourceKey AND e.EventID=o.EventID WHERE o.SourceKey=@source AND o.RunID=@run")).recordset;
