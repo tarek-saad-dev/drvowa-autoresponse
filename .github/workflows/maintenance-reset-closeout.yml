@@ -1,0 +1,56 @@
+name: One-time production reset financial audit
+on:
+  push:
+    branches: [maintenance/production-clean-reset]
+    paths: [.github/workflows/maintenance-reset-closeout.yml]
+permissions:
+  contents: read
+concurrency:
+  group: drvowa-production
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restore reconciliation and run source-scoped audit
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
+          VPS_USER: ${{ secrets.DRVOWA_VPS_USER }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          trap 'rm -f ~/.ssh/id_ed25519' EXIT
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VPS_USER@$VPS_HOST" bash -se <<'REMOTE'
+          set -Eeuo pipefail
+          cd /home/drvowa/app
+          test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
+          test -r /root/drvowa-reset-manifests/reset-2026-11-27T19-27-20.215Z.json
+          echo "=== SERVICE STATES ==="
+          systemctl is-active drvowa.service drvowa-ai-worker.service drvowa-financial-worker.service whatsapp-bot.service drvowa-billing-maintenance.timer
+          curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
+          echo
+          echo "=== RECONCILIATION CONFIG GATE ==="
+          grep -Eq '^DRVO_SAAS_FINANCIAL_RECONCILIATION_ENABLED=(1|"1")$' /etc/drvowa/financial-reconciliation.env
+          for f in /etc/drvowa/financial-hub.env /etc/drvowa/financial-reconciliation.env /etc/drvowa/financial-credential.env; do
+            if grep -Eq '^DRVO_SAAS_FINANCIAL_RECONCILIATION_ACCEPTED_(FROM|BEFORE)=' "$f"; then
+              echo "BLOCKED: explicit reconciliation window; operator review required"
+              exit 1
+            fi
+          done
+          echo "=== RESTORE FINANCIAL MONITORING ==="
+          systemctl start drvowa-financial-reconcile.service
+          systemctl start drvowa-financial-reconcile.timer
+          systemctl is-active drvowa-financial-reconcile.timer
+          echo "=== EXACT MANIFEST COMPARISON ==="
+          git fetch origin maintenance/production-clean-reset
+          git show ed85602a1e5dff819fb5d3f3561177395987d2bd:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
+          echo "=== STORAGE ==="
+          df -h /
+          du -sh /home/drvowa/app/data/whatsapp-media
+          echo "AUDIT_COMPLETE_NO_FINANCIAL_RECORD_DELETION"
+          REMOTE
