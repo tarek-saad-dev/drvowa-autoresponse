@@ -1,10 +1,9 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { MediaStorageError, openStoredMedia, validMediaKey } from "@/modules/messaging/media-storage";
 import { query, sql } from "@/lib/db";
 import { requireApiBusiness } from "@/lib/api/auth-context";
 import { handleApiError, jsonError } from "@/lib/api/http";
 
-export async function GET(_: Request, context: { params: Promise<{ messageId: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ messageId: string }> }) {
   try {
     const { businessId } = await requireApiBusiness();
     const { messageId } = await context.params;
@@ -17,20 +16,24 @@ export async function GET(_: Request, context: { params: Promise<{ messageId: st
       ],
     );
     const media = result.recordset[0];
-    if (!media?.MediaStorageKey || !/^[0-9a-f]{64}$/.test(media.MediaStorageKey)) return jsonError("Media unavailable", 404);
-    const root = process.env.DRVO_MEDIA_STORAGE_DIR || join(process.cwd(), "data", "whatsapp-media");
-    let buffer;
-    try { buffer = await readFile(join(root, media.MediaStorageKey)); }
-    catch { return jsonError("Media unavailable", 404); }
+    if (!media?.MediaStorageKey || !validMediaKey(media.MediaStorageKey)) return jsonError("Media unavailable", 404);
+    // No validators are emitted yet; If-Range requests safely fall back to 200.
+    const stored=await openStoredMedia(media.MediaStorageKey,request.headers.has("if-range")?null:request.headers.get("range"));
+    if(stored.kind==="invalid-range")return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+stored.size,"Cache-Control":"private, no-store","Accept-Ranges":"bytes"}});
     const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/webm", "video/mp4", "video/webm", "application/pdf"];
     const mime = allowed.includes(media.MediaMimeType || "") ? media.MediaMimeType! : "application/octet-stream";
     const name = (media.MediaFileName || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 90);
-    return new Response(new Uint8Array(buffer), { headers: {
+    return new Response(stored.body, { status:stored.range?206:200,headers: {
       "Content-Type": mime,
-      "Content-Length": String(buffer.length),
+      "Content-Length": String(stored.length),
+      "Accept-Ranges": "bytes",
+      ...(stored.range?{"Content-Range":`bytes ${stored.range.start}-${stored.range.end}/${stored.size}`}:{}),
       "Content-Disposition": (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/") ? "inline" : "attachment") + "; filename=" + name,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     } });
-  } catch (error) { return handleApiError(error); }
+  } catch (error) {
+    if(error instanceof MediaStorageError)return jsonError("Media unavailable",error.status,{code:error.code});
+    return handleApiError(error);
+  }
 }
