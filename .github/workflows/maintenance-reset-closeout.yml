@@ -31,7 +31,9 @@ jobs:
           test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
           echo "=== CUT RUNTIME DIAGNOSTIC ==="
           git fetch origin maintenance/production-clean-reset
-          git show origin/maintenance/production-clean-reset:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module
+          CUT_RC=0
+          git show origin/maintenance/production-clean-reset:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module || CUT_RC=$?
+          echo "CUT_INSPECTION_EXIT=$CUT_RC"
           echo "=== BOT RELEASE ==="
           BOT_DIR="$(systemctl show whatsapp-bot.service -p WorkingDirectory --value)"
           if [ -n "$BOT_DIR" ] && [ -d "$BOT_DIR" ]; then
@@ -50,4 +52,5 @@ jobs:
           grep -nE 'static::|throw|function |fillable|guarded' app/Models/SaasFinancialEvent.php
           grep -nE 'DB::|query\(|join\(|where\(|SaasFinancialEvent' app/Services/SaasFinancial/SaasFinancialReportingService.php
           echo "INSPECTION_COMPLETE"
+          test "$CUT_RC" = 0
           REMOTE
