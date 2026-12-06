@@ -10,6 +10,7 @@ import { changeApprovedContact,setPrivacyMode } from "@/modules/messaging/privac
 import { resetWhatsAppWorkspace,previewWorkspaceReset } from "@/modules/messaging/workspace-reset-service";
 import { removeInboxContacts } from "@/modules/messaging/conversation-privacy-service";
 import { getConversationForBusiness,listMessagesForConversation } from "@/modules/messaging/repository";
+import { previewIndependentRetention } from "@/modules/messaging/privacy-center-service";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const phone="201001234567";
 function fixture(){return {business:randomUUID(),channel:randomUUID(),contact:randomUUID(),conversation:randomUUID(),message:randomUUID()};}
@@ -149,4 +150,22 @@ describe.runIf(isolated)("WhatsApp privacy SQL",()=>{
   }
  },30000);
 
+
+ it("previews independent clocks on real SQL without changing content, policy or other tenants",async()=>{
+  const d=fixture(),other=fixture();await seed(d);await seed(other);
+  const key=createHash("sha256").update(d.message).digest("hex");
+  await query(`UPDATE dbo.TblMessage SET IsHistorical=1,ProviderTimestampUtc=DATEADD(day,-40,SYSUTCDATETIME()),
+    TextContent=N'hello',MediaStorageKey=@key,MediaSizeBytes=2048 WHERE BusinessID=@business AND MessageID=@message`,[
+    uuid("business",d.business),uuid("message",d.message),{name:"key",type:sql.NVarChar(128),value:key}]);
+  const first=await previewIndependentRetention(d.business,90,30);
+  expect(first).toMatchObject({totalRows:1,textRows:1,textBytes:10,expiredTextRows:0,expiredTextBytes:0,
+    mediaRows:1,declaredMediaBytes:2048,expiredMediaRows:1,expiredDeclaredMediaBytes:2048,historicalFallbackRows:0});
+  expect(await previewIndependentRetention(d.business,30,90)).toMatchObject({expiredTextRows:1,expiredTextBytes:10,expiredMediaRows:0,expiredDeclaredMediaBytes:0});
+  expect(await previewIndependentRetention(other.business,30,30)).toMatchObject({totalRows:1,expiredTextRows:0,mediaRows:0});
+  expect(await getRetentionSettings(d.business)).toMatchObject({days:null,automatic:false});
+  const still=await query<{TextContent:string;MediaStorageKey:string;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
+  expect(still.recordset[0]).toMatchObject({TextContent:"hello",MediaStorageKey:key,PrivacyPurgedAtUtc:null});
+  await query("UPDATE dbo.TblMessage SET ProviderTimestampUtc=NULL,MediaSizeBytes=NULL WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
+  expect(await previewIndependentRetention(d.business,30,30)).toMatchObject({historicalFallbackRows:1,mediaUnknownSizeRows:1,expiredTextRows:0,expiredMediaRows:0});
+ },30000);
 });
