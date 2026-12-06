@@ -10,7 +10,7 @@ export function SettingsPrivateContacts() {
   useEffect(() => {
     let active = true;
     fetch(endpoint, { cache: "no-store" }).then(async res => {
-      if (!active || res.status === 403) return;
+      if (!active) return;
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (active) setPhones(data.phones);
@@ -25,15 +25,16 @@ export function SettingsPrivateContacts() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setPhones(data.phones);
+      window.dispatchEvent(new Event("drvo:privacy-updated"));
       if (add) setPhone("");
     } catch { setError("تعذر حفظ الاختيار. تأكد من الرقم وحاول مرة تانية."); }
     finally { setBusy(false); }
   }
-  if (!phones && !error) return null;
+  if (!phones && !error) return <section aria-busy="true" className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">جاري تحميل الأرقام الشخصية…</section>;
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4" aria-label="خصوصية واتساب">
       <h2 className="text-sm font-black">الأرقام الشخصية</h2>
-      <p className="text-xs text-muted-foreground">استبعد أرقامًا من استقبال الرسائل الجديدة ومعالجتها بواسطة الموظف الذكي. الاستثناء لا يحذف الرسائل الموجودة بالفعل في DRVO أو واتساب. الأرقام التي لا يمكن تحديد هويتها قد يتم تجاهلها أيضًا.</p>
+      <p className="text-xs text-muted-foreground">استبعد أرقامًا من استقبال الرسائل الجديدة ومعالجتها بواسطة الموظف الذكي. الاستثناء يخفي محادثات الرقم من DRVO ولا يحذف محتواها المحفوظ أو رسائلها في واتساب. الأرقام التي لا يمكن تحديد هويتها قد يتم تجاهلها أيضًا.</p>
       {phones && <>
         <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void change(phone, true); }}>
           <input dir="ltr" type="tel" aria-label="رقم دولي" placeholder="+201XXXXXXXXX" required value={phone} onChange={e => setPhone(e.target.value)} disabled={busy} className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
