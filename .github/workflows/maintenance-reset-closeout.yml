@@ -1,4 +1,4 @@
-name: Scoped production runtime and Hub inspection
+name: One-time CUT socket recovery and Hub contract review
 on:
   push:
     branches: [maintenance/production-clean-reset]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Inspect CUT runtime and financial Hub schema (read-only)
+      - name: Recover exact disconnected CUT socket and inspect Hub correction contract
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
@@ -29,28 +29,19 @@ jobs:
           set -Eeuo pipefail
           cd /home/drvowa/app
           test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
-          echo "=== CUT RUNTIME DIAGNOSTIC ==="
+          echo "=== CUT SAME-SESSION SOCKET RECOVERY ==="
           git fetch origin maintenance/production-clean-reset
           CUT_RC=0
-          git show origin/maintenance/production-clean-reset:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module || CUT_RC=$?
-          echo "CUT_INSPECTION_EXIT=$CUT_RC"
-          echo "=== BOT RELEASE ==="
-          BOT_DIR="$(systemctl show whatsapp-bot.service -p WorkingDirectory --value)"
-          if [ -n "$BOT_DIR" ] && [ -d "$BOT_DIR" ]; then
-            git -C "$BOT_DIR" rev-parse HEAD || true
-            for f in services/drvowa/managedConnectionSupervisor.js services/drvowa/v7/v7WorkerProvider.js; do
-              if [ -f "$BOT_DIR/$f" ]; then printf 'PRESENT %s\n' "$f"; fi
-            done
-          fi
-          echo "=== SUPERVISOR AND DISCONNECT CATEGORIES (COUNTS ONLY) ==="
-          journalctl -u whatsapp-bot.service --since '48 hours ago' --no-pager -o cat |
-            python3 -c 'import sys,re,collections,json; p=re.compile(r"\b(?:WORKER_EXIT|OPERATOR_REVIEW|WORKER_HEARTBEAT_STALE|RETRY_EXHAUSTED|RECONNECT_FAILED|IPC_TIMEOUT|IPC_UNAVAILABLE|START_FAILED|LOGGED_OUT|ACCOUNT_RECOVERY_BUSY|RETRY_SCHEDULED)\b"); print(json.dumps(dict(collections.Counter(v for line in sys.stdin for v in p.findall(line)))))'
-          echo "=== HUB SCHEMA AND REPORTING CONTRACT ==="
+          git show origin/maintenance/production-clean-reset:scripts/production-cut-runtime-recovery.mjs | node --env-file=.env.production.local --input-type=module || CUT_RC=$?
+          echo "CUT_RECOVERY_EXIT=$CUT_RC"
+          echo "=== HUB SUPPORTED CORRECTION PATHS (READ ONLY) ==="
           cd /home/drvotech/htdocs/drvotech.com
-          git rev-parse HEAD || true
-          grep -nE 'Schema::|foreign|references|constrained|cascade|restrict|unique|trigger|TRIGGER' database/migrations/2026_10_17_000002_create_saas_financial_tables.php
-          grep -nE 'static::|throw|function |fillable|guarded' app/Models/SaasFinancialEvent.php
-          grep -nE 'DB::|query\(|join\(|where\(|SaasFinancialEvent' app/Services/SaasFinancial/SaasFinancialReportingService.php
-          echo "INSPECTION_COMPLETE"
+          git rev-parse HEAD
+          find app/Console/Commands app/Services/SaasFinancial app/Filament/Resources tests -type f | grep -Ei 'saas.?financial|saas.?revenue' | head -80 || true
+          grep -RinE 'test.event|test.transaction|correction|adjustment|void|retire|exclude|immutab|cannot be deleted' docs/saas-financial*.md app/Services/SaasFinancial app/Models/SaasFinancialEvent.php | head -100 || true
+          echo "=== HEALTH ==="
+          curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
+          echo
+          systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service
           test "$CUT_RC" = 0
           REMOTE
