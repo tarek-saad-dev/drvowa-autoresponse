@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {afterAll,describe,expect,it} from "vitest";
 import {closePool,query,sql} from "@/lib/db";
 import {getIndependentRetentionPlan,saveIndependentRetentionPlan,previewSavedPlanPreflight} from "@/modules/messaging/independent-retention-plan";
+import {changeRetentionIntent} from "@/modules/messaging/independent-retention-intent";
 import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -48,5 +49,30 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   expect(await previewExpirationBatch(b.business)).toMatchObject({sampledRows:0});
   const retained=await query<{TextContent:string;MediaStorageKey:string;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
   expect(retained.recordset[0]).toEqual({TextContent:"fixture",MediaStorageKey:"a".repeat(64),PrivacyPurgedAtUtc:null});
+ },30000);
+
+ it("fences staged intent by current owner, version, tenant and legacy policy",async()=>{
+  const a=await seed(),b=await seed(),owner=randomUUID(),member=randomUUID();
+  for(const user of [owner,member]){
+   await query("INSERT INTO dbo.TblUser(UserID,Email,PasswordHash,FullName,Status) VALUES(@user,@email,N'synthetic',N'Fixture',N'ACTIVE')",[uuid("user",user),{name:"email",type:sql.NVarChar(320),value:user+"@example.invalid"}]);
+  }
+  await query("INSERT INTO dbo.TblBusinessMember(BusinessID,UserID,Role,Status) VALUES(@business,@owner,N'OWNER',N'ACTIVE'),(@business,@member,N'MEMBER',N'ACTIVE')",[uuid("business",a.business),uuid("owner",owner),uuid("member",member)]);
+  const first=await saveIndependentRetentionPlan(a.business,{textDays:30,mediaDays:90});
+  const confirm={action:"RECORD_INTENT" as const,policyVersion:first.policyVersion!,acknowledgement:"FUTURE_EXPIRATION_NOT_ACTIVE" as const};
+  await expect(changeRetentionIntent(a.business,member,confirm)).rejects.toThrow("Owner membership required");
+  await expect(changeRetentionIntent(b.business,owner,confirm)).rejects.toThrow("Owner membership required");
+  expect(await changeRetentionIntent(a.business,owner,confirm)).toMatchObject({intentState:"RECORDED_NOT_ACTIVE",automatic:false,activationAllowed:false});
+  await expect(changeRetentionIntent(a.business,owner,confirm)).rejects.toThrow("RETENTION_INTENT_ALREADY_RECORDED");
+  const revoked=await changeRetentionIntent(a.business,owner,{action:"REVOKE_INTENT",policyVersion:first.policyVersion!});
+  expect(revoked.intentState).toBe("NOT_RECORDED");expect(revoked.policyVersion).not.toBe(first.policyVersion);
+  await expect(changeRetentionIntent(a.business,owner,confirm)).rejects.toThrow("RETENTION_POLICY_CHANGED");
+  await changeRetentionIntent(a.business,owner,{...confirm,policyVersion:revoked.policyVersion!});
+  const saved=await saveIndependentRetentionPlan(a.business,{textDays:90,mediaDays:90});
+  expect(saved.intentState).toBe("NOT_RECORDED");expect(saved.policyVersion).not.toBe(revoked.policyVersion);
+  await query("UPDATE dbo.TblWhatsAppRetentionPreference SET RetentionDays=180,AutomaticEnabledAtUtc=SYSUTCDATETIME() WHERE BusinessID=@business",[uuid("business",a.business)]);
+  await expect(changeRetentionIntent(a.business,owner,{...confirm,policyVersion:saved.policyVersion!})).rejects.toThrow("RETENTION_INTENT_UNAVAILABLE");
+  expect(await previewExpirationBatch(a.business)).toMatchObject({authorizedRows:0,activationAllowed:false});
+  const msg=await query<{TextContent:string}>("SELECT TextContent FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
+  expect(msg.recordset[0].TextContent).toBe("fixture");
  },30000);
 });
