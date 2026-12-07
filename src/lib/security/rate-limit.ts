@@ -59,6 +59,8 @@ export const RATE_LIMITS = {
   // Read-only CRM audience exploration is iterative; do not share the
   // five-per-hour limit reserved for launch/preflight actions.
   crmAudiencePreview: { limit: 60, windowMs: 15 * 60 * 1000 },
+  // Explicit owner-only aggregate planning; avoid scans on every select change.
+  retentionPreview: { limit: 4, windowMs: 60 * 1000 },
   // Authenticated CRM admin-only bounded ERP import. Each request consumes
   // one small resource page; one UI run is a sequence of many safe chunks.
   crmErpSyncBatch: { limit: 360, windowMs: 60 * 60 * 1000 },
