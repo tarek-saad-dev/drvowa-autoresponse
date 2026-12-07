@@ -3,7 +3,7 @@ import { mkdtemp,rm,readdir,readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const mocks=vi.hoisted(()=>({query:vi.fn(),trx:vi.fn(),trxQuery:vi.fn(),execute:vi.fn(),bearer:vi.fn(),auth:vi.fn(),channel:vi.fn(),blocked:vi.fn(),lock:vi.fn()}));
-vi.mock("@/lib/db",()=>({query:mocks.query,withTransaction:mocks.trx,sql:{UniqueIdentifier:"uuid",NVarChar:(n:number)=>"nvarchar:"+n,BigInt:"bigint",Binary:(n:number)=>"binary:"+n}}));
+vi.mock("@/lib/db",()=>({query:mocks.query,withTransaction:mocks.trx,sql:{UniqueIdentifier:"uuid",NVarChar:(n:number)=>"nvarchar:"+n,BigInt:"bigint",VarBinary:(n:number)=>"varbinary:"+n}}));
 vi.mock("@/lib/api/runtime-auth",()=>({requireRuntimeBearer:mocks.bearer}));
 vi.mock("@/lib/api/auth-context",()=>({requireApiBusiness:mocks.auth}));
 vi.mock("@/modules/messaging/repository",()=>({resolveChannelByExternalAccountKey:mocks.channel}));

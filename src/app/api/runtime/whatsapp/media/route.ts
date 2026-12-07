@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         { name: "mime", type: sql.NVarChar(128), value: mime },
         { name: "name", type: sql.NVarChar(256), value: fileName || null },
         { name: "size", type: sql.BigInt, value: staged.size },
-        { name: "sha256", type: sql.Binary(32), value: Buffer.from(staged.sha256,"hex") },
+        { name: "sha256", type: sql.VarBinary(32), value: Buffer.from(staged.sha256,"hex") },
       ],
     );
     // Do not remove a published object on an uncertain SQL outcome. Leave it
