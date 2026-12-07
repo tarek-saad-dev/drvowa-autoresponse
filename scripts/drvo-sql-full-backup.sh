@@ -2,6 +2,12 @@
 # Run on the SQL host with a dedicated backup principal, never app credentials.
 set -Eeuo pipefail
 umask 077
+mode=full
+case "$#" in
+  0) ;;
+  1) [[ "$1" == --log ]] || exit 2; mode=log ;;
+  *) exit 2 ;;
+esac
 step=configuration
 trap 'rc=$?; if (( rc != 0 )); then printf "FAILED: %s (staging retained if created)\n" "$step" >&2; fi' EXIT
 fail(){ printf 'BLOCKED: %s\n' "$1" >&2; exit 1; }
@@ -31,25 +37,50 @@ remote() { ( unset SQLCMDPASSWORD; restic --no-cache "$@"; ); }
 exec 9>"$DRVO_BACKUP_STAGE/.lock"
 flock -n 9 || fail "backup already running"
 slot="$DRVO_BACKUP_STAGE/pending"
+tag=drvo-sql-full
+filename=full.bak
+if [[ "$mode" == log ]]; then
+  [[ "${DRVO_LOG_BACKUP_ENABLED:-}" == 1 ]] || fail "log backup not explicitly enabled"
+  [[ "${DRVO_LOG_BASELINE_UUID:-}" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || fail "approved normal full baseline required"
+  step=log-chain-preflight
+  chain="$(sql_run "SET NOCOUNT ON; SELECT CASE WHEN s.recovery_model_desc = N'FULL' AND EXISTS(SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name=DB_NAME() AND b.backup_set_uuid=CONVERT(uniqueidentifier,N'$DRVO_LOG_BASELINE_UUID') AND b.type='D' AND b.is_copy_only=0 AND b.is_damaged=0 AND b.has_backup_checksums=1 AND b.backup_finish_date IS NOT NULL AND b.backup_size>0 AND b.last_recovery_fork_guid=d.recovery_fork_guid) THEN 1 ELSE 0 END FROM sys.database_recovery_status d JOIN sys.databases s ON s.database_id=d.database_id WHERE d.database_id=DB_ID();" 2>/dev/null | tr -d '[:space:]')"
+  [[ "$chain" == 1 ]] || fail "recovery model or approved full baseline unavailable"
+  # BULK_LOGGED can preserve a log chain but cannot guarantee arbitrary STOPAT.
+  model="$(sql_run "SET NOCOUNT ON; SELECT recovery_model_desc FROM sys.databases WHERE database_id=DB_ID();" 2>/dev/null | tr -d '[:space:]')"
+  [[ "$model" == FULL ]] || fail "FULL recovery required for this point-in-time workflow"
+  slot="$DRVO_BACKUP_STAGE/pending-log"
+  tag=drvo-sql-log
+  filename=log.trn
+fi
 [[ ! -e "$slot" && ! -L "$slot" ]] || fail "unresolved staging slot; operator recovery required"
 step=remote-preflight
 remote snapshots --latest 1 >/dev/null 2>&1
 step=capacity-preflight
-allocated="$(sql_run 'SET NOCOUNT ON; SELECT CONVERT(bigint,SUM(CONVERT(bigint,size))*8192) FROM sys.database_files;' 2>/dev/null | tr -d '[:space:]')"
+capacity_query='SET NOCOUNT ON; SELECT CONVERT(bigint,SUM(CONVERT(bigint,size))*8192) FROM sys.database_files;'
+if [[ "$mode" == log ]]; then
+  capacity_query='SET NOCOUNT ON; SELECT CONVERT(bigint,SUM(CONVERT(bigint,size))*8192) FROM sys.database_files WHERE type=1;'
+fi
+allocated="$(sql_run "$capacity_query" 2>/dev/null | tr -d '[:space:]')"
 available="$(df -PB1 -- "$DRVO_BACKUP_STAGE" | awk 'NR==2 {print $4}')"
 [[ "$allocated" =~ ^[1-9][0-9]{0,14}$ && "$available" =~ ^[1-9][0-9]{0,14}$ ]] || fail "unknown SQL or staging capacity"
 (( available >= allocated + 1073741824 )) || fail "insufficient staging headroom"
-step=sql-full-backup
+step="sql-$mode-backup"
 install -d -m 0770 -g "$DRVO_BACKUP_SQL_GROUP" -- "$slot"
-file="$slot/full.bak"
+file="$slot/$filename"
 [[ ! -e "$file" && ! -L "$file" ]] || fail "backup path already occupied"
-sql_run "SET NOCOUNT ON; BACKUP DATABASE [$DRVO_BACKUP_DB] TO DISK=N'$file' WITH COPY_ONLY, CHECKSUM;" >/dev/null 2>&1
+if [[ "$mode" == log ]]; then
+  # Normal log backups advance the existing chain; never create a competing job.
+  # No COPY_ONLY, NO_TRUNCATE, INIT, FORMAT or recovery model changes.
+  sql_run "SET NOCOUNT ON; BACKUP LOG [$DRVO_BACKUP_DB] TO DISK=N'$file' WITH CHECKSUM;" >/dev/null 2>&1
+else
+  sql_run "SET NOCOUNT ON; BACKUP DATABASE [$DRVO_BACKUP_DB] TO DISK=N'$file' WITH COPY_ONLY, CHECKSUM;" >/dev/null 2>&1
+fi
 [[ -f "$file" && ! -L "$file" && -s "$file" && -r "$file" ]] || fail "backup not present on SQL host"
 step=sql-verifyonly
 sql_run "RESTORE VERIFYONLY FROM DISK=N'$file' WITH CHECKSUM;" >/dev/null 2>&1
 step=offsite-transfer
 local_hash="$(sha256sum -- "$file" | awk '{print $1}')"
-snapshot="$(remote backup --json --tag drvo-sql-full -- "$file" 2>/dev/null | jq -er 'select(.message_type=="summary") | .snapshot_id')"
+snapshot="$(remote backup --json --tag "$tag" -- "$file" 2>/dev/null | jq -er 'select(.message_type=="summary") | .snapshot_id')"
 # Older restic releases may emit a short ID. Resolve only a unique exact prefix.
 if [[ "$snapshot" =~ ^[a-f0-9]{8,63}$ ]]; then
   snapshot="$(remote snapshots --json "$snapshot" 2>/dev/null | jq -er 'if length == 1 then .[0].id else error("ambiguous snapshot") end')"
@@ -62,5 +93,5 @@ remote_hash="$(remote dump "$snapshot" "$file" 2>/dev/null | sha256sum | awk '{p
 step=verified-staging-cleanup
 rm -- "$file"
 rmdir -- "$slot"
-printf 'PASS: SQL COPY_ONLY + CHECKSUM + VERIFYONLY + encrypted offsite byte readback; snapshot=%s sha256=%s\n' "$snapshot" "$local_hash"
+printf 'PASS: SQL %s + CHECKSUM + VERIFYONLY + encrypted offsite byte readback; snapshot=%s sha256=%s\n' "$mode" "$snapshot" "$local_hash"
 printf 'NOTE: isolated restore and DBCC CHECKDB still required; no log-chain or media recovery proof.\n'
