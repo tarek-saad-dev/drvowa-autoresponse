@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { OwnershipTransferAction } from "@/components/admin/ownership-transfer-action";
+import { ownershipTransferAvailable } from "@/modules/platform-admin/ownership-transfer";
 import { PrivateUnlimitedAction } from "@/components/admin/private-unlimited-action";
 import { requirePlatformAdmin } from "@/modules/platform-admin/service";
 
@@ -71,6 +73,7 @@ export default async function AdminSubscriptionsPage({
 }) {
   const admin = await requirePlatformAdmin();
   const canAssign = admin.admin.role === "SUPER_ADMIN";
+  const transferAvailable = canAssign && ownershipTransferAvailable();
   const params = await searchParams;
   const status = parseAdminSubscriptionFilter(params.status);
   const parsedPage = Number(params.page ?? 1);
@@ -113,13 +116,13 @@ export default async function AdminSubscriptionsPage({
       <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
         <form method="GET" action="/admin/subscriptions" className="flex flex-col gap-3 sm:flex-row">
           {status !== "ALL" ? <input type="hidden" name="status" value={status} /> : null}
-          <label htmlFor="subscription-search" className="sr-only">ابحث عن اسم النشاط أو رابطه</label>
+          <label htmlFor="subscription-search" className="sr-only">ابحث عن اسم النشاط أو رابطه أو إيميل المالك</label>
           <input
             id="subscription-search"
             name="q"
             defaultValue={result.search}
-            placeholder="ابحث باسم النشاط أو الرابط..."
-            maxLength={80}
+            placeholder="ابحث باسم النشاط أو الرابط أو إيميل المالك..."
+            maxLength={320}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-card px-4 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
           />
           <button type="submit" className="min-h-11 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
@@ -179,7 +182,7 @@ export default async function AdminSubscriptionsPage({
                   <div><dt className="text-xs text-muted-foreground">نهاية الاشتراك</dt><dd className="mt-1">{assigned ? "بدون انتهاء" : date(item.endUtc)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">تاريخ الانضمام</dt><dd className="mt-1">{date(item.joinedAtUtc)}</dd></div>
                 </dl>
-                {canAssign ? <PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={assigned} /> : null}
+                {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={assigned} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} available={transferAvailable} /></> : null}
               </article>;
             })}
           </div>
@@ -206,7 +209,7 @@ export default async function AdminSubscriptionsPage({
                         {item.businessStatus !== "ACTIVE" ? <span className="mt-1 inline-block text-xs text-warning">النشاط: {item.businessStatus}</span> : null}
                       </td>
                       <td className="px-4 py-4 font-semibold">{item.planName ?? "—"}
-                        {canAssign ? <PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={item.planCode === "PRIVATE_UNLIMITED" && item.subscriptionStatus === "ACTIVE"} /> : null}
+                        {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={item.planCode === "PRIVATE_UNLIMITED" && item.subscriptionStatus === "ACTIVE"} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} available={transferAvailable} /></> : null}
                       </td>
                       <td className="px-4 py-4"><span className={"inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold " + itemStatus.className}>{itemStatus.label}</span></td>
                       <td className="whitespace-nowrap px-4 py-4 tabular-nums">
