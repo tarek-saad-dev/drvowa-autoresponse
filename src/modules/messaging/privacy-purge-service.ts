@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import { removeStoredMedia } from "./media-storage";
+import { deleteMediaByBackend } from "./media-backend";
 import { lockPrivacyStorage } from "./privacy-storage-lock";
 import { query,sql,withTransaction } from "@/lib/db";
 export const RETENTION_DAYS=[7,30,90,180,365] as const;
@@ -50,8 +50,8 @@ async function purgeBatch(businessId:string,target:PurgeTarget,online:boolean){
  IF EXISTS(SELECT 1 FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID
  WHERE m.MediaStorageKey IS NOT NULL AND (LEN(m.MediaStorageKey)<>64 OR m.MediaStorageKey COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9a-f]%'))
  THROW 51000,'Unexpected media storage key',1;
- INSERT INTO dbo.TblWhatsAppMediaPurge(BusinessID,StorageKey)
- SELECT DISTINCT m.BusinessID,m.MediaStorageKey FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID
+ INSERT INTO dbo.TblWhatsAppMediaPurge(BusinessID,StorageKey,StorageBackend)
+ SELECT DISTINCT m.BusinessID,m.MediaStorageKey,N'LOCAL' FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID
  WHERE m.BusinessID=@businessId AND m.MediaStorageKey IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM dbo.TblWhatsAppMediaPurge q WITH(UPDLOCK,HOLDLOCK) WHERE q.BusinessID=m.BusinessID AND q.StorageKey=m.MediaStorageKey);
  DELETE p FROM dbo.TblPulseAiAssessment p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
@@ -73,12 +73,12 @@ export async function deleteQueuedMedia(businessId:string,root:string){
 async function deleteMediaBatch(businessId:string,root:string,online:boolean){
  return withTransaction(async trx=>{
  if(online)await lockPrivacyStorage(trx,businessId);
- const result=await trx.query<{StorageKey:string}>(`SELECT TOP(100) q.StorageKey FROM dbo.TblWhatsAppMediaPurge q WHERE q.BusinessID=@businessId AND q.DeletedAtUtc IS NULL
+ const result=await trx.query<{StorageKey:string;StorageBackend:string|null}>(`SELECT TOP(100) q.StorageKey,q.StorageBackend FROM dbo.TblWhatsAppMediaPurge q WHERE q.BusinessID=@businessId AND q.DeletedAtUtc IS NULL
  AND NOT EXISTS(SELECT 1 FROM dbo.TblMessage m WHERE m.MediaStorageKey=q.StorageKey) ORDER BY q.QueuedAtUtc`,scope(businessId));
  let deleted=0;
  for(const row of result.recordset){
   if(!/^[0-9a-f]{64}$/.test(row.StorageKey))throw Error("INVALID_MEDIA_KEY");
-  await removeStoredMedia(root,row.StorageKey);
+  await deleteMediaByBackend(root,row.StorageKey,row.StorageBackend);
   await trx.query("UPDATE dbo.TblWhatsAppMediaPurge SET DeletedAtUtc=SYSUTCDATETIME() WHERE BusinessID=@businessId AND StorageKey=@key AND DeletedAtUtc IS NULL",[...scope(businessId),{name:"key",type:sql.VarChar(64),value:row.StorageKey}]);
   deleted++;
  }

@@ -49,3 +49,22 @@ describe("isolated object storage adapter",()=>{
   await expect(store.verify(key,bytes.length,digest)).rejects.toMatchObject({status:409});
  });
 });
+
+describe("private range reads",()=>{
+ it("signs and validates a byte range",async()=>{
+  const request=vi.fn<typeof fetch>().mockResolvedValue(new Response("ynth",{status:206,headers:{"content-length":"4","content-range":"bytes 1-4/"+bytes.length}}));
+  const r=await new ObjectMediaStore(config,request).open(key,"bytes=1-4",bytes.length);
+  expect(r.kind).toBe("stream");if(r.kind!=="stream")throw Error("unexpected");
+  expect(await new Response(r.body).text()).toBe("ynth");
+  expect((request.mock.calls[0][1]?.headers as Record<string,string>).range).toBe("bytes=1-4");
+  expect((request.mock.calls[0][1]?.headers as Record<string,string>).authorization).toContain("range");
+ });
+ it("rejects wrong range, encoded and short bodies without fallback",async()=>{
+  const request=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(bytes)).mockResolvedValueOnce(new Response("x",{status:206,headers:{"content-length":"4","content-range":"bytes 1-4/"+bytes.length}}));
+  const store=new ObjectMediaStore(config,request);
+  await expect(store.open(key,"bytes=1-4",bytes.length)).rejects.toMatchObject({status:409});
+  const r=await store.open(key,"bytes=1-4",bytes.length);if(r.kind!=="stream")throw Error("unexpected");
+  await expect(new Response(r.body).text()).rejects.toMatchObject({status:409});
+  expect(await store.open(key,"bytes=999-",bytes.length)).toEqual({kind:"invalid-range",size:bytes.length});expect(request).toHaveBeenCalledTimes(2);
+ });
+});

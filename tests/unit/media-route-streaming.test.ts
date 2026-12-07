@@ -33,10 +33,10 @@ describe("media route compatibility and privacy",()=>{
   expect(mocks.execute.mock.calls[0][1]).toEqual(expect.arrayContaining([expect.objectContaining({name:"businessId",value:business}),expect.objectContaining({name:"channelId",value:channel}),expect.objectContaining({name:"key",value:key}),expect.objectContaining({name:"sha256",value:Buffer.from("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","hex")})]));
   expect(mocks.execute.mock.calls[0][0]).toContain("MediaStoredAtUtc=SYSUTCDATETIME()");
   expect(mocks.execute.mock.calls[0][0]).toContain("MediaExpiredAtUtc IS NULL");
-  mocks.query.mockResolvedValue({recordset:[{MediaStorageKey:key,MediaMimeType:"audio/ogg",MediaFileName:"a.ogg"}]});
+  mocks.query.mockResolvedValue({recordset:[{MediaStorageKey:key,MediaMimeType:"audio/ogg",MediaFileName:"a.ogg",MediaStorageBackend:null,MediaSizeBytes:5}]});
   const d=await GET(new Request("http://local",{headers:{range:"bytes=1-3"}}),{params:Promise.resolve({messageId:message})});
   expect(d.status).toBe(206);expect(d.headers.get("content-range")).toBe("bytes 1-3/5");expect(d.headers.get("cache-control")).toBe("private, no-store");expect(await d.text()).toBe("ell");
-  const [statement,params]=mocks.query.mock.calls.at(-1)!;expect(statement).toContain("BusinessID=@businessId");expect(statement).toContain("VwPrivacyVisibleConversation");expect(statement).toContain("MediaExpiredAtUtc IS NULL");expect(statement).toContain("MediaStorageBackend=N'LOCAL'");expect(params[0].value).toBe(business);
+  const [statement,params]=mocks.query.mock.calls.at(-1)!;expect(statement).toContain("BusinessID=@businessId");expect(statement).toContain("VwPrivacyVisibleConversation");expect(statement).toContain("MediaExpiredAtUtc IS NULL");expect(statement).toContain("MediaStorageBackend");expect(params[0].value).toBe(business);
  });
  it("does not stage blocked history or publish if privacy changed during upload",async()=>{
   mocks.blocked.mockResolvedValue(true);expect(await (await POST(upload())).json()).toEqual({stored:false,ignored:true});
@@ -49,6 +49,14 @@ describe("media route compatibility and privacy",()=>{
   mocks.query.mockResolvedValue({recordset:[{...current,MediaExpiredAtUtc:new Date()}]});
   expect(await (await POST(upload())).json()).toEqual({stored:false,ignored:true});
   expect(mocks.trx).not.toHaveBeenCalled();expect(await readdir(root)).toEqual([]);
+ });
+ it("never falls back to local files for a remote or unknown backend",async()=>{
+  expect((await POST(upload())).status).toBe(200);
+  for(const backend of ["S3","UNKNOWN"]){
+   mocks.query.mockResolvedValue({recordset:[{MediaStorageKey:key,MediaStorageBackend:backend,MediaSizeBytes:5}]});
+   const d=await GET(new Request("http://local"),{params:Promise.resolve({messageId:message})});expect(d.status).toBe(503);
+  }
+  expect(await readFile(join(root,key),"utf8")).toBe("hello");
  });
  it("never stages an already-referenced duplicate or reads another tenant's absent record",async()=>{
   mocks.query.mockResolvedValue({recordset:[{...current,MediaStorageKey:key}]});

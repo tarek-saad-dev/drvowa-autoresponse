@@ -87,6 +87,8 @@ describe.runIf(isolated)("WhatsApp privacy SQL",()=>{
    process.env.DRVO_PRIVACY_OFFLINE_MAINTENANCE="true";
    const result=await drainResetCleanup(d.business,root,3);
    expect(result).toMatchObject({purged:1,deletedFiles:1,remaining:{pendingMessages:0,pendingFiles:0,status:"CONTENT_CLEANED"}});
+   const queued=await query<{StorageBackend:string;DeletedAtUtc:Date|null}>("SELECT StorageBackend,DeletedAtUtc FROM dbo.TblWhatsAppMediaPurge WHERE BusinessID=@business AND StorageKey=@key",[uuid("business",d.business),{name:"key",type:sql.VarChar(64),value:key}]);
+   expect(queued.recordset[0].StorageBackend).toBe("LOCAL");expect(queued.recordset[0].DeletedAtUtc).toBeTruthy();
    await expect(readFile(file)).rejects.toMatchObject({code:"ENOENT"});
    const old=await query<{TextContent:string|null;MediaStorageKey:string|null;PrivacyPurgedAtUtc:Date|null;MediaSha256:Buffer|null;MediaStoredAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc,MediaSha256,MediaStoredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
    expect(old.recordset[0]).toMatchObject({TextContent:null,MediaStorageKey:null,MediaSha256:null,MediaStoredAtUtc:null});expect(old.recordset[0].PrivacyPurgedAtUtc).toBeTruthy();
