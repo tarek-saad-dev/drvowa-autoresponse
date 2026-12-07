@@ -42,3 +42,19 @@ Message content/metadata, conversations, runtime inbound receipt, outbound obser
 ## Phase 4B — tenant storage budget planning
 - Reuse existing OWNER-only retention preview totals. Client-side pure evaluator gives 1/5/10/25/50 GiB hypothetical budgets and 80%/95%/100% thresholds, current vs hypothetical after retention. No extra SQL, polling, persistent counter, billing or enforcement. Unknown media sizes cannot be treated as spare capacity. Defaults are planning only; no change to existing entitlements.
 - Logical content sizes are not physical disk consumption, deduplicated object sizes, total tenant SQL allocation or verified deletion savings. Do not enforce limits using this preview. Actual quota admission must reserve bytes atomically across concurrent uploads, reconcile with committed objects and release only completed/expired reservations, protect text ingestion and avoid resends. Design after manifest and durable recovery; no silent deletion or rejection of existing customer traffic.
+
+
+## Coordinated release acceptance (draft; no production authorization)
+
+Current candidate #217 consolidates #210 and #212; do not deploy those separately. #205 reserves migration 117 and currently conflicts with main. Resolve it against the current main in review, verify full CI, and preserve migration identity/order before 118–124. #214 contains the separate backup/recovery work; the production deploy gate in current main is not verified recovery evidence. Do not merge schema-changing candidates until an approved coordinated production SQL/media restore has been demonstrated, migrations have been rehearsed on an isolated restored copy, and the actual deploy path has been checked against the recovery evidence gate. The WhatsApp runtime session checkpoint has a separate release in whatsapp-bot #23; coordinate without starting a second active session.
+
+| Acceptance gate | Evidence required |
+| --- | --- |
+| Source and release | Exact immutable candidate SHA, all required CI green, no migration duplicates/gaps or version conflicts, #117 resolved and ordered |
+| Recovery | Approved encrypted offsite SQL and media backup, independent readback and isolated restore, DBCC, application read-only smoke, reconciliation, measured RPO/RTO, documented runtime/secret recovery |
+| Performance | Synthetic CI baseline plus isolated production-sized replay; SQL actual plans, logical reads, CPU, memory, disk, concurrency and p95/p99 with adequate sample count; compare to measured baseline |
+| Compatibility | Current local root unchanged, existing keys and sessions preserved, authorized tenant read and range, duplicate/upload retry, legacy retention/reset behavior and billing regression |
+| Capacity | Before/after disk/DB/log sizes, measured index cost, no duplicate persistent workspace, no unbounded scans or extra daemons |
+| Deployment | Approved release sequence, preflight readiness, health probes and designated test tenant, verified rollback without dropping additive columns; cleanup only after verification and recoverable rollback/offsite backups |
+
+**Release scope**: local-compatible manifest, advisory independent retention and budgets, on-demand admin storage views. Keep independent expiry execution, remote publishing/deletion, hard quota admission and automatic orphan deletion inactive. Existing legacy deletion policy is not changed by these new features. No blanket authorization for destructive database operations. If any acceptance gate is missing, halt rather than bypassing it. No production load generation or automatic cleanup as part of benchmark. Do not claim CI or local backup metadata proves production recoverability.
