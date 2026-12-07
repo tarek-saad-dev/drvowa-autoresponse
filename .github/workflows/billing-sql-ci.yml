@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "src/modules/billing/**"
+      - "src/modules/platform-admin/ownership-transfer*.ts"
+      - "tests/integration/ownership-transfer.test.ts"
       - "db/migrations/**"
       - "tests/integration/manual-instapay-billing.test.ts"
       - "tests/integration/pricing-v1-addons.test.ts"
@@ -80,6 +82,8 @@ jobs:
         run: npx vitest run tests/integration/crm-phase1.test.ts tests/unit/crm-phone.test.ts tests/unit/crm-audience-ast.test.ts tests/unit/crm-audience-compiler.test.ts tests/unit/crm-audience-merge.test.ts tests/unit/crm-erp-sale-validity.test.ts
       - name: WhatsApp privacy SQL integration (synthetic tenants only)
         run: npx vitest run tests/integration/whatsapp-privacy.test.ts
+      - name: Workspace ownership transfer SQL integration (synthetic tenants only)
+        run: npx vitest run tests/integration/ownership-transfer.test.ts
       - name: Verify refund safety and amount unit tests
         run: npx vitest run tests/refund-policy.test.ts
       - name: Exercise payment, receipt, annual, grace, downgrade and refund transactions

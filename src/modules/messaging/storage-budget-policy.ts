@@ -17,7 +17,7 @@ export function evaluateStorageBudget(input:StorageBudgetInput,budgetGiB:number)
   const ratio=bytes/budgetBytes;
   // Unknown sizes are never considered free capacity. Even complete metadata
   // is logical content only, not verified disk usage or a real entitlement.
-  const state=ratio>=1?"AT_OR_ABOVE_LIMIT":ratio>=0.95?"CRITICAL":ratio>=0.8?"WARNING":unknownSizes>0?"UNKNOWN":"BELOW_WARNING";
+  const state:"AT_OR_ABOVE_LIMIT"|"CRITICAL"|"WARNING"|"UNKNOWN"|"BELOW_WARNING"=ratio>=1?"AT_OR_ABOVE_LIMIT":ratio>=0.95?"CRITICAL":ratio>=0.8?"WARNING":unknownSizes>0?"UNKNOWN":"BELOW_WARNING";
   return {knownBytes:bytes,unknownSizes,ratio,state,knownHeadroomBytes:Math.max(0,budgetBytes-bytes)};
  }
  return {budgetBytes,current:classify(knownBytes,input.mediaUnknownSizeRows),

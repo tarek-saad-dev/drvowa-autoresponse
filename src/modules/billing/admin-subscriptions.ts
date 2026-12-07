@@ -15,6 +15,7 @@ export type AdminSubscriptionItem = {
   businessId: string;
   name: string;
   slug: string;
+  ownerEmails: string[];
   businessStatus: string;
   joinedAtUtc: Date;
   planName: string | null;
@@ -39,6 +40,7 @@ type Row = {
   BusinessID: string;
   Name: string;
   Slug: string;
+  OwnerEmailsJson: string | null;
   BusinessStatus: string;
   JoinedAtUtc: Date;
   PlanName: string | null;
@@ -57,14 +59,14 @@ export async function listAdminSubscriptions(params: {
   status?: AdminSubscriptionFilter;
   page?: number;
 }): Promise<AdminSubscriptionsPage> {
-  const search = (params.search ?? "").trim().slice(0, 80);
+  const search = (params.search ?? "").trim().slice(0, 320);
   const status = params.status ?? "ALL";
   const pageSize = 25;
   const page = Number.isInteger(params.page) ? Math.min(10000, Math.max(1, params.page!)) : 1;
   const offset = (page - 1) * pageSize;
 
   const inputs: QueryInput[] = [
-    { name: "search", type: sql.NVarChar(80), value: search },
+    { name: "search", type: sql.NVarChar(320), value: search },
     { name: "status", type: sql.NVarChar(16), value: status },
     { name: "offset", type: sql.Int, value: offset },
     { name: "limit", type: sql.Int, value: pageSize },
@@ -90,11 +92,17 @@ export async function listAdminSubscriptions(params: {
     SELECT BusinessID, Name, Slug, BusinessStatus, JoinedAtUtc,
       SubscriptionStatus, PeriodStartUtc, PeriodEndUtc,
       PlanName, PlanCode, MonthlyPriceAmount, CurrencyCode,
+      (SELECT u.Email AS email FROM TblBusinessMember m JOIN TblUser u ON u.UserID = m.UserID
+        WHERE m.BusinessID = Subscriptions.BusinessID AND m.Role = N'OWNER' AND m.Status = N'ACTIVE'
+          AND u.Status = N'ACTIVE' ORDER BY u.Email FOR JSON PATH) AS OwnerEmailsJson,
       COUNT(1) OVER() AS TotalCount
     FROM Subscriptions
     WHERE (
       @search = N'' OR CHARINDEX(@search, Name) > 0
       OR CHARINDEX(@search, Slug) > 0
+      OR EXISTS (SELECT 1 FROM TblBusinessMember m JOIN TblUser u ON u.UserID = m.UserID
+        WHERE m.BusinessID = Subscriptions.BusinessID AND m.Role = N'OWNER' AND m.Status = N'ACTIVE'
+          AND CHARINDEX(@search, u.Email) > 0)
     )
     AND (
       @status = N'ALL'
@@ -128,6 +136,7 @@ export async function listAdminSubscriptions(params: {
       businessId: String(row.BusinessID),
       name: row.Name,
       slug: row.Slug,
+      ownerEmails: (JSON.parse(row.OwnerEmailsJson ?? "[]") as { email: string }[]).map(owner => owner.email),
       businessStatus: row.BusinessStatus,
       joinedAtUtc: new Date(row.JoinedAtUtc),
       subscriptionStatus: row.SubscriptionStatus,
