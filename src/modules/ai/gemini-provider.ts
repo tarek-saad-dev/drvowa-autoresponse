@@ -82,7 +82,7 @@ export function createGeminiProvider(options?: {
         });
         providerReturned = true;
         await recordAiProviderCall({
-          purpose: request.conversationId === "onboarding-preview" ? "ONBOARDING_PREVIEW" : "WHATSAPP_REPLY",
+          purpose: request.conversationId.startsWith("live-test:") ? "WHATSAPP_LIVE_TEST" : request.conversationId === "onboarding-preview" ? "ONBOARDING_PREVIEW" : "WHATSAPP_REPLY",
           model, businessId: request.businessId, startedAtMs: started, response,
         });
         const raw = extractResponseText(response);
@@ -97,7 +97,7 @@ export function createGeminiProvider(options?: {
         };
       } catch (error) {
         if (!providerReturned) await recordAiProviderCall({
-          purpose: request.conversationId === "onboarding-preview" ? "ONBOARDING_PREVIEW" : "WHATSAPP_REPLY",
+          purpose: request.conversationId.startsWith("live-test:") ? "WHATSAPP_LIVE_TEST" : request.conversationId === "onboarding-preview" ? "ONBOARDING_PREVIEW" : "WHATSAPP_REPLY",
           model, businessId: request.businessId, startedAtMs: started, error,
         });
         if (error instanceof AiProviderError) throw error;

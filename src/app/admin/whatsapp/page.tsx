@@ -7,6 +7,7 @@ import {
   getAccountStatus,
   WhatsAppRuntimeError,
 } from "@/modules/channels/runtime-client";
+import { AdminWhatsAppLiveTestConfig } from "@/components/admin/admin-whatsapp-live-test-config";
 import { AdminWhatsAppDiagnostics } from "@/components/admin/admin-whatsapp-diagnostics";
 import { buildIncidentView, type IncidentView } from "@/modules/channels/incident-view";
 import { listOpenWhatsAppAdminAlerts } from "@/modules/reliability/whatsapp-alert-service";
@@ -14,7 +15,7 @@ import { listOpenWhatsAppAdminAlerts } from "@/modules/reliability/whatsapp-aler
 export const dynamic = "force-dynamic";
 
 export default async function AdminWhatsAppPage() {
-  await requirePlatformAdmin();
+  const platformAdmin = await requirePlatformAdmin();
 
   const [connections, alerts] = await Promise.all([
     channelRepo.listAllWhatsAppConnections(),
@@ -104,6 +105,10 @@ export default async function AdminWhatsAppPage() {
           Live worker diagnostics and recent incidents. Refresh to get the latest sample; no automatic engine switching.
         </p>
       </div>
+      {platformAdmin.admin.role === "SUPER_ADMIN" ? <AdminWhatsAppLiveTestConfig accounts={rows.filter(row => row.isActive && row.externalAccountKey).map(row => ({
+        businessId: row.businessId, channelConnectionId: row.channelConnectionId,
+        name: row.businessName ?? row.displayName ?? "WhatsApp", maskedPhone: row.maskedPhone,
+      }))} /> : null}
       <section className="rounded-lg border border-border p-4">
         <h3 className="font-semibold">تنبيهات الأعطال المفتوحة</h3>
         <p className="mt-1 text-xs text-muted-foreground">آخر 100 تنبيه مسجل في قاعدة البيانات؛ التنبيه القديم يحتاج إعادة تحقق ولا يعني أن العطل مستمر مؤكدًا.</p>

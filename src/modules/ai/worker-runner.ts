@@ -19,6 +19,7 @@ import type { AiReplyJob } from "@/types/domain";
 
 export type WorkerRunnerDeps = {
   claimNextJob?: typeof claimNextJob;
+  processIdleDiagnostic?: () => Promise<void>;
   processJob?: typeof processAiReplyJob;
   extendLease?: typeof extendJobLease;
   touchLiveness?: typeof touchAiWorkerLiveness;
@@ -73,6 +74,9 @@ export function createAiWorkerRunner(deps: WorkerRunnerDeps = {}) {
   let pollStopped = false;
   const active = new Map<string, ActiveTask>();
   let started = false;
+  let diagnosticTask: Promise<void> | null = null;
+  let nextDiagnosticAt = 0;
+  const activeCount = () => active.size + (diagnosticTask ? 1 : 0);
 
   function stopHeartbeat(task: ActiveTask) {
     if (task.heartbeat) {
@@ -203,13 +207,19 @@ export function createAiWorkerRunner(deps: WorkerRunnerDeps = {}) {
             errorCode: error instanceof Error ? error.name : "LIVENESS_ERROR",
           });
         }
-        while (active.size < concurrency && !stopping) {
+        while (activeCount() < concurrency && !stopping) {
           const job = await claim({
             workerId,
             leaseSeconds,
           });
           if (!job) break;
           runOne(job);
+        }
+        if (deps.processIdleDiagnostic && !diagnosticTask && !stopping && activeCount() < concurrency && now() >= nextDiagnosticAt) {
+          nextDiagnosticAt = now() + 5000;
+          diagnosticTask = Promise.resolve().then(deps.processIdleDiagnostic).catch(() => {
+            logger.warn("[ai-worker] live_test_generation_failed");
+          }).finally(() => { diagnosticTask = null; });
         }
       } catch (error) {
         logger.warn("[ai-worker] loop_error", {
@@ -224,14 +234,14 @@ export function createAiWorkerRunner(deps: WorkerRunnerDeps = {}) {
 
     // Drain: heartbeats continue for active owned tasks until each settles.
     const deadline = now() + shutdownDeadlineMs;
-    while (active.size > 0 && now() < deadline) {
+    while (activeCount() > 0 && now() < deadline) {
       await Promise.race([
-        Promise.allSettled([...active.values()].map((t) => t.promise)),
+        Promise.allSettled([...active.values()].map((t) => t.promise).concat(diagnosticTask ? [diagnosticTask] : [])),
         sleep(Math.min(100, Math.max(10, deadline - now()))),
       ]);
     }
 
-    if (active.size === 0) {
+    if (activeCount() === 0) {
       await closePoolFn();
       logger.info("[ai-worker] stopped_clean");
       return { reason: "clean", activeAtExit: 0, activeJobIds: [] };
@@ -245,7 +255,7 @@ export function createAiWorkerRunner(deps: WorkerRunnerDeps = {}) {
     // Do not mark jobs FAILED / clear PROCESSING. Caller may force-exit.
     return {
       reason: "deadline_exceeded",
-      activeAtExit: active.size,
+      activeAtExit: activeCount(),
       activeJobIds,
     };
   }
@@ -254,7 +264,7 @@ export function createAiWorkerRunner(deps: WorkerRunnerDeps = {}) {
     workerId,
     requestShutdown,
     loop,
-    getActiveCount: () => active.size,
+    getActiveCount: activeCount,
     isStopping: () => stopping,
     isPollStopped: () => pollStopped,
   };
