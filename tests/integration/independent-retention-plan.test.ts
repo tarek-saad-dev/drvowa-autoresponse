@@ -8,6 +8,7 @@ import {listStorageDirectory} from "@/modules/platform-admin/storage-directory";
 import {getTenantStorageUsage,setTenantStorageBudget} from "@/modules/messaging/tenant-storage-usage";
 import {recordOutboundReceipts} from "@/modules/messaging/outbound-receipts";
 import {listMessagesForConversation} from "@/modules/messaging/repository";
+import {planMediaMigrationBatch} from "@/modules/messaging/media-migration-plan";
 import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -188,5 +189,20 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   }
   await query("INSERT INTO dbo.TblWhatsAppRemovedContact(BusinessID,PhoneNormalized) VALUES(@business,N'201001234567')",[uuid("business",b.business)]);
   expect(await recordOutboundReceipts(batch(other,id),now)).toEqual({acceptedIds:[]});
+ },30000);
+
+ it("plans only verified local media, skips legacy checksum gaps and isolates tenant scope",async()=>{
+  const a=await seed(),b=await seed();
+  const k="d".repeat(64);
+  await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=8,MediaStorageBackend=N'LOCAL' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message),{name:"key",type:sql.NVarChar(128),value:k}]);
+  expect(await planMediaMigrationBatch(a.business)).toMatchObject({sampledRows:1,counts:{EVIDENCE_MISSING:1},candidates:[],copyAuthorized:false});
+  expect(await planMediaMigrationBatch(b.business)).toMatchObject({sampledRows:0,candidates:[]});
+  await query("UPDATE dbo.TblMessage SET MediaSha256=HASHBYTES('SHA2_256',N'fixture'),MediaStoredAtUtc=SYSUTCDATETIME() WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
+  expect(await planMediaMigrationBatch(a.business)).toMatchObject({counts:{CANDIDATE_ONLY:1},candidates:[{messageId:a.message,key:k,size:8}],manifestSwitchAuthorized:false,sourceDeleteAuthorized:false});
+  expect(await planMediaMigrationBatch(a.business,a.message)).toMatchObject({sampledRows:0});
+  await query("INSERT INTO dbo.TblWhatsAppMediaPurge(BusinessID,StorageKey,StorageBackend) VALUES(@business,@key,N'LOCAL')",[uuid("business",b.business),{name:"key",type:sql.NVarChar(128),value:k}]);
+  expect(await planMediaMigrationBatch(a.business)).toMatchObject({counts:{REFERENCE_CONFLICT:1},candidates:[]});
+  const saved=await query<{MediaStorageBackend:string;MediaStorageKey:string}>("SELECT MediaStorageBackend,MediaStorageKey FROM dbo.TblMessage WHERE MessageID=@message AND BusinessID=@business",[uuid("message",a.message),uuid("business",a.business)]);
+  expect(saved.recordset[0]).toEqual({MediaStorageBackend:"LOCAL",MediaStorageKey:k});
  },30000);
 });

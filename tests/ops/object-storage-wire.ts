@@ -7,6 +7,7 @@ import type {IncomingMessage,ServerResponse} from "node:http";
 import {readFile,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import type {AddressInfo} from "node:net";
+import {rehearseMediaCopy} from "./rehearse-media-copy";
 import {ObjectMediaStore} from "../../src/modules/messaging/object-media-store";
 
 const dir=process.argv[2];
@@ -103,7 +104,15 @@ async function main(){
   await assert.rejects(store.publishVerified(wrongKey,file,wrong.length,digest),{status:503});
   await store.verify(key,payload.length,digest);
   assert.equal(objects.size,1);assert.equal(stats.created,1);assert.equal(stats.conflicts,2);assert.equal(stats.rangeReads,1);assert.equal(stats.authRejected,3);
-  console.info("[object-storage-wire]",JSON.stringify({...stats,fixtureOnly:true,tlsVerified:true,providerCertified:false}));
+  // A separate synthetic source can be retried after a lost copy acknowledgement.
+  const source=join(dir,missing);await writeFile(source,payload,{mode:0o600});
+  const candidate={messageId:"11111111-1111-4111-8111-111111111111",key:missing,size:payload.length,sha256:digest};
+  await assert.rejects(rehearseMediaCopy(dir,{...candidate,sha256:"0".repeat(64)},store),/COPY_SOURCE_MISMATCH/);
+  const first=await rehearseMediaCopy(dir,candidate,store);
+  assert.deepEqual(first,{status:"COPY_VERIFIED_ONLY",created:true,manifestChanged:false,sourceDeleted:false});
+  assert.deepEqual(await rehearseMediaCopy(dir,candidate,store),{...first,created:false});
+  assert.deepEqual(await readFile(source),payload);assert.equal(objects.size,2);
+  console.info("[object-storage-wire]",JSON.stringify({...stats,fixtureOnly:true,tlsVerified:true,providerCertified:false,copyRetryVerified:true,sourcePreserved:true}));
  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 }
 main().catch(()=>{console.error("OBJECT_STORAGE_WIRE_FAILED");process.exitCode=1;});
