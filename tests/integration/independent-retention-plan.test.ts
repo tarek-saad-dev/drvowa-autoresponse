@@ -3,6 +3,7 @@ import {afterAll,describe,expect,it} from "vitest";
 import {closePool,query,sql} from "@/lib/db";
 import {getIndependentRetentionPlan,saveIndependentRetentionPlan,previewSavedPlanPreflight} from "@/modules/messaging/independent-retention-plan";
 import {changeRetentionIntent} from "@/modules/messaging/independent-retention-intent";
+import {rehearseIndependentExpiry} from "./helpers/rehearse-independent-expiry";
 import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -74,5 +75,30 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   expect(await previewExpirationBatch(a.business)).toMatchObject({authorizedRows:0,activationAllowed:false});
   const msg=await query<{TextContent:string}>("SELECT TextContent FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
   expect(msg.recordset[0].TextContent).toBe("fixture");
+ },30000);
+
+ it.runIf(process.env.GITHUB_ACTIONS==="true"&&process.env.DB_NAME==="billing_test_ci")("rehearses independent expiry on synthetic SQL, preserves the other content type and fences reattachment",async()=>{
+  const a=await seed(),b=await seed(),owner=randomUUID(),key="b".repeat(64);
+  await query("INSERT INTO dbo.TblUser(UserID,Email,PasswordHash,FullName,Status) VALUES(@user,@email,N'synthetic',N'Fixture',N'ACTIVE')",[uuid("user",owner),{name:"email",type:sql.NVarChar(320),value:owner+"@example.invalid"}]);
+  await query("INSERT INTO dbo.TblBusinessMember(BusinessID,UserID,Role,Status) VALUES(@business,@user,N'OWNER',N'ACTIVE')",[uuid("business",a.business),uuid("user",owner)]);
+  await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=8,MediaStorageBackend=N'LOCAL' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message),{name:"key",type:sql.NVarChar(128),value:key}]);
+  const plan=await saveIndependentRetentionPlan(a.business,{textDays:30,mediaDays:90});
+  await changeRetentionIntent(a.business,owner,{action:"RECORD_INTENT",policyVersion:plan.policyVersion!,acknowledgement:"FUTURE_EXPIRATION_NOT_ACTIVE"});
+  expect(await rehearseIndependentExpiry(a.business,plan.policyVersion!)).toEqual({TextExpired:1,MediaExpired:0,Queued:0});
+  const scope=[uuid("business",a.business),uuid("message",a.message)];
+  const select="SELECT TextContent,TextExpiredAtUtc,MediaStorageKey,MediaExpiredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message";
+  let row=(await query(select,scope)).recordset[0];
+  expect(row).toMatchObject({TextContent:null,MediaStorageKey:key,MediaExpiredAtUtc:null});expect(row.TextExpiredAtUtc).toBeTruthy();
+  await expect(query("UPDATE dbo.TblMessage SET TextContent=N'replayed' WHERE BusinessID=@business AND MessageID=@message",scope)).rejects.toThrow();
+  const next=await saveIndependentRetentionPlan(a.business,{textDays:null,mediaDays:30});
+  await expect(rehearseIndependentExpiry(a.business,plan.policyVersion!)).rejects.toThrow();
+  await changeRetentionIntent(a.business,owner,{action:"RECORD_INTENT",policyVersion:next.policyVersion!,acknowledgement:"FUTURE_EXPIRATION_NOT_ACTIVE"});
+  expect(await rehearseIndependentExpiry(a.business,next.policyVersion!)).toEqual({TextExpired:0,MediaExpired:1,Queued:1});
+  expect(await rehearseIndependentExpiry(a.business,next.policyVersion!)).toEqual({TextExpired:0,MediaExpired:0,Queued:0});
+  row=(await query(select,scope)).recordset[0];expect(row.MediaExpiredAtUtc).toBeTruthy();expect(row.MediaStorageKey).toBeNull();
+  await expect(query("UPDATE dbo.TblMessage SET MediaFileName=N'replayed' WHERE BusinessID=@business AND MessageID=@message",scope)).rejects.toThrow();
+  const queued=await query("SELECT StorageKey,StorageBackend,DeletedAtUtc FROM dbo.TblWhatsAppMediaPurge WHERE BusinessID=@business",[uuid("business",a.business)]);
+  expect(queued.recordset).toEqual([{StorageKey:key,StorageBackend:"LOCAL",DeletedAtUtc:null}]);
+  expect((await query(select,[uuid("business",b.business),uuid("message",b.message)])).recordset[0].TextContent).toBe("fixture");
  },30000);
 });
