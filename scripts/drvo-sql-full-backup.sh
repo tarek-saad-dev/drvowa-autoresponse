@@ -28,7 +28,7 @@ sql_run() (
   # Unexport backend credentials without putting SQLCMDPASSWORD in argv.
   local server="$DRVO_BACKUP_SQL_SERVER" user="$DRVO_BACKUP_SQL_USER" db="$DRVO_BACKUP_DB" query="$1" name
   local -a format=(-h -1 -W)
-  if [[ "${2:-}" == header ]]; then format=(-h 1 -W -s "|" -w 65535); fi
+  if [[ "${2:-}" == header ]]; then format=(-h 1000 -W -s "|" -w 65535); fi
   while IFS= read -r name; do
     case "$name" in PATH|HOME|LANG|LC_ALL|SQLCMDPASSWORD) ;; *) unset "$name" 2>/dev/null || fail "cannot isolate SQL environment";; esac
   done < <(compgen -e)
