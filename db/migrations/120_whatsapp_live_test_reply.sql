@@ -7,6 +7,3 @@ BEGIN
   AiGenerationEnabledAtUtc datetime2 NULL;
 END;
 GO
--- Evidence contains bounded synthetic reply text in addition to provider IDs.
-ALTER TABLE dbo.TblWhatsAppLiveTestAttempt ALTER COLUMN EvidenceJson nvarchar(max) NOT NULL;
-GO

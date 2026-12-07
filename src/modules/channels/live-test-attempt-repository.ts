@@ -3,14 +3,14 @@ import { ConflictError } from "@/lib/tenancy/errors";
 import { RateLimitError } from "@/lib/security/rate-limit";
 import type { LiveTestChallenge, LiveTestEvidence } from "./live-test-proof";
 
-type AttemptRow = { ChallengeJson: string; EvidenceJson: string; Revision: number;
+type AttemptRow = { PublicID:string; ChallengeJson: string; EvidenceJson: string; Revision: number;
   OutboundClaimedAtUtc: Date | null; InboundClaimedAtUtc: Date | null };
-export type LiveTestAttempt = { challenge: LiveTestChallenge; evidence: LiveTestEvidence; revision: number;
+export type LiveTestAttempt = { publicId:string; challenge: LiveTestChallenge; evidence: LiveTestEvidence; revision: number;
   outboundClaimedAt: number | null; inboundClaimedAt: number | null };
-const projection = "a.ChallengeJson,a.EvidenceJson,a.Revision,a.OutboundClaimedAtUtc,a.InboundClaimedAtUtc";
+const projection = "a.PublicID,a.ChallengeJson,a.EvidenceJson,a.Revision,a.OutboundClaimedAtUtc,a.InboundClaimedAtUtc";
 function map(row: AttemptRow | undefined): LiveTestAttempt | null {
   if (!row) return null;
-  return {challenge:JSON.parse(row.ChallengeJson) as LiveTestChallenge,
+  return {publicId:row.PublicID,challenge:JSON.parse(row.ChallengeJson) as LiveTestChallenge,
     evidence:JSON.parse(row.EvidenceJson) as LiveTestEvidence,revision:row.Revision,
     outboundClaimedAt:row.OutboundClaimedAtUtc?.getTime() ?? null,
     inboundClaimedAt:row.InboundClaimedAtUtc?.getTime() ?? null};
@@ -44,7 +44,7 @@ export async function createLiveTestAttempt(challenge: LiveTestChallenge): Promi
     if (c.Latest && challenge.startedAt-c.Latest.getTime()<60_000) throw new RateLimitError(60);
     const inserted=await trx.query<AttemptRow>(
       `INSERT dbo.TblWhatsAppLiveTestAttempt(Token,BusinessID,ChannelConnectionID,ConfigRevision,ChallengeJson,CreatedAtUtc,ExpiresAtUtc)
-      OUTPUT inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
+      OUTPUT inserted.PublicID,inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
       SELECT @token,@businessId,@channelId,@configRevision,@challenge,@created,@expires
       FROM dbo.TblWhatsAppLiveTestConfig WITH (UPDLOCK,HOLDLOCK)
       WHERE ConfigID=1 AND Revision=@configRevision AND PhoneE164=@phone AND @expires>SYSUTCDATETIME()`,
@@ -84,7 +84,7 @@ export async function claimLiveTestSend(attempt:LiveTestAttempt,direction:"outbo
   const column=direction==="outbound"?"OutboundClaimedAtUtc":"InboundClaimedAtUtc";
   const result=await query<AttemptRow>(
     `UPDATE a SET ${column}=SYSUTCDATETIME(),Revision=a.Revision+1
-     OUTPUT inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
+     OUTPUT inserted.PublicID,inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
      FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
      WHERE a.Token=@token AND a.BusinessID=@businessId AND a.Revision=@revision
        AND a.ExpiresAtUtc>SYSUTCDATETIME() AND a.${column} IS NULL`,
@@ -112,4 +112,12 @@ export async function findRetainedLiveTestAttempt(token:string):Promise<LiveTest
     `SELECT ${projection} FROM dbo.TblWhatsAppLiveTestAttempt a
      WHERE a.Token=@token AND a.ExpiresAtUtc>DATEADD(day,-7,SYSUTCDATETIME())`,[tokenInput(token)]);
   return map(result.recordset[0]);
+}
+
+/** Public UUID is not the secret WhatsApp challenge nonce. Tenant fence is mandatory. */
+export async function getLiveTestAttemptByPublicId(businessId:string,publicId:string):Promise<LiveTestAttempt|null>{
+ const result=await query<AttemptRow>(
+   `SELECT ${projection} FROM dbo.TblWhatsAppLiveTestAttempt a WHERE a.BusinessID=@businessId AND a.PublicID=@publicId`,
+   [businessInput(businessId),{name:"publicId",type:sql.UniqueIdentifier,value:publicId}]);
+ return map(result.recordset[0]);
 }
