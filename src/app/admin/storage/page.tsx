@@ -3,6 +3,7 @@ import {redirect} from "next/navigation";
 import {z} from "zod";
 import {requirePlatformAdmin} from "@/modules/platform-admin/service";
 import {listStorageDirectory} from "@/modules/platform-admin/storage-directory";
+import {AdminInfrastructureHealth} from "@/components/admin/admin-infrastructure-health";
 import {AdminStorageCenter} from "@/components/admin/admin-storage-center";
 export const dynamic="force-dynamic";
 const href=(q:string,after?:string)=>"/admin/storage?"+new URLSearchParams({...(q?{q}:{}),...(after?{after}:{})}).toString();
@@ -19,6 +20,7 @@ export default async function AdminStoragePage({searchParams}:{searchParams:Prom
    <h1 className="mt-2 text-2xl font-bold sm:text-3xl">مركز إدارة التخزين</h1>
    <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">راجع مساحة محتوى واتساب المسجلة لكل نشاط وحدد ميزانية استرشادية. لا يتم إيقاف استقبال الرسائل أو حذف الملفات أو تغيير الاشتراك من هذه الصفحة.</p>
   </header>
+  <AdminInfrastructureHealth/>
   <form method="GET" action="/admin/storage" className="flex flex-wrap gap-2 rounded-2xl border border-border bg-card p-4">
    <label htmlFor="storage-search" className="sr-only">اسم النشاط أو الرابط</label>
    <input id="storage-search" name="q" defaultValue={result.search} maxLength={100} placeholder="ابحث عن نشاط بالاسم أو الرابط" className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm"/>

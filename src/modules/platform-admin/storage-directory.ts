@@ -16,7 +16,7 @@ export async function listStorageDirectory(input:{search?:string;after?:string}=
   {name:"search",type:sql.NVarChar(100),value:search},{name:"after",type:sql.UniqueIdentifier,value:after??null}]);
  const items:StorageDirectoryItem[]=r.recordset.slice(0,PAGE_SIZE).map(row=>{
   if(row.StorageBudgetGiB!==null&&!STORAGE_BUDGET_GIB.some(n=>n===row.StorageBudgetGiB))throw Error("STORAGE_BUDGET_INVALID");
-  return {businessId:row.BusinessID,name:row.Name,slug:row.Slug,budgetGiB:row.StorageBudgetGiB};
+  return {businessId:row.BusinessID.toLowerCase(),name:row.Name,slug:row.Slug,budgetGiB:row.StorageBudgetGiB};
  });
  return {search,items,nextAfter:r.recordset.length>PAGE_SIZE?items.at(-1)!.businessId:null};
 }

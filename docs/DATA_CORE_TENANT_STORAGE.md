@@ -7,3 +7,7 @@ Counts are logical message references, including hidden retained WhatsApp conten
 ## Super Admin Storage Center
 
 /admin/storage is SUPER_ADMIN-only; the navigation entry is hidden for other roles. Search and keyset paging read at most 25 directory records plus one lookahead, without aggregating message data. Per-tenant usage loads only on an explicit click, uses the existing rate-limited API, and never polls. Budget edits require a reason and compare-and-swap against the last measured budget, returning conflict on stale edits. The UI labels all measurements as logical, advisory and not verified physical usage. No global usage ranking, physical disk status or automated alert scan is claimed. No schema, dependency or resident process added in this phase.
+
+## Infrastructure health panel
+
+SUPER_ADMIN can explicitly request SQL/app filesystem metadata or a separate 200-reference/200-directory-entry local media sample from /admin/storage. Existing collectors and pure policy are reused. Both requests have a global per-process one-per-minute budget per kind and shared in-flight exclusion; these are not distributed locks. Explicit absolute media root required for web audit. No file body or filename exposed. SQL metadata is not restore evidence, and the media sample is not deletion authorization. App and media filesystem capacity can overlap. No polling, daemon, migration or dependency added. Recovery evidence remains separately managed in #214 and is not claimed by this panel.
