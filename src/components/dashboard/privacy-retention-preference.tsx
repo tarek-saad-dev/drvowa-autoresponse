@@ -2,10 +2,34 @@
 import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
 import type {RetentionPlanPreview} from "@/modules/messaging/privacy-center-service";
+import {evaluateStorageBudget,STORAGE_BUDGET_GIB} from "@/modules/messaging/storage-budget-policy";
 const url="/api/channels/whatsapp/privacy/retention";
 type Settings={days:number|null;automatic:boolean;available:boolean;enabledAt:string|null;lastAttemptAt:string|null;preview:{candidates:number;eligible:number}|null};
 const fmt=(n:number)=>n.toLocaleString("ar-EG");
 const mib=(n:number)=>(n/1048576).toLocaleString("ar-EG",{maximumFractionDigits:2})+" MiB";
+const budgetState={AT_OR_ABOVE_LIMIT:"بلغ الحد المقترح أو تجاوزه",CRITICAL:"تجاوز ٩٥٪",WARNING:"تجاوز ٨٠٪",UNKNOWN:"غير محسوم — توجد أحجام غير معروفة",BELOW_WARNING:"أقل من حد التنبيه حسب الأحجام المسجلة"} as const;
+function StorageBudgetPreview({preview}:{preview:RetentionPlanPreview}){
+ const [budget,setBudget]=useState(10);
+ // Reuse the existing preview result: no polling, request or additional scan.
+ let result:ReturnType<typeof evaluateStorageBudget>;
+ try{result=evaluateStorageBudget({
+  textBytes:preview.textBytes,declaredMediaBytes:preview.declaredMediaBytes,mediaUnknownSizeRows:preview.mediaUnknownSizeRows,
+  expiredTextBytes:preview.expiredTextBytes,expiredDeclaredMediaBytes:preview.expiredDeclaredMediaBytes,
+  expiredMediaUnknownSizeRows:preview.expiredMediaUnknownSizeRows,
+ },budget);}catch{return <p className="text-xs text-muted-foreground">بيانات الاستهلاك غير متاحة للتقدير.</p>;}
+ const gib=(n:number)=>(n/1024**3).toLocaleString("ar-EG",{maximumFractionDigits:3})+" GiB";
+ return <div className="space-y-3 rounded-lg border border-border p-3">
+  <h4 className="text-sm font-bold">تقدير استهلاك التخزين</h4>
+  <p className="text-xs text-muted-foreground">اختبر ميزانية تخزين افتراضية. ليست حصة اشتراك فعلية ولا تفرض حدًا على الاستخدام.</p>
+  <label className="block text-xs">ميزانية افتراضية<select aria-label="ميزانية تخزين افتراضية" value={budget} onChange={e=>setBudget(Number(e.target.value))} className="mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm">{STORAGE_BUDGET_GIB.map(n=><option key={n} value={n}>{n} GiB</option>)}</select></label>
+  <div className="grid gap-2 sm:grid-cols-2">
+   <div className="rounded-lg bg-surface p-3 text-xs"><p className="font-bold">المحتوى المسجل حاليًا</p><p className="text-lg font-bold" dir="ltr">{gib(result.current.knownBytes)}</p><p>{budgetState[result.current.state]}</p><p>النصوص: {mib(preview.textBytes)} — الميديا: {mib(preview.declaredMediaBytes)}</p></div>
+   <div className="rounded-lg bg-surface p-3 text-xs"><p className="font-bold">بعد الاحتفاظ المقترح (افتراضي)</p><p className="text-lg font-bold" dir="ltr">{gib(result.hypothetical.knownBytes)}</p><p>{budgetState[result.hypothetical.state]}</p></div>
+  </div>
+  <div role="meter" aria-label="نسبة الاستهلاك المسجل من الميزانية الافتراضية" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(result.current.ratio*100))} className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{width:Math.min(100,result.current.ratio*100)+"%"}}/></div>
+  <p className="text-xs text-muted-foreground">الأحجام المسجلة تمثل حدًا أدنى تقديريًا للمحتوى، ولا تشمل الفهارس أو سجلات العمليات أو النسخ الاحتياطية أو الملفات غير المرتبطة. {preview.mediaUnknownSizeRows>0&&fmt(preview.mediaUnknownSizeRows)+" مرجع ميديا بحجم غير معروف. "}النتيجة الافتراضية لا تعني أهلية الحذف أو توفير المساحة فعليًا.</p>
+ </div>;
+}
 function RetentionPreview(){
  const [textDays,setTextDays]=useState(90),[mediaDays,setMediaDays]=useState(30);
  const [preview,setPreview]=useState<RetentionPlanPreview|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
@@ -29,6 +53,7 @@ function RetentionPreview(){
    <div className="rounded-lg bg-surface p-3"><p className="font-bold">الميديا الأقدم من {fmt(preview.mediaDays)} يوم</p><p>{fmt(preview.expiredMediaRows)} من {fmt(preview.mediaRows)} مرجع ميديا</p><p className="text-muted-foreground">الحجم المسجل: {mib(preview.expiredDeclaredMediaBytes)}</p>{preview.expiredMediaUnknownSizeRows>0&&<p>{fmt(preview.expiredMediaUnknownSizeRows)} مرجع بحجم غير معروف</p>}</div>
    <p className="text-muted-foreground sm:col-span-2">إجمالي سجلات الرسائل غير الممحوة: {fmt(preview.totalRows)}. تشمل المعاينة البيانات المخفية، وتعتمد للرسائل التاريخية على تاريخها الأصلي إن كان متاحًا وغير لاحق لتاريخ التخزين. {preview.historicalFallbackRows>0&&"تم استخدام تاريخ التخزين بدل التاريخ الأصلي لـ "+fmt(preview.historicalFallbackRows)+" سجل تاريخي. "}الأرقام لا تعني مساحة فعلية ستتحرر، ولا تحدد أهلية الحذف أو سلامة النسخ الاحتياطية.</p>
   </div>}
+  {preview&&<StorageBudgetPreview preview={preview}/>}
   {error&&<p role="alert" className="text-xs text-destructive">تعذر حساب المعاينة. حاول مرة أخرى لاحقًا.</p>}
  </div>;
 }
