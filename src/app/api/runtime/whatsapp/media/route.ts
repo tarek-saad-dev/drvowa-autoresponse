@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     if(latest.recordset[0].MediaStorageKey)return jsonOk({stored:true,duplicate:true});
     await staged.publish(key);
     const updated=await trx.execute(
-      "UPDATE dbo.TblMessage SET MediaStorageKey=@key, MediaMimeType=@mime, MediaFileName=COALESCE(MediaFileName,@name), MediaSizeBytes=@size, MediaSha256=@sha256, MediaStoredAtUtc=SYSUTCDATETIME() WHERE BusinessID=@businessId AND ChannelConnectionID=@channelId AND ProviderMessageID=@providerId AND MediaExpiredAtUtc IS NULL AND PrivacyPurgedAtUtc IS NULL AND MediaStorageKey IS NULL AND EXISTS (SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=TblMessage.BusinessID AND cm.MessageID=TblMessage.MessageID)",
+      "UPDATE dbo.TblMessage SET MediaStorageKey=@key, MediaMimeType=@mime, MediaFileName=COALESCE(MediaFileName,@name), MediaSizeBytes=@size, MediaSha256=@sha256, MediaStoredAtUtc=SYSUTCDATETIME(), MediaStorageBackend=N'LOCAL' WHERE BusinessID=@businessId AND ChannelConnectionID=@channelId AND ProviderMessageID=@providerId AND MediaExpiredAtUtc IS NULL AND PrivacyPurgedAtUtc IS NULL AND MediaStorageKey IS NULL AND EXISTS (SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=TblMessage.BusinessID AND cm.MessageID=TblMessage.MessageID)",
       [...params,
         { name: "key", type: sql.NVarChar(128), value: key },
         { name: "mime", type: sql.NVarChar(128), value: mime },

@@ -171,7 +171,8 @@ describe.runIf(isolated)("WhatsApp privacy SQL",()=>{
 
  it("keeps legacy manifest evidence unknown without fabricating a checksum or expiry",async()=>{
   const f=fixture();await seed(f);
-  const result=await query<{MediaSha256:Buffer|null;MediaStoredAtUtc:Date|null;MediaExpiredAtUtc:Date|null}>("SELECT MediaSha256,MediaStoredAtUtc,MediaExpiredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",f.business),uuid("message",f.message)]);
-  expect(result.recordset[0]).toEqual({MediaSha256:null,MediaStoredAtUtc:null,MediaExpiredAtUtc:null});
+  const result=await query<{MediaSha256:Buffer|null;MediaStoredAtUtc:Date|null;MediaExpiredAtUtc:Date|null;MediaStorageBackend:string|null}>("SELECT MediaSha256,MediaStoredAtUtc,MediaExpiredAtUtc,MediaStorageBackend FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",f.business),uuid("message",f.message)]);
+  expect(result.recordset[0]).toEqual({MediaSha256:null,MediaStoredAtUtc:null,MediaExpiredAtUtc:null,MediaStorageBackend:null});
+  await expect(query("UPDATE dbo.TblMessage SET MediaStorageBackend=N'S3' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",f.business),uuid("message",f.message)])).rejects.toThrow();
  });
 });

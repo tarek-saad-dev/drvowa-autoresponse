@@ -18,3 +18,7 @@ This opt-in foundation is not connected to runtime uploads, inbox reads, privacy
 5. Update capacity/reconciliation monitoring to distinguish local temporary data from remote committed data. Validate range reads and purges on both backends before enabling mixed storage. Do not report local space savings until measured.
 
 The current change intentionally leaves every production path unchanged.
+
+## Integrated manifest and retention plan
+
+This branch incorporates unapplied 118 and 119 migrations and reviewed source changes from #210 and #212. Migration 117 remains reserved for #205; apply in coordinated numerical order after recovery evidence, never manually mark it applied. The additive 120 migration records MediaStorageBackend: NULL denotes legacy local, explicit LOCAL denotes newly published local media. A database CHECK constraint prohibits every remote backend until a separate reviewed activation migration adds backend-aware read/write, purge queue and reconciliation. Existing local uploads set LOCAL with SHA-256 and stored timestamp atomically, local reads fence expired content, and authorized purge clears the local backend alongside evidence. Independent retention is PLAN_ONLY and cannot authorize deletion. No existing data is backfilled and no object is moved. #210 and #212 are incorporated for future rollout only after tests and approval; do not deploy separately.

@@ -36,7 +36,7 @@ describe("media route compatibility and privacy",()=>{
   mocks.query.mockResolvedValue({recordset:[{MediaStorageKey:key,MediaMimeType:"audio/ogg",MediaFileName:"a.ogg"}]});
   const d=await GET(new Request("http://local",{headers:{range:"bytes=1-3"}}),{params:Promise.resolve({messageId:message})});
   expect(d.status).toBe(206);expect(d.headers.get("content-range")).toBe("bytes 1-3/5");expect(d.headers.get("cache-control")).toBe("private, no-store");expect(await d.text()).toBe("ell");
-  const [statement,params]=mocks.query.mock.calls.at(-1)!;expect(statement).toContain("BusinessID=@businessId");expect(statement).toContain("VwPrivacyVisibleConversation");expect(statement).toContain("MediaExpiredAtUtc IS NULL");expect(params[0].value).toBe(business);
+  const [statement,params]=mocks.query.mock.calls.at(-1)!;expect(statement).toContain("BusinessID=@businessId");expect(statement).toContain("VwPrivacyVisibleConversation");expect(statement).toContain("MediaExpiredAtUtc IS NULL");expect(statement).toContain("MediaStorageBackend=N'LOCAL'");expect(params[0].value).toBe(business);
  });
  it("does not stage blocked history or publish if privacy changed during upload",async()=>{
   mocks.blocked.mockResolvedValue(true);expect(await (await POST(upload())).json()).toEqual({stored:false,ignored:true});

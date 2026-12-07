@@ -45,6 +45,9 @@ async function purgeBatch(businessId:string,target:PurgeTarget,online:boolean){
  WHERE ${base} AND ${filter(target)} AND ${noActiveJob}
  ORDER BY m.CreatedAtUtc,m.MessageID;
  IF EXISTS(SELECT 1 FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID
+ WHERE m.MediaStorageKey IS NOT NULL AND (m.MediaStorageBackend IS NOT NULL AND m.MediaStorageBackend<>N'LOCAL'))
+ THROW 51001,'Unsupported media storage backend',1;
+ IF EXISTS(SELECT 1 FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID
  WHERE m.MediaStorageKey IS NOT NULL AND (LEN(m.MediaStorageKey)<>64 OR m.MediaStorageKey COLLATE Latin1_General_100_BIN2 LIKE '%[^0-9a-f]%'))
  THROW 51000,'Unexpected media storage key',1;
  INSERT INTO dbo.TblWhatsAppMediaPurge(BusinessID,StorageKey)
@@ -55,7 +58,7 @@ async function purgeBatch(businessId:string,target:PurgeTarget,online:boolean){
  DELETE p FROM dbo.TblPulseSignal p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  DELETE p FROM dbo.TblPulseMessageScan p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  UPDATE j SET GeneratedReplyText=NULL FROM dbo.TblAiReplyJob j JOIN @ids i ON i.MessageID=j.TriggerMessageID WHERE j.BusinessID=@businessId;
- UPDATE m SET TextContent=NULL,ContentType=N'UNKNOWN',MediaMimeType=NULL,MediaFileName=NULL,MediaSizeBytes=NULL,MediaStorageKey=NULL,MediaSha256=NULL,MediaStoredAtUtc=NULL,
+ UPDATE m SET TextContent=NULL,ContentType=N'UNKNOWN',MediaMimeType=NULL,MediaFileName=NULL,MediaSizeBytes=NULL,MediaStorageKey=NULL,MediaSha256=NULL,MediaStoredAtUtc=NULL,MediaStorageBackend=NULL,
  QuotedProviderMessageID=NULL,ActorName=NULL,PrivacyPurgedAtUtc=SYSUTCDATETIME()
  FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID WHERE m.BusinessID=@businessId;
  SELECT COUNT(1) Purged FROM @ids;
