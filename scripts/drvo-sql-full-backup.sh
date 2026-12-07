@@ -27,11 +27,13 @@ case "$RESTIC_REPOSITORY" in s3:*|sftp:*|b2:*|azure:*|gs:*) ;; *) fail "encrypte
 sql_run() (
   # Unexport backend credentials without putting SQLCMDPASSWORD in argv.
   local server="$DRVO_BACKUP_SQL_SERVER" user="$DRVO_BACKUP_SQL_USER" db="$DRVO_BACKUP_DB" query="$1" name
+  local -a format=(-h -1 -W)
+  if [[ "${2:-}" == header ]]; then format=(-h 1 -W -s "|" -w 65535); fi
   while IFS= read -r name; do
     case "$name" in PATH|HOME|LANG|LC_ALL|SQLCMDPASSWORD) ;; *) unset "$name" 2>/dev/null || fail "cannot isolate SQL environment";; esac
   done < <(compgen -e)
   export SQLCMDPASSWORD
-  exec sqlcmd -S "$server" -U "$user" -d "$db" -N -b -V 11 -l 15 -t 1800 -h -1 -W -Q "$query"
+  exec sqlcmd -S "$server" -U "$user" -d "$db" -N -b -V 11 -l 15 -t 1800 "${format[@]}" -Q "$query"
 )
 remote() { ( unset SQLCMDPASSWORD; restic --no-cache "$@"; ); }
 exec 9>"$DRVO_BACKUP_STAGE/.lock"
@@ -48,6 +50,14 @@ if [[ "$mode" == log ]]; then
   # BULK_LOGGED can preserve a log chain but cannot guarantee arbitrary STOPAT.
   model="$(sql_run "SET NOCOUNT ON; SELECT recovery_model_desc FROM sys.databases WHERE database_id=DB_ID();" 2>/dev/null | tr -d '[:space:]')"
   [[ "$model" == FULL ]] || fail "FULL recovery required for this point-in-time workflow"
+  step=receipt-preflight
+  command -v node >/dev/null || fail "Node.js operator tool required"
+  receipt_tool="$(dirname -- "$0")/recovery-receipt.mjs"
+  [[ -f "$receipt_tool" && ! -L "$receipt_tool" ]] || fail "receipt helper unavailable"
+  identity="$(sql_run "SET NOCOUNT ON; SELECT LOWER(CONVERT(varchar(36),database_guid))+N'|'+LOWER(CONVERT(varchar(36),recovery_fork_guid)) FROM sys.database_recovery_status WHERE database_id=DB_ID();" 2>/dev/null | tr -d '[:space:]')"
+  [[ "$identity" =~ ^[a-f0-9-]{36}\|[a-f0-9-]{36}$ ]] || fail "SQL chain identity unavailable"
+  db_guid="${identity%%|*}"; fork="${identity#*|}"
+  (unset SQLCMDPASSWORD; node "$receipt_tool" preflight "$db_guid" "$fork")
   slot="$DRVO_BACKUP_STAGE/pending-log"
   tag=drvo-sql-log
   filename=log.trn
@@ -89,6 +99,13 @@ fi
 step=offsite-readback
 remote_hash="$(remote dump "$snapshot" "$file" 2>/dev/null | sha256sum | awk '{print $1}')"
 [[ "$local_hash" =~ ^[a-f0-9]{64}$ && "$remote_hash" == "$local_hash" ]] || fail "offsite readback mismatch"
+if [[ "$mode" == log ]]; then
+  step=verified-receipt-publication
+  # The remote readback matched this exact local backup; parse its real header.
+  # Do not publish from SQL history alone, and do not delete on publication failure.
+  sql_run "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'$file';" header 2>/dev/null |
+    (unset SQLCMDPASSWORD; node "$receipt_tool" publish "$db_guid" "$fork" "$snapshot" "$local_hash")
+fi
 # Only remove the exact staging artifact created by this successful run.
 step=verified-staging-cleanup
 rm -- "$file"
