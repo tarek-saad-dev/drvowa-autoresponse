@@ -1,5 +1,5 @@
-import { rm } from "node:fs/promises";
-import { join,isAbsolute } from "node:path";
+import { isAbsolute } from "node:path";
+import { removeStoredMedia } from "./media-storage";
 import { lockPrivacyStorage } from "./privacy-storage-lock";
 import { query,sql,withTransaction } from "@/lib/db";
 export const RETENTION_DAYS=[7,30,90,180,365] as const;
@@ -75,7 +75,7 @@ async function deleteMediaBatch(businessId:string,root:string,online:boolean){
  let deleted=0;
  for(const row of result.recordset){
   if(!/^[0-9a-f]{64}$/.test(row.StorageKey))throw Error("INVALID_MEDIA_KEY");
-  await rm(join(root,row.StorageKey),{force:true});
+  await removeStoredMedia(root,row.StorageKey);
   await trx.query("UPDATE dbo.TblWhatsAppMediaPurge SET DeletedAtUtc=SYSUTCDATETIME() WHERE BusinessID=@businessId AND StorageKey=@key AND DeletedAtUtc IS NULL",[...scope(businessId),{name:"key",type:sql.VarChar(64),value:row.StorageKey}]);
   deleted++;
  }
