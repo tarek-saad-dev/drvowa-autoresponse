@@ -150,6 +150,7 @@ jobs:
             test -r .env.production.local || { echo "BLOCKED: production DB configuration unavailable"; exit 1; }
             node --env-file=.env.production.local --input-type=module <<'BACKUP_GATE'
           import sql from "mssql";
+          import { execFileSync } from "node:child_process";
           const required = ["DB_SERVER", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"];
           if (required.some((key) => !process.env[key])) {
             console.error("BLOCKED: DB configuration incomplete");
@@ -201,6 +202,39 @@ jobs:
               }
               console.log("PASS: recorded full SQL backup has valid non-damaged metadata (age is advisory)");
               console.log("NOTE: metadata does NOT prove the backup file exists or is restorable; VERIFYONLY/restore proof is a separate requirement");
+              // Check the actual migration ledger against the candidate, before checkout.
+              // A no-schema deploy keeps the existing metadata gate; pending migrations
+              // additionally require a recent, root-controlled SQL+media restore attestation.
+              const sha = process.env.DEPLOY_SHA;
+              if (!/^[a-f0-9]{40}$/.test(sha ?? "")) throw Error("candidate unavailable");
+              const files = execFileSync("git", ["ls-tree", "--name-only", sha + ":db/migrations"], { encoding: "utf8", maxBuffer: 1048576 }).split(/\r?\n/);
+              const planned = new Map();
+              for (const file of files) {
+                const match = /^(\d{3})_(.+)\.sql$/i.exec(file);
+                if (!match) continue;
+                if (planned.has(match[1])) throw Error("duplicate candidate migration");
+                planned.set(match[1], match[2]);
+              }
+              const ledger = await pool.request().query("SELECT Version, Name FROM dbo.TblSchemaMigration");
+              const applied = new Map(ledger.recordset.map(r => [String(r.Version), r.Name]));
+              if (applied.size !== ledger.recordset.length || !planned.size) throw Error("migration ledger invalid");
+              for (const [version, name] of applied) {
+                if (planned.has(version) && planned.get(version) !== name) throw Error("migration ledger mismatch");
+              }
+              const pending = [...planned.keys()].filter(v => !applied.has(v));
+              if (pending.length) {
+                const source = execFileSync("git", ["show", sha + ":scripts/recovery-evidence.mjs"], { maxBuffer: 65536 });
+                const policy = await import("data:text/javascript;base64," + source.toString("base64"));
+                const result = policy.readRecoveryEvidence(policy.targetFingerprint(process.env), policy.schemaFingerprint(ledger.recordset));
+                if (result.status !== "SQL_MEDIA_ATTESTED") {
+                  console.error("BLOCKED: pending schema migrations lack verified recovery attestation (" + result.code + ")");
+                  process.exitCode = 1;
+                } else {
+                  console.log("PASS: recent SQL/media recovery operator attestation; pending migration count=" + pending.length);
+                }
+              } else {
+                console.log("PASS: no pending migrations; recovery attestation not required for this release");
+              }
             }
           } catch (error) {
             const number = Number(error?.number ?? error?.originalError?.info?.number);
