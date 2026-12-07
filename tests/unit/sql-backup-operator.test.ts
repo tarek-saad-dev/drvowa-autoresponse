@@ -21,9 +21,11 @@ function fixture(mode: string, log = false) {
     'case "$q" in',
     '  *backup_set_uuid*) echo ' + (mode === "chain" ? "0" : "1") + ' ;;',
     '  *"SELECT recovery_model_desc"*) echo ' + (mode === "simple" ? "SIMPLE" : "FULL") + ' ;;',
+    '  *"SELECT LOWER(CONVERT(varchar(36),database_guid))"*) echo "11111111-1111-1111-1111-111111111111|22222222-2222-2222-2222-222222222222" ;;',
     '  *sys.database_files*) echo 1048576 ;;',
     '  *"BACKUP DATABASE"*) printf "mock SQL backup" > ' + JSON.stringify(join(stage,"pending/full.bak")) + ' ;;',
     '  *"BACKUP LOG"*) printf "mock SQL backup" > ' + JSON.stringify(join(stage,"pending-log/log.trn")) + ' ;;',
+    '  *"RESTORE HEADERONLY"*) echo "mock header" ;;',
     '  *"RESTORE VERIFYONLY"*) if [[ -f ' + JSON.stringify(join(root,"fail-verify")) + ' ]]; then exit 1; fi ;;',
     '  *) exit 1 ;;',
     'esac',
@@ -39,6 +41,7 @@ function fixture(mode: string, log = false) {
     '*) exit 1 ;;',
     'esac',
   ].join("\n"));
+  mock("node", ['[[ -z "${SQLCMDPASSWORD:-}" ]] || exit 99', 'case "$2" in', 'preflight) [[ ! -f "$TEST_ROOT/fail-catalogue" ]] ;;', 'publish) cat >/dev/null; [[ ! -f "$TEST_ROOT/fail-receipt" ]] ;;', '*) exit 1 ;;', 'esac'].join("\n"));
   mock("jq", 'cat >/dev/null; printf "%064d\\n" 1');
   if (mode !== "ok") writeFileSync(join(root, "fail-" + mode), "");
   const env = { ...process.env, PATH: bin + ":" + process.env.PATH, TEST_ROOT: root,
@@ -94,5 +97,18 @@ describe.skipIf(process.platform !== "linux")("transaction log chain safety", ()
     expect(f.run().status).not.toBe(0);
     expect(existsSync(join(f.stage,"pending-log/log.trn"))).toBe(true);
     expect(f.run().stderr).toContain("unresolved staging slot");
+  });
+});
+
+describe.skipIf(process.platform !== "linux")("automatic receipt safety",()=>{
+  it("blocks before creating a log when catalogue preflight fails",()=>{
+    const f=fixture("catalogue",true);
+    expect(f.run().status).not.toBe(0);
+    expect(existsSync(join(f.stage,"pending-log"))).toBe(false);
+  });
+  it("retains the log if receipt publication fails despite verified backup readback",()=>{
+    const f=fixture("receipt",true);
+    expect(f.run().status).not.toBe(0);
+    expect(existsSync(join(f.stage,"pending-log/log.trn"))).toBe(true);
   });
 });
