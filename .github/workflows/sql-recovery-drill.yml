@@ -22,8 +22,6 @@ jobs:
         env:
           ACCEPT_EULA: Y
           MSSQL_SA_PASSWORD: SyntheticDrillOnly-7aF!42
-    env:
-      SQL_CONTAINER: ${{ job.services.sqlserver.id }}
     steps:
       - name: Install CI-only restic
         run: |
@@ -31,6 +29,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends restic
       - name: Backup, encrypt, read back and restore real synthetic SQL data
         shell: bash
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
         run: |
           set -Eeuo pipefail
           umask 077
