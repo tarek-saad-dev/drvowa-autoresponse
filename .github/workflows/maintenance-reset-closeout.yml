@@ -1,4 +1,4 @@
-name: Verify historical financial reset evidence before reporting correction
+name: Financial Hub merged release preflight
 on:
   push:
     branches: [maintenance/production-clean-reset]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Read-only reset-manifest and reconciliation audit
+      - name: Verify Hub deployment baseline, manifest and additive migration readiness
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
@@ -27,17 +27,87 @@ jobs:
           ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o ConnectTimeout=15 -i ~/.ssh/id_ed25519 "$VPS_USER@$VPS_HOST" bash -se <<'REMOTE'
           set -Eeuo pipefail
-          cd /home/drvowa/app
-          test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
-          echo "=== CUT STABILITY ==="
-          git show 5b408659f58a35a04cd94acf6a0b61c35a32d0b9:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module
-          echo "=== READ-ONLY FINANCIAL RESET AUDIT ==="
-          git show ed85602a1e5dff819fb5d3f3561177395987d2bd:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
-          echo "=== RESET MANIFEST DIGEST ==="
-          sha256sum < /root/drvowa-reset-manifests/reset-2026-11-27T19-27-20.215Z.json
-          echo "=== SERVICE HEALTH ==="
-          systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service drvowa.service drvowa-ai-worker.service drvowa-financial-worker.service
-          curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
-          echo
-          echo "READ_ONLY_CLOSEOUT_EVIDENCE_COMPLETE"
+          test "$(id -u)" = 0
+          HUB=/home/drvotech/htdocs/drvotech.com
+          BASE=1e858ffae36f4a9a571c53cafd7f2734293cc9d8
+          TARGET=ac69369131609b794886f0442a6e7b4a351c0994
+          MANIFEST=/root/drvowa-reset-manifests/reset-2026-11-27T19-27-20.215Z.json
+          DIGEST=2e9eedcd7352f61a2075430504a1c3ee3593982cb333921792b8caf8808e0779
+          echo "=== DISK BEFORE ==="
+          df -h "$HUB"
+          echo "=== BASELINE AND DEPLOY IDENTITY ==="
+          OWNER="$(stat -c %U "$HUB/.git")"
+          test "$OWNER" != root
+          test "$OWNER" != UNKNOWN
+          printf 'HUB_OWNER=%s\n' "$OWNER"
+          git_as() { runuser -u "$OWNER" -- git -C "$HUB" "$@"; }
+          LIVE="$(git_as rev-parse HEAD)"
+          printf 'HUB_LIVE_SHA=%s\n' "$LIVE"
+          test "$LIVE" = "$BASE" || test "$LIVE" = "$TARGET"
+          test -z "$(git_as status --porcelain --untracked-files=no)"
+          git_as remote get-url origin | python3 -c 'import sys,re; s=sys.stdin.read().strip(); assert re.fullmatch(r"(https://github\.com/|git@github\.com:)Omar-Abdelazizz/drvotech(?:\.git)?",s,re.I), "HUB_REMOTE_MISMATCH"'
+          git_as fetch --no-tags origin main
+          test "$(git_as rev-parse origin/main)" = "$TARGET"
+          git_as merge-base --is-ancestor "$BASE" "$TARGET"
+          git_as diff --name-status "$BASE" "$TARGET"
+          git_as cat-file -e "$BASE^{commit}"
+          echo "ROLLBACK_SOURCE_COMMIT_AVAILABLE"
+          echo "=== MANIFEST PROVENANCE ==="
+          test -f "$MANIFEST" && test ! -L "$MANIFEST"
+          test "$(stat -c %u "$MANIFEST")" = 0
+          python3 - "$MANIFEST" <<'PY'
+          import os,sys
+          assert os.stat(sys.argv[1]).st_mode & 0o077 == 0, "MANIFEST_PERMISSIONS"
+          PY
+          printf '%s  %s\n' "$DIGEST" "$MANIFEST" | sha256sum -c -
+          echo "=== PHP AND EXISTING APPLICATION ==="
+          cd "$HUB"
+          PHP="$(command -v php8.5 || command -v php)"
+          runuser -u "$OWNER" -- "$PHP" -r 'echo "PHP_VERSION=".PHP_VERSION.PHP_EOL; exit(PHP_VERSION_ID < 80300 ? 1 : 0);'
+          test -r vendor/autoload.php
+          runuser -u "$OWNER" -- "$PHP" artisan --version
+          echo "=== EXACT HUB LEDGER AND SCHEMA CHECK (READ ONLY) ==="
+          CHECK="$(mktemp /run/hub-reset-preflight.XXXXXXXX.php)"
+          trap 'rm -f "$CHECK"' EXIT
+          cat > "$CHECK" <<'PHP'
+          <?php
+          require getcwd().'/vendor/autoload.php';
+          $app = require getcwd().'/bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $m = json_decode(stream_get_contents(STDIN), true, 32, JSON_THROW_ON_ERROR);
+          $ids = array_column($m['externalEvents'] ?? [], 'EventID');
+          if (($m['scope'] ?? null) !== 'DRVOWA' || count($ids) !== 4 || count(array_unique($ids)) !== 4) exit(10);
+          $db = Illuminate\Support\Facades\DB::connection();
+          $driver = $db->getDriverName();
+          if (!in_array($driver, ['mysql','mariadb'], true)) exit(11);
+          $source = $db->table('saas_revenue_sources')->where('source_key','drvo-autorespond')->first();
+          if (!$source) exit(12);
+          $rows = $db->table('saas_financial_events')->where('source_id',$source->id)->whereIn('external_event_id',$ids)->get();
+          if ($rows->count() !== 4) exit(13);
+          $gross = $refund = $payments = $refunds = 0;
+          $paymentIds = [];
+          foreach ($rows as $row) {
+              if ($row->currency !== 'EGP' || (int)$row->amount_minor <= 0) exit(14);
+              if ($row->event_type === 'payment.confirmed') {
+                  $gross += (int)$row->amount_minor; $payments++; $paymentIds[] = $row->source_payment_id;
+              } elseif ($row->event_type === 'payment.refunded') {
+                  $refund += (int)$row->amount_minor; $refunds++;
+              } else exit(15);
+          }
+          if ([$gross,$refund,$payments,$refunds] !== [174400,44700,3,1]) exit(16);
+          $external = $db->table('saas_financial_events')->where('source_id',$source->id)->where('event_type','payment.refunded')->whereIn('original_source_payment_id',$paymentIds)->whereNotIn('external_event_id',$ids)->count();
+          if ($external !== 0) exit(17);
+          $exists = Illuminate\Support\Facades\Schema::hasTable('saas_financial_reporting_exclusions');
+          echo json_encode(['driver'=>$driver,'gross_minor'=>$gross,'refund_minor'=>$refund,'net_minor'=>$gross-$refund,'matched'=>$rows->count(),'outside_related_refunds'=>$external,'exclusion_table_exists'=>$exists], JSON_THROW_ON_ERROR).PHP_EOL;
+          PHP
+          chown "$OWNER" "$CHECK"
+          chmod 0400 "$CHECK"
+          runuser -u "$OWNER" -- "$PHP" "$CHECK" < "$MANIFEST"
+          echo "=== MIGRATION INVENTORY ==="
+          runuser -u "$OWNER" -- "$PHP" artisan migrate:status --no-ansi | tail -15
+          echo "=== PUBLIC HEALTH BASELINE ==="
+          curl -fsS --max-time 15 -o /dev/null -w 'HUB_UP=%{http_code}\n' https://drvotech.com/up
+          echo "=== DEPLOY MECHANISMS (NAMES ONLY) ==="
+          find "$HUB" -maxdepth 2 -type f \( -iname '*deploy*.sh' -o -iname 'deploy.php' -o -iname '*rollback*.sh' \) -not -path '*/vendor/*' -printf '%P\n' | head -30
+          echo "PREFLIGHT_COMPLETE_NO_DATABASE_WRITES"
           REMOTE
