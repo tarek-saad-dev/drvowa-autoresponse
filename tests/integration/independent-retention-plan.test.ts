@@ -52,6 +52,10 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=8 WHERE BusinessID=@business AND MessageID=@message",[uuid("business",b.business),uuid("message",b.message),{name:"key",type:sql.NVarChar(128),value:"a".repeat(64)}]);
   expect(await previewExpirationBatch(a.business)).toMatchObject({sampledRows:1,textCandidates:1,mediaCandidates:1,unresolvedOutboundRows:1,sharedMediaRows:1,blockedRows:1,authorizedRows:0,activationAllowed:false});
   expect(await previewExpirationBatch(b.business)).toMatchObject({sampledRows:0});
+  await query("INSERT INTO dbo.TblWhatsAppMediaPurge(BusinessID,StorageKey,StorageBackend) VALUES(@business,@key,N'LOCAL')",[uuid("business",b.business),{name:"key",type:sql.NVarChar(128),value:"a".repeat(64)}]);
+  expect(await previewExpirationBatch(a.business)).toMatchObject({queuedMediaRows:1,blockedRows:1,authorizedRows:0});
+  const queued=await query<{DeletedAtUtc:Date|null}>("SELECT DeletedAtUtc FROM dbo.TblWhatsAppMediaPurge WHERE BusinessID=@business AND StorageKey=@key",[uuid("business",b.business),{name:"key",type:sql.NVarChar(128),value:"a".repeat(64)}]);
+  expect(queued.recordset[0].DeletedAtUtc).toBeNull();
   const retained=await query<{TextContent:string;MediaStorageKey:string;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
   expect(retained.recordset[0]).toEqual({TextContent:"fixture",MediaStorageKey:"a".repeat(64),PrivacyPurgedAtUtc:null});
  },30000);
