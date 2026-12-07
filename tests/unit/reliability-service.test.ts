@@ -64,6 +64,8 @@ describe("reliability receipts and watchdog", () => {
       workerIncidents: 0,
     });
     const scans = q.mock.calls.map(call => call[0]).join("\n");
+    expect(scans).toContain("r.IsLiveTest=0");
+    expect(scans).toContain("r.IsLiveTest=1 OR EXISTS");
     expect(scans).toContain("newer.Direction=N'INBOUND'");
     expect(scans).toContain("state.ResumedAtUtc");
     expect(scans).toContain("sent.Direction");

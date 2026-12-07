@@ -37,14 +37,14 @@ export async function dispatchGeneratedLiveTestReply(businessId:string,token:str
     ||diagConnection.whatsappResetAtUtc&&diagConnection.whatsappResetAtUtc.getTime()>c.startedAt
     ||!setting?.autoReplyEnabled||setting.agentId!==claim.agentId||setting.enabledAtUtc?.getTime()!==claim.enabledAt
     ||!unlimitedPilotEntitlement(snap))return false;
-  const [agent,diagSetting,privateAi,privateDiagnostic,owner]=await Promise.all([
+  const [agent,diagSetting,privateAi,privateDiagnostic,owner,diagPlan]=await Promise.all([
     getAgent({businessId,agentId:claim.agentId}),
     getChannelAiSettingByConnection({businessId:diagConnection.businessId,channelConnectionId:diagConnection.channelConnectionId}),
     blocksAiContact(businessId,c.diagnostic.phone.slice(1),new Date(claim.generatedAt)),
     blocksPrivateContact(diagConnection.businessId,c.customer.phone.slice(1)),
-    isEscalationOwnerPhone(businessId,c.diagnostic.phone.slice(1))
+    isEscalationOwnerPhone(businessId,c.diagnostic.phone.slice(1)),getEntitlementSnapshot(diagConnection.businessId)
   ]);
-  if(!agent.isActive||diagSetting?.autoReplyEnabled||privateAi||privateDiagnostic||owner||Date.now()+10_000>=c.expiresAt)return false;
+  if(!unlimitedPilotEntitlement(diagPlan)||!agent.isActive||diagSetting?.autoReplyEnabled||privateAi||privateDiagnostic||owner||Date.now()+10_000>=c.expiresAt)return false;
   const latest=await getLiveTestConfig();
   if(!latest.enabled||latest.revision!==c.configRevision||Date.now()+10_000>=c.expiresAt)return false;
   const sent=await sendAccountMessage({accountKey:c.customer.accountKey,phone:c.diagnostic.phone.slice(1),

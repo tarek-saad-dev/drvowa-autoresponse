@@ -24,6 +24,7 @@ import { classifyBlockedWhatsAppSource } from "./whatsapp-source-guard";
 import { isCampaignOptOutRequest, recordCampaignOptOut } from "./campaign-optout";
 import { isExplicitCampaignOptIn, recordExplicitCampaignOptIn } from "./campaign-permission";
 import { sql } from "@/lib/db";
+import { markLiveTestInboundReceipt } from "@/modules/channels/live-test-receipt";
 import { captureLiveTestProbe } from "@/modules/channels/live-test-probe-ingest";
 
 export type IngestOutcome =
@@ -111,7 +112,10 @@ export async function ingestWhatsAppInbound(
   // ordinary AI jobs. Only exact claimed nonce/peer/account matches are isolated.
   if (normalized.contentType === "TEXT" && (normalized.textContent?.startsWith("DRVO readiness check: ") || normalized.textContent?.startsWith("DRVO readiness reply: "))) {
     const probe = await captureLiveTestProbe(dto);
-    if (probe !== "unmatched") return { outcome: "ignored", reason: "synthetic_live_test" };
+    if (probe !== "unmatched") {
+      await markLiveTestInboundReceipt({businessId,channelConnectionId,providerMessageId:dto.providerMessageId,capturedAt:receivedAtUtc});
+      return { outcome: "ignored", reason: "synthetic_live_test" };
+    }
   }
   const ownerMessage = await isEscalationOwnerPhone(businessId, phoneNormalized);
   const customerStoppedOffers = !ownerMessage && normalized.contentType === "TEXT"

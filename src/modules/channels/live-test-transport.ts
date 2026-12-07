@@ -1,3 +1,6 @@
+import { resolveControlledLiveTestPilot,unlimitedPilotEntitlement } from "./live-test-pilot-policy";
+import { resolveChannelByExternalAccountKey } from "@/modules/messaging/repository";
+import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
 import { ConflictError } from "@/lib/tenancy/errors";
 import { getAccountStatus, sendAccountMessage, getAccountDeliveryEvidence } from "./runtime-client";
 import { getLiveTestConfig } from "./live-test-config";
@@ -9,9 +12,11 @@ export async function dispatchLiveTestProbe(attempt: LiveTestAttempt, direction:
   // Explicit fail-closed pilot switch; not exposed as an admin toggle yet.
   if (process.env.DRVO_LIVE_TEST_TRANSPORT_PILOT !== "true") throw new ConflictError("LIVE_TEST_TRANSPORT_DISABLED");
   const c=attempt.challenge;
-  const [config,customer,diagnostic]=await Promise.all([
-    getLiveTestConfig(),getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),
+  if(resolveControlledLiveTestPilot(process.env,c.businessId)!==c.diagnostic.accountKey)throw new ConflictError("LIVE_TEST_PILOT_DISABLED");
+  const [config,customer,diagnostic,diagConnection,customerPlan]=await Promise.all([
+    getLiveTestConfig(),getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),resolveChannelByExternalAccountKey(c.diagnostic.accountKey),getEntitlementSnapshot(c.businessId),
   ]);
+  if(!diagConnection?.isActive||diagConnection.status!=="ACTIVE"||diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId||!unlimitedPilotEntitlement(customerPlan)||!unlimitedPilotEntitlement(await getEntitlementSnapshot(diagConnection.businessId)))throw new ConflictError("LIVE_TEST_ENTITLEMENT_BLOCKED");
   const same=(actual:typeof customer,expected:typeof c.customer)=>
     actual.ready && actual.state==="READY" && actual.accountKey===expected.accountKey
     && actual.lastConnectedAt===expected.connectedAt
