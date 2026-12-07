@@ -84,7 +84,7 @@ export async function advanceControlledLiveTest(businessId:string,publicId:strin
  const c=attempt.challenge;
  const invalid=()=>safeView(attempt!,{state:"invalidated",outbound:"waiting",inbound:"waiting",aiReply:"waiting"});
  if(Date.now()>=c.expiresAt)return safeView(attempt,{state:"expired",outbound:"waiting",inbound:"waiting",aiReply:"waiting"});
- let ctx;
+ let ctx:Awaited<ReturnType<typeof context>>;
  try{ctx=await context(businessId);}catch(error){if(error instanceof ConflictError||error instanceof ForbiddenError)return invalid();throw error;}
  if(ctx.found.channelConnectionId!==c.channelConnectionId||ctx.customerReset>c.startedAt
   ||ctx.diagnosticReset>c.startedAt||ctx.enabledAt>c.startedAt)return invalid();
