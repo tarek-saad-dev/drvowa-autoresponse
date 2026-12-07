@@ -26,4 +26,10 @@ describe("tenant storage accounting",()=>{
   expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({businessId:id,actorUserId:actor,action:"WHATSAPP_STORAGE_BUDGET_CHANGED"}),expect.anything());
   await expect(setTenantStorageBudget(id,actor,0,"invalid")).rejects.toThrow();
  });
+
+ it("rejects stale budget changes before writing or auditing",async()=>{
+  m.tquery.mockResolvedValueOnce({recordset:[{BusinessID:id}]}).mockResolvedValueOnce({recordset:[{StorageBudgetGiB:5}]});
+  await expect(setTenantStorageBudget(id,actor,10,"Stale edit",1)).rejects.toThrow("STORAGE_BUDGET_CHANGED");
+  expect(m.execute).not.toHaveBeenCalled();expect(m.audit).not.toHaveBeenCalled();
+ });
 });

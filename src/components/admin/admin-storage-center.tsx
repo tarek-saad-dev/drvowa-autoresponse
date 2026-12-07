@@ -20,7 +20,7 @@ export function AdminStorageCenter({items}:{items:StorageDirectoryItem[]}){
    <div className="divide-y divide-border">
     {items.map(x=><button type="button" key={x.businessId} aria-pressed={selected===x.businessId} onClick={()=>setSelected(x.businessId)} className={"flex w-full items-center justify-between gap-3 rounded-lg p-3 text-right hover:bg-surface "+(selected===x.businessId?"bg-surface ring-1 ring-primary":"")}>
       <span className="min-w-0"><span className="block break-words text-sm font-bold">{x.name}</span><span className="block break-all text-xs text-muted-foreground" dir="ltr">{x.slug}</span></span>
-      <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{(Object.hasOwn(budgets,x.businessId)?budgets[x.businessId]:x.budgetGiB)??"—"} {(Object.hasOwn(budgets,x.businessId)?budgets[x.businessId]:x.budgetGiB)!=null?"GiB":""}</span>
+      <span className="shrink-0 text-xs text-muted-foreground" dir="ltr">{(Object.prototype.hasOwnProperty.call(budgets,x.businessId)?budgets[x.businessId]:x.budgetGiB)??"—"} {(Object.prototype.hasOwnProperty.call(budgets,x.businessId)?budgets[x.businessId]:x.budgetGiB)!=null?"GiB":""}</span>
     </button>)}
    </div>
   </section>
@@ -49,7 +49,7 @@ function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:n
    if(r.status===409){setUsage(null);throw Error("تغيرت الميزانية من جلسة أخرى. اقرأ البيانات مجددًا.");}
    if(!r.ok)throw Error(r.status===429?"تم تجاوز عدد المحاولات، أعد المحاولة بعد دقيقة.":"تعذر تأكيد الحفظ. أعد قراءة البيانات قبل المحاولة.");
    const data:{budgetGiB:number|null;enforced:false}=await r.json();
-   const assessment=data.budgetGiB===null?null:evaluateStorageBudget({...usage,expiredTextBytes:0,expiredDeclaredMediaBytes:0,expiredMediaUnknownSizeRows:0},data.budgetGiB).current;
+   const assessment=data.budgetGiB===null?null:evaluateStorageBudget({textBytes:usage.textBytes,declaredMediaBytes:usage.declaredMediaBytes,mediaUnknownSizeRows:usage.mediaUnknownSizeRows,expiredTextBytes:0,expiredDeclaredMediaBytes:0,expiredMediaUnknownSizeRows:0},data.budgetGiB).current;
    setUsage({...usage,budgetGiB:data.budgetGiB,assessment});setBudget(data.budgetGiB===null?"none":String(data.budgetGiB));onBudget(data.budgetGiB);setReason("");setNotice("تم حفظ الميزانية الاسترشادية. قراءة الاستخدام ما زالت من آخر قياس.");
   }catch(e){setUsage(null);setError(e instanceof Error?e.message:"تعذر تأكيد الحفظ.");}finally{pending.current=false;setBusy(false);}
  }
