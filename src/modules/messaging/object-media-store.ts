@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { MAX_MEDIA_BYTES, validMediaKey, MediaStorageError } from "./media-storage";
+import { MAX_MEDIA_BYTES, validMediaKey, MediaStorageError, parseMediaRange, type ByteRange } from "./media-storage";
 
 const EMPTY = createHash("sha256").update("").digest("hex");
 const CHUNK = 64 * 1024;
@@ -22,7 +22,7 @@ export function validateObjectStoreConfig(config:ObjectStoreConfig) {
     (config.sessionToken!==undefined&&(!config.sessionToken||/[\r\n]/.test(config.sessionToken))))throw unavailable();
   return endpoint;
 }
-export function signObjectRequest(config:ObjectStoreConfig,method:"GET"|"HEAD"|"PUT",key:string,options:{now?:Date;size?:number;sha256?:string}={}) {
+export function signObjectRequest(config:ObjectStoreConfig,method:"GET"|"HEAD"|"PUT",key:string,options:{now?:Date;size?:number;sha256?:string;range?:ByteRange}={}) {
   const endpoint=validateObjectStoreConfig(config);
   if(!validMediaKey(key))throw new MediaStorageError("INVALID_MEDIA_KEY",400);
   const path="/"+config.bucket+"/drvo-media/v1/"+key;
@@ -32,6 +32,11 @@ export function signObjectRequest(config:ObjectStoreConfig,method:"GET"|"HEAD"|"
   if(!payload||!/^[a-f0-9]{64}$/.test(payload))throw mismatch();
   const headers:Record<string,string>={"host":endpoint.host,"x-amz-content-sha256":payload,"x-amz-date":date};
   if(config.sessionToken)headers["x-amz-security-token"]=config.sessionToken;
+  if(options.range){
+    const {start,end}=options.range;
+    if(method!=="GET"||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end>=MAX_MEDIA_BYTES)throw mismatch();
+    headers.range="bytes="+start+"-"+end;
+  }
   if(method==="PUT"){
     if(!Number.isSafeInteger(options.size)||options.size!<1||options.size!>MAX_MEDIA_BYTES)throw mismatch();
     headers["content-length"]=String(options.size);
@@ -49,7 +54,7 @@ export function signObjectRequest(config:ObjectStoreConfig,method:"GET"|"HEAD"|"
 type Fetcher=typeof fetch;
 export class ObjectMediaStore {
   constructor(private readonly config:ObjectStoreConfig, private readonly request:Fetcher=fetch){validateObjectStoreConfig(config);}
-  private async send(method:"HEAD"|"GET"|"PUT",key:string,opts:{size?:number;sha256?:string;body?:ReadableStream<Uint8Array>;signal?:AbortSignal}={}){
+  private async send(method:"HEAD"|"GET"|"PUT",key:string,opts:{size?:number;sha256?:string;body?:ReadableStream<Uint8Array>;signal?:AbortSignal;range?:ByteRange}={}){
     const signed=signObjectRequest(this.config,method,key,opts);
     const deadline=AbortSignal.timeout(TIMEOUT_MS);
     const init:RequestInit & {duplex?:"half"}={method,headers:signed.headers,redirect:"error",cache:"no-store",signal:opts.signal?AbortSignal.any([opts.signal,deadline]):deadline};
@@ -65,6 +70,41 @@ export class ObjectMediaStore {
     const size=raw&&/^[0-9]+$/.test(raw)?Number(raw):NaN;
     if(!Number.isSafeInteger(size)||size<1||size>MAX_MEDIA_BYTES)throw mismatch();
     return {size};
+  }
+  // The size is authoritative manifest metadata, not caller-supplied range length.
+  // No retry to the local backend and no redirects or public URLs.
+  async open(key:string,rangeHeader:string|null,size:number,signal?:AbortSignal){
+    if(!validMediaKey(key)||!Number.isSafeInteger(size)||size<1||size>MAX_MEDIA_BYTES)throw mismatch();
+    const range=parseMediaRange(rangeHeader,size);
+    if(range==="INVALID")return {kind:"invalid-range" as const,size};
+    const length=range?range.end-range.start+1:size;
+    const response=await this.send("GET",key,{range:range??undefined,signal});
+    const valid=response.status===(range?206:200)&&response.body&&
+      response.headers.get("content-length")===String(length)&&
+      (response.headers.get("content-encoding")??"identity")==="identity"&&
+      (range?response.headers.get("content-range")==="bytes "+range.start+"-"+range.end+"/"+size:!response.headers.has("content-range"));
+    if(!valid){
+      await response.body?.cancel().catch(()=>{});
+      if(response.status===404)throw new MediaStorageError("MEDIA_UNAVAILABLE",404);
+      if(response.status===200||response.status===206)throw mismatch();
+      throw unavailable();
+    }
+    const reader=response.body!.getReader();
+    let received=0,closed=false;
+    const close=async()=>{if(closed)return;closed=true;try{await reader.cancel();}catch{}finally{reader.releaseLock();}};
+    const body=new ReadableStream<Uint8Array>({
+      async pull(controller){
+        try{
+          const {done,value}=await reader.read();
+          if(done){if(received!==length)throw mismatch();await close();controller.close();return;}
+          received+=value.byteLength;
+          if(received>length)throw mismatch();
+          controller.enqueue(value);
+        }catch(error){await close();controller.error(error instanceof MediaStorageError?error:unavailable());}
+      },
+      async cancel(){await close();}
+    },{highWaterMark:CHUNK,size:chunk=>chunk.byteLength});
+    return {kind:"stream" as const,size,length,range,body};
   }
   // Read the actual bytes, not ETag or user-defined object metadata.
   async verify(key:string,size:number,sha256:string){
