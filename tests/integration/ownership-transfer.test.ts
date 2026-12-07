@@ -54,17 +54,47 @@ describe.runIf(isolated)("workspace ownership transfer on isolated SQL", () => {
       INSERT INTO TblChannelConnection (BusinessID,Channel,Provider,Status) VALUES (@id,N'WHATSAPP',N'BAILEYS',N'ACTIVE');
       IF NOT EXISTS (SELECT 1 FROM TblPricingCreditWallet WHERE BusinessID=@id)
         INSERT INTO TblPricingCreditWallet (BusinessID,AvailableReplies) VALUES (@id,37);`, [uuid("id", b.businessId)]);
+    const channel = (await query<{ ChannelConnectionID: string }>(
+      "SELECT ChannelConnectionID FROM TblChannelConnection WHERE BusinessID=@id", [uuid("id", b.businessId)]
+    )).recordset[0].ChannelConnectionID;
+    const contact = randomUUID(), conversation = randomUUID(), message = randomUUID(), knowledge = randomUUID();
+    await query(`INSERT INTO dbo.TblKnowledgeBase (KnowledgeBaseID,BusinessID,Name) VALUES (@knowledge,@id,N'Synthetic training');
+      INSERT INTO dbo.TblKnowledgeItem (KnowledgeBaseID,BusinessID,Category,Title,Content)
+      VALUES (@knowledge,@id,N'ABOUT',N'Synthetic',N'Training content');
+      INSERT INTO dbo.TblContact(ContactID,BusinessID,ChannelConnectionID,ExternalContactKey,PhoneNormalized)
+      VALUES(@contact,@id,@channel,N'201001234567@s.whatsapp.net',N'201001234567');
+      INSERT INTO dbo.TblConversation(ConversationID,BusinessID,ChannelConnectionID,ContactID)
+      VALUES(@conversation,@id,@channel,@contact);
+      INSERT INTO dbo.TblMessage(MessageID,BusinessID,ConversationID,ChannelConnectionID,ContactID,Direction,Provider,ProviderMessageID,ContentType,TextContent,ReceivedAtUtc)
+      VALUES(@message,@id,@conversation,@channel,@contact,N'INBOUND',N'baileys',@provider,N'TEXT',N'Synthetic message',SYSUTCDATETIME());`,
+      [uuid("id", b.businessId),uuid("channel",channel),uuid("contact",contact),uuid("conversation",conversation),uuid("message",message),uuid("knowledge",knowledge),
+        {name:"provider",type:sql.NVarChar(256),value:"ownership-test-"+message}]);
     const before = await snapshot(b.businessId);
+    expect(before.TblMessage).toHaveLength(1);
+    expect(before.TblKnowledgeItem).toHaveLength(1);
     expect(before.TblAgent).toHaveLength(1);
     expect(before.TblChannelConnection).toHaveLength(1);
     expect(before.TblSubscription).not.toHaveLength(0);
     const p = { businessId: b.businessId, actorUserId: admin.user.userId, sessionId: admin.session.sessionId,
       sourceEmail: old.user.email, destinationEmail: target.user.email, reason: "Synthetic customer approval" };
     await expect(requestOwnershipTransfer({ ...p, destinationEmail: p.sourceEmail })).rejects.toThrow();
+    const pairing = randomUUID();
+    await query(`INSERT INTO dbo.TblIntegrationPairing (IntegrationPairingID,BusinessID,PairingCodeHash,ExpiresAtUtc,CreatedByUserID)
+      VALUES (@pairing,@id,@hash,DATEADD(minute,10,SYSUTCDATETIME()),@owner)`,
+      [uuid("pairing",pairing),uuid("id",b.businessId),uuid("owner",old.user.userId),{name:"hash",type:sql.NVarChar(128),value:pairing}]);
+    await expect(requestOwnershipTransfer(p)).rejects.toThrow();
+    await query("UPDATE dbo.TblIntegrationPairing SET UsedAtUtc=SYSUTCDATETIME() WHERE IntegrationPairingID=@id",[uuid("id",pairing)]);
     const challenge = await requestOwnershipTransfer(p);
     const commit = { ...p, operationId: challenge.operationId, issuedAt: challenge.issuedAt,
       sourceCode: mailbox.get(p.sourceEmail)!, destinationCode: mailbox.get(p.destinationEmail)! };
     await expect(commitOwnershipTransfer({ ...commit, destinationCode: commit.sourceCode })).rejects.toThrow();
+    // Also reject if an independent API credential is activated after approvals.
+    const integration = randomUUID();
+    await query(`INSERT INTO dbo.TblIntegration (IntegrationID,BusinessID,Type,Status,InboundApiKeyHash)
+      VALUES (@integration,@id,N'DRVO_ERP',N'ACTIVE',@hash)`,
+      [uuid("integration",integration),uuid("id",b.businessId),{name:"hash",type:sql.NVarChar(128),value:integration}]);
+    await expect(commitOwnershipTransfer(commit)).rejects.toThrow();
+    await query("UPDATE dbo.TblIntegration SET Status=N'INACTIVE' WHERE IntegrationID=@id",[uuid("id",integration)]);
     vi.stubEnv("DRVOWA_TEST_AUDIT_FAIL", "1");
     try { await expect(commitOwnershipTransfer(commit)).rejects.toThrow("forced audit failure"); }
     finally { vi.stubEnv("DRVOWA_TEST_AUDIT_FAIL", "0"); }

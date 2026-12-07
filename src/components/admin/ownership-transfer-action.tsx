@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 type Challenge = { operationId: string; issuedAt: number; expiresAt: number; businessName: string; sourceEmail: string; destinationEmail: string; rollback: boolean; restoreRole: string; restoreStatus: string };
 const inputClass = "mt-1 min-h-10 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-sm";
 
-export function OwnershipTransferAction({ businessId, businessName, ownerEmails }: { businessId: string; businessName: string; ownerEmails: string[] }) {
+export function OwnershipTransferAction({ businessId, businessName, ownerEmails, available }: { businessId: string; businessName: string; ownerEmails: string[]; available: boolean }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [sourceEmail, setSourceEmail] = useState(ownerEmails.length === 1 ? ownerEmails[0] : "");
@@ -50,7 +50,8 @@ export function OwnershipTransferAction({ businessId, businessName, ownerEmails 
 
   const canRequest = sourceEmail.trim() && destinationEmail.trim() && sourceEmail.trim().toLowerCase() !== destinationEmail.trim().toLowerCase() && reason.trim().length >= 5;
   return <div className="mt-2 space-y-2 text-xs font-normal">
-    <Button variant="outline" disabled={busy} onClick={() => { reset(); setSourceEmail(ownerEmails.length === 1 ? ownerEmails[0] : ""); setRollback(false); setExpanded(!expanded); }}> {expanded ? "إغلاق نقل الملكية" : "نقل الملكية"} </Button>
+    <Button variant="outline" disabled={busy || !available || ownerEmails.length === 0} onClick={() => { reset(); setSourceEmail(ownerEmails.length === 1 ? ownerEmails[0] : ""); setRollback(false); setExpanded(!expanded); }}> {expanded ? "إغلاق نقل الملكية" : "نقل الملكية"} </Button>
+    {!available ? <p className="text-muted-foreground">النقل غير متاح حتى إعداد التحقق بالبريد.</p> : ownerEmails.length === 0 ? <p className="text-muted-foreground">لا يوجد مالك نشط.</p> : null}
     {expanded ? <form className="space-y-3 rounded-xl border border-border p-3" onSubmit={e => { e.preventDefault(); void submit(challenge ? "commit" : "request"); }}>
       <p className="font-bold break-words">{businessName}</p>
       <p className="leading-5 text-muted-foreground">نقل النشاط فقط دون نسخ البيانات أو دمج الحسابات، بعد تأكيد البريدين.</p>

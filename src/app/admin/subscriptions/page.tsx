@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { OwnershipTransferAction } from "@/components/admin/ownership-transfer-action";
+import { ownershipTransferAvailable } from "@/modules/platform-admin/ownership-transfer";
 import { PrivateUnlimitedAction } from "@/components/admin/private-unlimited-action";
 import { requirePlatformAdmin } from "@/modules/platform-admin/service";
 
@@ -72,6 +73,7 @@ export default async function AdminSubscriptionsPage({
 }) {
   const admin = await requirePlatformAdmin();
   const canAssign = admin.admin.role === "SUPER_ADMIN";
+  const transferAvailable = canAssign && ownershipTransferAvailable();
   const params = await searchParams;
   const status = parseAdminSubscriptionFilter(params.status);
   const parsedPage = Number(params.page ?? 1);
@@ -180,7 +182,7 @@ export default async function AdminSubscriptionsPage({
                   <div><dt className="text-xs text-muted-foreground">نهاية الاشتراك</dt><dd className="mt-1">{assigned ? "بدون انتهاء" : date(item.endUtc)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">تاريخ الانضمام</dt><dd className="mt-1">{date(item.joinedAtUtc)}</dd></div>
                 </dl>
-                {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={assigned} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} /></> : null}
+                {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={assigned} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} available={transferAvailable} /></> : null}
               </article>;
             })}
           </div>
@@ -207,7 +209,7 @@ export default async function AdminSubscriptionsPage({
                         {item.businessStatus !== "ACTIVE" ? <span className="mt-1 inline-block text-xs text-warning">النشاط: {item.businessStatus}</span> : null}
                       </td>
                       <td className="px-4 py-4 font-semibold">{item.planName ?? "—"}
-                        {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={item.planCode === "PRIVATE_UNLIMITED" && item.subscriptionStatus === "ACTIVE"} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} /></> : null}
+                        {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={item.planCode === "PRIVATE_UNLIMITED" && item.subscriptionStatus === "ACTIVE"} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} available={transferAvailable} /></> : null}
                       </td>
                       <td className="px-4 py-4"><span className={"inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold " + itemStatus.className}>{itemStatus.label}</span></td>
                       <td className="whitespace-nowrap px-4 py-4 tabular-nums">

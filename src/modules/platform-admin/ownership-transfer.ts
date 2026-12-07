@@ -23,9 +23,13 @@ type CommitFields = RequestFields & {
 const uuid = (name: string, value: string) => ({ name, type: sql.UniqueIdentifier, value });
 const email = (name: string, value: string) => ({ name, type: sql.NVarChar(320), value });
 
+export function ownershipTransferAvailable(): boolean {
+  return (process.env.DRVO_OWNERSHIP_TRANSFER_SECRET?.trim().length ?? 0) >= 43 && isEmailDeliveryEnabled();
+}
+
 function configuredSecret(): string {
   const secret = process.env.DRVO_OWNERSHIP_TRANSFER_SECRET?.trim() ?? "";
-  if (secret.length < 43 || !isEmailDeliveryEnabled()) {
+  if (!ownershipTransferAvailable()) {
     throw new ConflictError("نقل الملكية غير متاح حتى يتم إعداد التحقق الآمن بالبريد.");
   }
   return secret;
@@ -50,6 +54,25 @@ async function readSnapshot(db: DB, p: RequestFields, lock: boolean) {
     [uuid("businessId", p.businessId)],
   )).recordset[0];
   if (!business) throw new NotFoundError("النشاط غير موجود.");
+
+  // Business-scoped external credentials can outlive a user's membership.
+  // Fail closed instead of silently breaking a customer's integration or
+  // allowing the former owner to retain independent API access.
+  const external = await db.query<{ Blocked: number }>(
+    `SELECT 1 AS Blocked WHERE EXISTS (
+       SELECT 1 FROM dbo.TblIntegration${hint}
+       WHERE BusinessID = @businessId AND InboundApiKeyHash IS NOT NULL
+         AND Status = N'ACTIVE'
+     ) OR EXISTS (
+       SELECT 1 FROM dbo.TblIntegrationPairing${hint}
+       WHERE BusinessID = @businessId AND UsedAtUtc IS NULL
+         AND ExpiresAtUtc > SYSUTCDATETIME()
+     )`,
+    [uuid("businessId", p.businessId)],
+  );
+  if (external.recordset.length) {
+    throw new ConflictError("يوجد تكامل خارجي نشط أو رمز ربط صالح. راجع صلاحيات التكامل قبل نقل الملكية.");
+  }
 
   const sourceEmail = p.sourceEmail.trim().toLowerCase();
   const destinationEmail = p.destinationEmail.trim().toLowerCase();
