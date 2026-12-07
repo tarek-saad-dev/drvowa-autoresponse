@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/drvo-sql-full-backup.sh'
+      - 'scripts/recovery-receipt.mjs'
       - 'scripts/drvo-media-snapshot-backup.sh'
       - 'tests/unit/sql-backup-operator.test.ts'
       - '.github/workflows/sql-recovery-drill.yml'
@@ -155,6 +156,19 @@ jobs:
           [[ "$stopat" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$ ]]
           sql "USE drvo_pitr_ci; WAITFOR DELAY '00:00:02'; INSERT dbo.RecoveryProbe VALUES(4);"
           sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log2.trn' WITH CHECKSUM;"
+          # Exercise the actual sqlcmd header format, not a synthetic text fixture.
+          fork="$(sql "SET NOCOUNT ON; SELECT LOWER(CONVERT(varchar(36),recovery_fork_guid)) FROM sys.database_recovery_status WHERE database_id=DB_ID();" drvo_pitr_ci | tr -d '[:space:]')"
+          docker exec "$SQL_CONTAINER" bash -c '
+            export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+            tool=/opt/mssql-tools18/bin/sqlcmd
+            if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+            exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -d drvo_pitr_ci -h 1 -W -s "|" -w 65535 -Q "$1"
+          ' _ "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'/var/opt/mssql/data/pitr-log2.trn';" | node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {parseLogHeader} from "./scripts/recovery-receipt.mjs";
+            parseLogHeader(readFileSync(0,"utf8"),"drvo_pitr_ci",process.argv[1]);
+            console.log("PASS: real SQL transaction log header validated");
+          ' "$fork"
           export RESTIC_REPOSITORY="$w/repo" RESTIC_PASSWORD_FILE="$w/password"
           openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
           restic --no-cache init >/dev/null
