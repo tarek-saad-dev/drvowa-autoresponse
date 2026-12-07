@@ -11,7 +11,7 @@ root=$(realpath -e -- "$3")
 [[ "$(stat -c '%u:%a' "$root")" == "$(id -u):700" ]] || { echo "BLOCKED: private staging root required"; exit 2; }
 # Refuse known live roots or their descendants, even if source differs.
 case "$root/" in /home/drvowa/app/*|/var/www/*|/var/lib/drvowa/*|/etc/*|/run/*) echo "BLOCKED: live/system root"; exit 2;; esac
-[[ "$(id -u)" != 0 ]] || { echo "BLOCKED: build must use unprivileged account"; exit 2; }
+[[ "$(id -u)" != 0 && "$(id -un)" != drvowa ]] || { echo "BLOCKED: build must use an independent unprivileged account"; exit 2; }
 exec 9<"$root"
 flock -n 9 || { echo "BLOCKED: staging busy"; exit 2; }
 # One staging candidate only. No automatic deletion of prior artifacts.
@@ -50,7 +50,11 @@ git -C "$source_repo" archive "$sha" | tar -xf - -C "$work/source"
  env -i PATH="$PATH" HOME="$HOME" CI=true NEXT_TELEMETRY_DISABLED=1 npm_config_cache="$work/npm-cache" npm run build
  test -s .next/BUILD_ID
  # Discard only build cache from this task's fresh candidate.
- rm -rf --one-file-system -- .next/cache
+ if [[ -d .next/cache && ! -L .next/cache ]]; then
+   printf 'STAGE_BUILD_CACHE_KIB=%s\n' "$(du -sk .next/cache | awk '{print $1}')"
+   rm -rf --one-file-system -- .next/cache
+ fi
+ test -s .next/BUILD_ID
  printf '{"sha":"%s","mode":"BUILD_ONLY","productionConfigVerified":false}\n' "$sha" > .drvo-release-ready.json
 )
 test ! -e "$root/$sha"
