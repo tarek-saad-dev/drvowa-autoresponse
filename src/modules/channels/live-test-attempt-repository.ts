@@ -121,3 +121,12 @@ export async function getLiveTestAttemptByPublicId(businessId:string,publicId:st
    [businessInput(businessId),{name:"publicId",type:sql.UniqueIdentifier,value:publicId}]);
  return map(result.recordset[0]);
 }
+
+/** Bounded retention of synthetic attempts only. Invoked by existing worker audit. */
+export async function pruneExpiredLiveTestAttempts():Promise<number>{
+ const result=await query<{Removed:number}>(`
+   DELETE TOP (200) FROM dbo.TblWhatsAppLiveTestAttempt
+   WHERE ExpiresAtUtc<DATEADD(day,-7,SYSUTCDATETIME());
+   SELECT @@ROWCOUNT AS Removed;`);
+ return Number(result.recordset[0]?.Removed??0);
+}

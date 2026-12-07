@@ -3,7 +3,7 @@ import {afterAll,describe,expect,it} from "vitest";
 import {closePool,query,sql} from "@/lib/db";
 import {getLiveTestConfig,updateLiveTestConfig,setLiveTestEnabled} from "@/modules/channels/live-test-config";
 import {createLiveTestChallenge,evaluateLiveTestEvidence,liveTestProbeText,type LiveTestEvidence} from "@/modules/channels/live-test-proof";
-import {createLiveTestAttempt,getLiveTestAttempt,getLiveTestAttemptByPublicId,claimLiveTestSend,saveLiveTestEvidence,findActiveLiveTestAttempt} from "@/modules/channels/live-test-attempt-repository";
+import {createLiveTestAttempt,getLiveTestAttempt,getLiveTestAttemptByPublicId,claimLiveTestSend,saveLiveTestEvidence,findActiveLiveTestAttempt,pruneExpiredLiveTestAttempts} from "@/modules/channels/live-test-attempt-repository";
 import {claimNextLiveTestGeneration,finishLiveTestGeneration} from "@/modules/ai/live-test-generation-repository";
 import {claimLiveTestReply,recordLiveTestReplySent} from "@/modules/channels/live-test-reply-repository";
 import {liveTestReplyEnvelope} from "@/modules/channels/live-test-reply-policy";
@@ -85,9 +85,9 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    expect(proof(current.evidence)).toEqual({state:"verified",outbound:"verified",inbound:"verified",aiReply:"verified"});
    // History copies are not allowed to create an inbox message.
    const sync=await ingestWhatsAppSync({accountKey:diagnostic.accountKey,events:[{kind:"message",direction:"INBOUND",historical:true,
-    contactKey:replyDto.externalContactKey,providerMessageId:replyId,occurredAt:replyDto.messageTimestamp!,contentType:"TEXT",text:liveTestReplyEnvelope(c.token,text)}]});
+    contactKey:replyDto.externalContactKey,providerMessageId:replyId,occurredAt:String(replyDto.messageTimestamp),contentType:"TEXT",text:liveTestReplyEnvelope(c.token,text)}]});
    expect(sync.messages).toBe(0);
-   await recordRuntimeReceipts({accountKey:diagnostic.accountKey,records:[{providerMessageId:replyId,capturedAt:replyDto.receivedAt!,status:"DELIVERED"}]});
+   await recordRuntimeReceipts({accountKey:diagnostic.accountKey,records:[{providerMessageId:replyId,capturedAt:String(replyDto.receivedAt),status:"DELIVERED"}]});
    const rows=await query<{messages:number;contacts:number;conversations:number;aiJobs:number;synthetic:number;delivered:number}>(`SELECT
     (SELECT COUNT(*) FROM dbo.TblMessage WHERE BusinessID IN(@a,@b)) AS messages,
     (SELECT COUNT(*) FROM dbo.TblContact WHERE BusinessID IN(@a,@b)) AS contacts,
@@ -103,6 +103,14 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    expect(config.enabled).toBe(false);
    expect(await findActiveLiveTestAttempt(c.token)).toBeNull();
    expect(await saveLiveTestEvidence(current,{})).toBe(false);
+   expect(await pruneExpiredLiveTestAttempts()).toBe(0);
+   // Simulate expiry only inside the disposable database. Receipt identity remains.
+   await query("UPDATE dbo.TblWhatsAppLiveTestAttempt SET CreatedAtUtc=DATEADD(day,-8,CreatedAtUtc),ExpiresAtUtc=DATEADD(day,-8,ExpiresAtUtc) WHERE PublicID=@id",[uuid("id",first.publicId)]);
+   expect(await pruneExpiredLiveTestAttempts()).toBe(1);
+   expect(await getLiveTestAttempt(customerBiz,c.token)).toBeNull();
+   const replay=await ingestWhatsAppSync({accountKey:diagnostic.accountKey,events:[{kind:"message",direction:"INBOUND",historical:true,
+     contactKey:replyDto.externalContactKey,providerMessageId:replyId,occurredAt:String(replyDto.messageTimestamp),contentType:"TEXT",text:liveTestReplyEnvelope(c.token,text)}]});
+   expect(replay.messages).toBe(0);
   }finally{
    const latest=await getLiveTestConfig();
    await updateLiveTestConfig({phone:initial.phone,revision:latest.revision,userId:admin});

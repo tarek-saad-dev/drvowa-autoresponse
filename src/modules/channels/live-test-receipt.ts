@@ -17,3 +17,16 @@ export async function markLiveTestInboundReceipt(input:{businessId:string;channe
    {name:"pmid",type:sql.NVarChar(256),value:input.providerMessageId},
    {name:"captured",type:sql.DateTime2,value:input.capturedAt}]);
 }
+
+/** Durable receipt identity survives expiration of the detailed test evidence.
+ * A matching provider ID must already have been classified by trusted ingest.
+ */
+export async function isKnownLiveTestInboundReceipt(input:{businessId:string;channelConnectionId:string;providerMessageId:string}):Promise<boolean>{
+ const r=await query<{Found:number}>(`
+ SELECT TOP (1) 1 AS Found FROM dbo.TblRuntimeInboundReceipt
+ WHERE BusinessID=@businessId AND ChannelConnectionID=@channelId AND ProviderMessageID=@pmid AND IsLiveTest=1`,
+ [{name:"businessId",type:sql.UniqueIdentifier,value:input.businessId},
+ {name:"channelId",type:sql.UniqueIdentifier,value:input.channelConnectionId},
+ {name:"pmid",type:sql.NVarChar(256),value:input.providerMessageId}]);
+ return r.recordset.length>0;
+}
