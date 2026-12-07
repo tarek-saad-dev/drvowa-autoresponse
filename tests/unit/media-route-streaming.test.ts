@@ -12,6 +12,7 @@ vi.mock("@/modules/messaging/privacy-storage-lock",()=>({lockPrivacyStorage:mock
 vi.mock("@/lib/api/http",()=>({jsonOk:(x:unknown)=>Response.json(x),jsonError:(error:string,status:number,extra?:Record<string,unknown>)=>Response.json({error,...extra},{status}),handleApiError:()=>Response.json({error:"unavailable"},{status:503})}));
 import { POST } from "@/app/api/runtime/whatsapp/media/route";
 import { GET } from "@/app/api/inbox/media/[messageId]/route";
+import {getTenantMediaStageSnapshot} from "@/modules/messaging/media-stage-reservations";
 import { mediaKey } from "@/modules/messaging/media-storage";
 const business="11111111-1111-4111-8111-111111111111",channel="22222222-2222-4222-8222-222222222222",message="33333333-3333-4333-8333-333333333333";
 const key=mediaKey(channel,"provider-fixture"),current={MessageID:message,MediaStorageKey:null,PhoneNormalized:"201000000001",IsHistorical:false,PrivacyPurgedAtUtc:null,MediaExpiredAtUtc:null,IsCurrent:true};
@@ -27,7 +28,11 @@ beforeEach(async()=>{
 afterEach(async()=>{vi.unstubAllEnvs();await rm(root,{recursive:true,force:true});});
 describe("media route compatibility and privacy",()=>{
  it("commits the original key and tenant-scoped metadata, then streams an authenticated range",async()=>{
-  const r=await POST(upload());expect(r.status).toBe(200);expect(await r.json()).toEqual({stored:true,size:5});
+  mocks.trx.mockImplementationOnce(async(fn)=>{
+   expect(getTenantMediaStageSnapshot(business.toUpperCase())).toMatchObject({activeUploads:1,reservedBytes:5});
+   return fn({query:mocks.trxQuery,execute:mocks.execute});
+  });
+  const r=await POST(upload());expect(r.status).toBe(200);expect(getTenantMediaStageSnapshot(business)).toMatchObject({activeUploads:0,reservedBytes:0});expect(await r.json()).toEqual({stored:true,size:5});
   expect(await readdir(root)).toEqual([key]);expect(await readFile(join(root,key),"utf8")).toBe("hello");
   expect(mocks.lock).toHaveBeenCalledWith(expect.anything(),business);
   expect(mocks.execute.mock.calls[0][1]).toEqual(expect.arrayContaining([expect.objectContaining({name:"businessId",value:business}),expect.objectContaining({name:"channelId",value:channel}),expect.objectContaining({name:"key",value:key}),expect.objectContaining({name:"sha256",value:Buffer.from("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824","hex")})]));
@@ -67,7 +72,7 @@ describe("media route compatibility and privacy",()=>{
  });
  it("preserves a published object on uncertain SQL commit and repairs exact retry only",async()=>{
   mocks.trx.mockImplementationOnce(async(fn)=>{await fn({query:mocks.trxQuery,execute:mocks.execute});throw Error("uncertain commit");});
-  expect((await POST(upload())).status).toBe(503);expect(await readdir(root)).toEqual([key]);
+  expect((await POST(upload())).status).toBe(503);expect(getTenantMediaStageSnapshot(business).reservedBytes).toBe(0);expect(await readdir(root)).toEqual([key]);
   expect((await POST(upload())).status).toBe(200);expect(await readdir(root)).toEqual([key]);
  });
 });

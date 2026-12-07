@@ -1,7 +1,8 @@
 import {query,sql,withTransaction} from "@/lib/db";
 import {ConflictError,NotFoundError} from "@/lib/tenancy/errors";
 import {writeAuditEvent} from "@/modules/audit/service";
-import {evaluateStorageBudget,STORAGE_BUDGET_GIB} from "./storage-budget-policy";
+import {evaluateStorageBudget,STORAGE_BUDGET_GIB,projectStorageWithUploads} from "./storage-budget-policy";
+import {getTenantMediaStageSnapshot} from "./media-stage-reservations";
 import {lockPrivacyStorage} from "./privacy-storage-lock";
 
 const scope=(businessId:string)=>[{name:"businessId",type:sql.UniqueIdentifier,value:businessId}];
@@ -31,7 +32,10 @@ export async function getTenantStorageUsage(businessId:string){
  const budget=row.budgetGiB;
  if(budget!==null&&!STORAGE_BUDGET_GIB.some(n=>n===budget))throw Error("STORAGE_BUDGET_INVALID");
  const evaluated=budget===null?null:evaluateStorageBudget({...counts,expiredTextBytes:0,expiredDeclaredMediaBytes:0,expiredMediaUnknownSizeRows:0},budget).current;
- return {...counts,budgetGiB:budget,knownBytes:counts.textBytes+counts.declaredMediaBytes,assessment:evaluated,
+ const knownBytes=counts.textBytes+counts.declaredMediaBytes;
+ const uploadReservations=getTenantMediaStageSnapshot(businessId);
+ const uploadProjection=projectStorageWithUploads({knownBytes,reservedBytes:uploadReservations.reservedBytes,mediaUnknownSizeRows:counts.mediaUnknownSizeRows,pendingPurgeRows:counts.pendingPurgeRows,budgetGiB:budget});
+ return {...counts,budgetGiB:budget,knownBytes,assessment:evaluated,uploadReservations,uploadProjection,
   mode:"ADVISORY_ONLY" as const,scope:"WHATSAPP_LOGICAL_REFERENCES" as const,enforced:false as const,
   physicalUsageVerified:false as const,measurementComplete:counts.mediaUnknownSizeRows===0&&counts.pendingPurgeRows===0};
 }

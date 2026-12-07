@@ -3,6 +3,7 @@ const m=vi.hoisted(()=>({query:vi.fn(),trx:vi.fn(),tquery:vi.fn(),execute:vi.fn(
 vi.mock("@/lib/db",()=>({query:m.query,withTransaction:m.trx,sql:{UniqueIdentifier:"uuid",Int:"int"}}));
 vi.mock("@/modules/audit/service",()=>({writeAuditEvent:m.audit}));
 vi.mock("@/modules/messaging/privacy-storage-lock",()=>({lockPrivacyStorage:m.lock}));
+import {reserveMediaStage} from "@/modules/messaging/media-stage-reservations";
 import {getTenantStorageUsage,setTenantStorageBudget} from "@/modules/messaging/tenant-storage-usage";
 const id="11111111-1111-4111-8111-111111111111",actor="22222222-2222-4222-8222-222222222222";
 const row={budgetGiB:1,messageRows:2,textBytes:50,mediaRows:2,declaredMediaBytes:20,mediaUnknownSizeRows:1,checksumRecordedRows:1,pendingPurgeRows:1};
@@ -15,6 +16,14 @@ describe("tenant storage accounting",()=>{
   expect(m.query.mock.calls[0][0]).not.toMatch(/\b(DELETE|UPDATE|INSERT|MERGE)\b/i);
   m.query.mockResolvedValue({recordset:[{...row,budgetGiB:null}]});
   expect(await getTenantStorageUsage(id)).toMatchObject({assessment:null,budgetGiB:null});
+ });
+ it("reports tenant-only concurrent reservations without additional SQL or guaranteed headroom",async()=>{
+  const a=reserveMediaStage(128,id),b=reserveMediaStage(256,actor);
+  try{
+   m.query.mockResolvedValue({recordset:[row]});
+   expect(await getTenantStorageUsage(id)).toMatchObject({uploadReservations:{activeUploads:1,reservedBytes:128,distributed:false},uploadProjection:{projectedKnownBytes:198,estimatedHeadroomBytes:null,enforced:false,guaranteedHeadroom:false}});
+   expect(m.query).toHaveBeenCalledTimes(1);
+  }finally{a?.release();b?.release();}
  });
  it("rejects malformed usage",async()=>{
   m.query.mockResolvedValue({recordset:[{...row,mediaRows:3}]});await expect(getTenantStorageUsage(id)).rejects.toThrow();

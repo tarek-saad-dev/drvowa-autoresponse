@@ -2,7 +2,7 @@
 import {useState,useRef} from "react";
 import type {StorageDirectoryItem} from "@/modules/platform-admin/storage-directory";
 import type {getTenantStorageUsage} from "@/modules/messaging/tenant-storage-usage";
-import {STORAGE_BUDGET_GIB,evaluateStorageBudget} from "@/modules/messaging/storage-budget-policy";
+import {STORAGE_BUDGET_GIB,evaluateStorageBudget,projectStorageWithUploads} from "@/modules/messaging/storage-budget-policy";
 type Usage=Awaited<ReturnType<typeof getTenantStorageUsage>>;
 const states={AT_OR_ABOVE_LIMIT:"بلغ الميزانية أو تجاوزها",CRITICAL:"حرج — ٩٥٪ فأكثر",WARNING:"تنبيه — ٨٠٪ فأكثر",UNKNOWN:"الحجم غير مكتمل",BELOW_WARNING:"أقل من حد التنبيه"} as const;
 const format=(n:number)=>n.toLocaleString("ar-EG");
@@ -50,7 +50,8 @@ function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:n
    if(!r.ok)throw Error(r.status===429?"تم تجاوز عدد المحاولات، أعد المحاولة بعد دقيقة.":"تعذر تأكيد الحفظ. أعد قراءة البيانات قبل المحاولة.");
    const data:{budgetGiB:number|null;enforced:false}=await r.json();
    const assessment=data.budgetGiB===null?null:evaluateStorageBudget({textBytes:usage.textBytes,declaredMediaBytes:usage.declaredMediaBytes,mediaUnknownSizeRows:usage.mediaUnknownSizeRows,expiredTextBytes:0,expiredDeclaredMediaBytes:0,expiredMediaUnknownSizeRows:0},data.budgetGiB).current;
-   setUsage({...usage,budgetGiB:data.budgetGiB,assessment});setBudget(data.budgetGiB===null?"none":String(data.budgetGiB));onBudget(data.budgetGiB);setReason("");setNotice("تم حفظ الميزانية الاسترشادية. قراءة الاستخدام ما زالت من آخر قياس.");
+   const uploadProjection=projectStorageWithUploads({knownBytes:usage.knownBytes,reservedBytes:usage.uploadReservations.reservedBytes,mediaUnknownSizeRows:usage.mediaUnknownSizeRows,pendingPurgeRows:usage.pendingPurgeRows,budgetGiB:data.budgetGiB});
+   setUsage({...usage,budgetGiB:data.budgetGiB,assessment,uploadProjection});setBudget(data.budgetGiB===null?"none":String(data.budgetGiB));onBudget(data.budgetGiB);setReason("");setNotice("تم حفظ الميزانية الاسترشادية. قراءة الاستخدام ما زالت من آخر قياس.");
   }catch(e){setUsage(null);setError(e instanceof Error?e.message:"تعذر تأكيد الحفظ.");}finally{pending.current=false;setBusy(false);}
  }
  return <section className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -62,6 +63,14 @@ function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:n
     <p className="text-xs text-muted-foreground">المحتوى المسجل — ليس مساحة فعلية على القرص</p>
     <p className="mt-1 text-2xl font-bold tabular-nums" dir="ltr">{bytes(usage.knownBytes)} / {usage.budgetGiB===null?"—":usage.budgetGiB+" GiB"}</p>
     {usage.assessment?<><p className="mt-2 text-sm font-bold">{states[usage.assessment.state]}</p><div role="meter" aria-label="نسبة الاستخدام المسجل" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.round(usage.assessment.ratio*100))} className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"><div className={"h-full rounded-full "+(usage.assessment.ratio>=.95?"bg-destructive":usage.assessment.ratio>=.8?"bg-warning":"bg-primary")} style={{width:Math.min(100,usage.assessment.ratio*100)+"%"}}/></div><p className="mt-2 text-xs" dir="ltr">{(usage.assessment.ratio*100).toFixed(1)}%</p></>:<p className="mt-2 text-xs text-muted-foreground">لا توجد ميزانية محددة — لا يعني ذلك مساحة غير محدودة.</p>}
+   </div>
+   <div className="space-y-2 rounded-xl border border-border p-3">
+    <h3 className="text-sm font-bold">الرفع الجاري والميزانية المتوقعة</h3>
+    <dl className="grid grid-cols-2 gap-3 text-sm">
+     {[[ "عمليات رفع في هذه العملية",format(usage.uploadReservations.activeUploads)],["حجم محجوز مؤقتًا",bytes(usage.uploadReservations.reservedBytes)],["إجمالي تقديري مع الرفع",bytes(usage.uploadProjection.projectedKnownBytes)],["متبقي تقديري",usage.uploadProjection.estimatedHeadroomBytes===null?"غير محدد":bytes(usage.uploadProjection.estimatedHeadroomBytes)]].map(([label,v])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-bold tabular-nums">{v}</dd></div>)}
+    </dl>
+    <p className="text-xs font-medium">{usage.uploadProjection.state==="UNCONFIGURED"?"لا توجد ميزانية":states[usage.uploadProjection.state]}</p>
+    <p className="text-xs leading-6 text-muted-foreground">عينة من عملية التطبيق الحالية فقط، قد تتداخل مع ملفات سُجلت أثناء القياس. لا تمثل مساحة مضمونة أو حدًا إلزاميًا ولا تشمل عمليات أخرى. لا رفض تلقائي للرفع بسبب الميزانية.</p>
    </div>
    <dl className="grid grid-cols-2 gap-2 text-sm">
     {[["النصوص",bytes(usage.textBytes)],["الميديا المسجلة",bytes(usage.declaredMediaBytes)],["الرسائل",format(usage.messageRows)],["مراجع الميديا",format(usage.mediaRows)],["أحجام غير معروفة",format(usage.mediaUnknownSizeRows)],["ملفات معلقة للحذف",format(usage.pendingPurgeRows)],["مراجع لها بصمة مسجلة",format(usage.checksumRecordedRows)]].map(([label,v])=><div key={label} className="rounded-xl border border-border p-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-bold tabular-nums">{v}</dd></div>)}

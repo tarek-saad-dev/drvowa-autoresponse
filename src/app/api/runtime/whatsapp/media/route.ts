@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     }
     if (existing.recordset[0].MediaStorageKey) return jsonOk({ stored: true, duplicate: true });
     if (!request.body) return jsonError("Empty media", 400);
-    const staged = await stageMedia(request.body,length,request.signal);
+    const staged = await stageMedia(request.body,length,request.signal,undefined,channel.businessId);
     const key = mediaKey(channel.channelConnectionId,providerId);
     try {
     if (await blocksPrivateContact(channel.businessId, existing.recordset[0].PhoneNormalized)) return jsonOk({ stored: false, ignored: true });
