@@ -29,6 +29,8 @@ jobs:
         run: npm run typecheck
       - name: Migration file order
         run: npm run test:migration-gate -- --files-only
+      - name: Object storage HTTPS wire contract (synthetic only)
+        run: bash tests/ops/object-storage-wire.sh
       - name: Production build
         run: npm run build
       - name: Resume catch-up unit tests

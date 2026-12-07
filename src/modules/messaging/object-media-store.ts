@@ -111,7 +111,7 @@ export class ObjectMediaStore {
     if(!Number.isSafeInteger(size)||size<1||size>MAX_MEDIA_BYTES||!/^[a-f0-9]{64}$/.test(sha256))throw mismatch();
     const response=await this.send("GET",key);
     if(response.status!==200||!response.body||response.headers.get("content-length")!==String(size)||
-       (response.headers.get("content-encoding")??"identity")!=="identity"){
+       (response.headers.get("content-encoding")??"identity")!=="identity"||response.headers.has("content-range")){
       await response.body?.cancel().catch(()=>{});throw mismatch();
     }
     const reader=response.body.getReader(),digest=createHash("sha256");
