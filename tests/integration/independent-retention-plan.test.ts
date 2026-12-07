@@ -23,7 +23,7 @@ async function seed(){
  VALUES(@message,@business,@conversation,@channel,@contact,N'INBOUND',N'baileys',@provider,N'TEXT',N'fixture',SYSUTCDATETIME(),DATEADD(day,-40,SYSUTCDATETIME()));`,[
  ...Object.entries({business,channel,contact,conversation,message}).map(([name,value])=>uuid(name,value)),
  {name:"slug",type:sql.NVarChar(100),value:"retention-"+business},{name:"provider",type:sql.NVarChar(256),value:"fixture-"+message}]);
- return {business,message};
+ return {business,message,channel,contact,conversation};
 }
 describe.runIf(isolated)("independent retention plan real SQL",()=>{
  afterAll(()=>closePool());
@@ -121,4 +121,38 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   await setTenantStorageBudget(a.business,actor,null,"Synthetic clear",5);
   expect(await getTenantStorageUsage(a.business)).toMatchObject({budgetGiB:null,knownBytes:142});
  },30000);
+
+ it.runIf(process.env.GITHUB_ACTIONS==="true"&&process.env.DB_NAME==="billing_test_ci")("measures bounded storage reads against 10,000 synthetic message rows",async()=>{
+  const a=await seed(),b=await seed();
+  for(const d of [a,b]){
+   // CI-only fixture; no real message content, storage files or runtime calls.
+   await query(`
+    IF DB_NAME()<>N'billing_test_ci' THROW 51013,'Synthetic database required',1;
+    WITH Numbers AS (
+      SELECT TOP(5000) ROW_NUMBER() OVER(ORDER BY x.n,y.n,z.n,w.n) n
+      FROM (VALUES(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) x(n)
+      CROSS JOIN (VALUES(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) y(n)
+      CROSS JOIN (VALUES(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) z(n)
+      CROSS JOIN (VALUES(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) w(n)
+    )
+    INSERT INTO dbo.TblMessage(BusinessID,ConversationID,ChannelConnectionID,ContactID,Direction,Provider,ProviderMessageID,ContentType,TextContent,ReceivedAtUtc,CreatedAtUtc,MediaStorageKey,MediaSizeBytes,MediaStorageBackend)
+    SELECT @business,@conversation,@channel,@contact,N'INBOUND',N'baileys',N'bench-'+CONVERT(nvarchar(20),n),N'TEXT',N'fixture',
+      SYSUTCDATETIME(),DATEADD(day,-40,SYSUTCDATETIME()),
+      CASE WHEN n%4=0 THEN LOWER(CONVERT(varchar(64),HASHBYTES('SHA2_256',CONVERT(nvarchar(36),@business)+N':'+CONVERT(nvarchar(20),n)),2)) END,
+      CASE WHEN n%4=0 THEN 128 END,CASE WHEN n%4=0 THEN N'LOCAL' END
+    FROM Numbers OPTION(MAXDOP 1);`,[uuid("business",d.business),uuid("conversation",d.conversation),uuid("channel",d.channel),uuid("contact",d.contact)]);
+   await saveIndependentRetentionPlan(d.business,{textDays:30,mediaDays:30});
+  }
+  const timings:{usageMs:number[];expiryMs:number[]}={usageMs:[],expiryMs:[]};
+  for(let run=0;run<5;run++){
+   const start=performance.now();const usage=await getTenantStorageUsage(a.business);timings.usageMs.push(performance.now()-start);
+   expect(usage).toMatchObject({messageRows:5001,textBytes:70014,mediaRows:1250,declaredMediaBytes:160000,knownBytes:230014,enforced:false});
+   const next=performance.now();const preview=await previewExpirationBatch(a.business);timings.expiryMs.push(performance.now()-next);
+   expect(preview).toMatchObject({sampledRows:100,moreCandidates:true,textCandidates:100,authorizedRows:0,activationAllowed:false});
+  }
+  const summary=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b);return {firstMs:Math.round(values[0]),medianMs:Math.round(sorted[2]),maxMs:Math.round(sorted[4])};};
+  // Report client-observed latency only; not CPU, execution plans, or production SLO.
+  console.info("[data-core-scale-ci]",JSON.stringify({syntheticRows:10002,measuredTenantRows:5001,runs:5,usage:summary(timings.usageMs),expiry:summary(timings.expiryMs)}));
+  expect((await getTenantStorageUsage(b.business)).messageRows).toBe(5001);
+ },60000);
 });
