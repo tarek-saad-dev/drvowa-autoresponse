@@ -1,0 +1,77 @@
+name: SQL disaster recovery drill (synthetic only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/drvo-sql-full-backup.sh'
+      - 'tests/unit/sql-backup-operator.test.ts'
+      - '.github/workflows/sql-recovery-drill.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sql-recovery-drill-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  restore-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: SyntheticDrillOnly-7aF!42
+    env:
+      SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+    steps:
+      - name: Install CI-only restic
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends restic
+      - name: Backup, encrypt, read back and restore real synthetic SQL data
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test -n "$SQL_CONTAINER"
+          [[ "$SQL_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          work=$(mktemp -d "$RUNNER_TEMP/drvo-recovery.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          sql() {
+            docker exec "$SQL_CONTAINER" bash -c '
+              export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+              tool=/opt/mssql-tools18/bin/sqlcmd
+              if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -Q "$1"
+            ' _ "$1"
+          }
+          ready=0
+          for attempt in $(seq 1 45); do
+            if sql "SELECT 1;" >/dev/null 2>&1; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          started=$SECONDS
+          sql "CREATE DATABASE drvo_source_ci;"
+          sql "USE drvo_source_ci; CREATE TABLE dbo.RecoveryProbe (ID int PRIMARY KEY, Value nvarchar(100) NOT NULL); INSERT dbo.RecoveryProbe VALUES (1,N'alpha'),(2,N'beta');"
+          sql "BACKUP DATABASE drvo_source_ci TO DISK=N'/var/opt/mssql/data/drvo-ci-full.bak' WITH COPY_ONLY, CHECKSUM;"
+          sql "RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/drvo-ci-full.bak' WITH CHECKSUM;"
+          docker cp "$SQL_CONTAINER:/var/opt/mssql/data/drvo-ci-full.bak" "$work/full.bak"
+          source_hash=$(sha256sum "$work/full.bak" | cut -d ' ' -f1)
+          export RESTIC_REPOSITORY="$work/repository"
+          export RESTIC_PASSWORD_FILE="$work/password"
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          restic --no-cache init >/dev/null
+          snapshot=$(restic --no-cache backup --json --tag synthetic-drill "$work/full.bak" | jq -er 'select(.message_type=="summary") | .snapshot_id')
+          [[ "$snapshot" =~ ^[a-f0-9]{8,64}$ ]]
+          restic --no-cache dump "$snapshot" "$work/full.bak" > "$work/restored.bak"
+          test "$(sha256sum "$work/restored.bak" | cut -d ' ' -f1)" = "$source_hash"
+          docker cp "$work/restored.bak" "$SQL_CONTAINER:/var/opt/mssql/data/drvo-ci-restore.bak"
+          docker exec -u 0 "$SQL_CONTAINER" bash -c 'chown mssql /var/opt/mssql/data/drvo-ci-restore.bak; chmod 600 /var/opt/mssql/data/drvo-ci-restore.bak'
+          # Explicitly distinct DB and file paths, no REPLACE, no production connectivity.
+          sql "IF DB_ID(N'drvo_restored_ci') IS NOT NULL THROW 51000,'Restore target exists',1; RESTORE DATABASE drvo_restored_ci FROM DISK=N'/var/opt/mssql/data/drvo-ci-restore.bak' WITH CHECKSUM, RECOVERY, MOVE N'drvo_source_ci' TO N'/var/opt/mssql/data/drvo-restored-ci.mdf', MOVE N'drvo_source_ci_log' TO N'/var/opt/mssql/data/drvo-restored-ci.ldf';"
+          sql "DBCC CHECKDB(N'drvo_restored_ci') WITH NO_INFOMSGS, ALL_ERRORMSGS;"
+          sql "USE drvo_restored_ci; IF (SELECT COUNT(*) FROM dbo.RecoveryProbe) <> 2 OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=1 AND Value=N'alpha') OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=2 AND Value=N'beta') THROW 51001,'Restored data mismatch',1;"
+          printf 'PASS: real SQL synthetic restore, CHECKDB and row verification; drill elapsed=%ss\n' "$((SECONDS-started))"
+          echo "Synthetic SQL backup + local encrypted restic readback + actual restore passed. No production/offsite recovery evidence." >> "$GITHUB_STEP_SUMMARY"
