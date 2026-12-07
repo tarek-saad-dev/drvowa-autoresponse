@@ -1,0 +1,17 @@
+[Unit]
+Description=DRVO SQL full backup to verified encrypted offsite storage
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/drvo-backup/sql-full.env
+ExecStart=/usr/local/libexec/drvo-sql-full-backup
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=2h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
