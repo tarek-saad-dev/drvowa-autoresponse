@@ -145,9 +145,9 @@ export async function ingestWhatsAppSync(input: WhatsappSyncInput): Promise<{
       await trx.execute(
         `UPDATE dbo.TblMessage SET
            IsHistorical = CASE WHEN @newMessage=1 THEN @historical ELSE IsHistorical END,
-           MediaMimeType = COALESCE(MediaMimeType,@mimeType),
-           MediaFileName = COALESCE(MediaFileName,@fileName),
-           MediaSizeBytes = COALESCE(MediaSizeBytes,@fileSize),
+           MediaMimeType = CASE WHEN MediaExpiredAtUtc IS NULL THEN COALESCE(MediaMimeType,@mimeType) ELSE NULL END,
+           MediaFileName = CASE WHEN MediaExpiredAtUtc IS NULL THEN COALESCE(MediaFileName,@fileName) ELSE NULL END,
+           MediaSizeBytes = CASE WHEN MediaExpiredAtUtc IS NULL THEN COALESCE(MediaSizeBytes,@fileSize) ELSE NULL END,
            QuotedProviderMessageID = COALESCE(QuotedProviderMessageID,@quoted)
          WHERE BusinessID=@businessId AND MessageID=@messageId AND PrivacyPurgedAtUtc IS NULL`,
         [
