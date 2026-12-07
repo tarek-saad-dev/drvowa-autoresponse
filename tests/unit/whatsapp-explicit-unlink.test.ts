@@ -10,7 +10,7 @@ describe("explicit unlink contract",()=>{
   expect(service).toContain('runtime.state !== "STOPPED"');
  });
  it("explains that unlink requires fresh QR and handles failures",()=>{
-  for(const path of ["src/components/dashboard/settings-whatsapp-connection.tsx","src/components/dashboard/whatsapp-panel.tsx"]) expect(readFileSync(path,"utf8")).toContain("الربط القادم هيحتاج مسح QR جديد");
+  for(const path of ["src/components/dashboard/settings-whatsapp-connection.tsx","src/components/dashboard/whatsapp-panel.tsx"]) expect(readFileSync(path,"utf8")).toContain("الربط القادم هيحتاج QR أو كود ربط جديد");
   expect(mapUserFacingError({code:"UNLINK_SEND_BUSY"})).toContain("رسائل");
  });
 });

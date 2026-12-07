@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
+import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
@@ -154,7 +155,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   }
 
   async function disconnect() {
-    if (busy || !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج مسح QR جديد. المحادثات المحفوظة هتفضل موجودة.")) return;
+    if (busy || !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة.")) return;
     setError(null); setBusy(true);
     try {
       const res = await fetch("/api/channels/whatsapp/disconnect", { method: "POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({unlink:true}) });
@@ -176,7 +177,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const heading = loading || !view ? "جاري التحقق من واتساب" :
     hasError && !ready ? "تعذر ربط واتساب" :
     ready ? (degraded ? "واتساب متصل، والاستقبال محتاج مراجعة" : "واتساب متصل") :
-    pairing ? "امسح QR لربط واتساب" :
+    pairing ? "اختار طريقة ربط واتساب" :
     connecting ? "جاري ربط واتساب" : "واتساب غير متصل";
   return (
     <section className="rounded-2xl border border-border bg-card px-4 py-3 sm:px-5" aria-label="اتصال واتساب">
@@ -208,11 +209,15 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
       ) : null}
       {(connecting || pairing) && !waitExpired ? (
         <div className="mt-4 border-t border-border pt-4">
-          <p className="text-xs text-muted-foreground">{pairing ? "من واتساب: الأجهزة المرتبطة ← ربط جهاز، وبعدها امسح الكود." : "بنتأكد من الاتصال..."}</p>
-          {pairing && qr ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt="QR ربط واتساب" className="mx-auto mt-3 h-56 w-56 rounded-xl border bg-white p-2" />
-          ) : pairing ? <p className="mt-3 text-sm text-muted-foreground">بنجهز رمز QR…</p> : null}
+          {pairing ? (
+            <WhatsAppPairingMethods>
+              <p className="mt-3 text-xs text-muted-foreground">من واتساب: الأجهزة المرتبطة ← ربط جهاز، وبعدها امسح الكود.</p>
+              {qr ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={qr} alt="QR ربط واتساب" className="mx-auto mt-3 h-56 w-56 rounded-xl border bg-white p-2" />
+              ) : <p className="mt-3 text-sm text-muted-foreground">بنجهز رمز QR…</p>}
+            </WhatsAppPairingMethods>
+          ) : <p className="text-xs text-muted-foreground">بنتأكد من الاتصال...</p>}
           <button type="button" className="mt-3 text-xs text-muted-foreground underline hover:text-foreground"
             onClick={() => setExpanded(!expanded)}> {expanded ? "إخفاء تفاصيل الربط" : "تفاصيل الربط"} </button>
           {expanded ? <p className="mt-2 text-xs text-muted-foreground">سيب الصفحة مفتوحة أثناء الربط. الرمز بيتجدد تلقائيًا.</p> : null}

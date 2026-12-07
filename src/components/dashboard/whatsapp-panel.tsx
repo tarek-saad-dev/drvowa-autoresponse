@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
+import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -346,7 +347,7 @@ export function WhatsAppConnectionPanel({
   }
 
   async function disconnect(unlink=false) {
-    if(busy || (unlink && !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج مسح QR جديد. المحادثات المحفوظة هتفضل موجودة."))) return;
+    if(busy || (unlink && !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة."))) return;
     setBusy(true);
     setError(null);
     try {
@@ -463,7 +464,7 @@ export function WhatsAppConnectionPanel({
           <CardHeader>
             <CardTitle className="text-lg">الربط بياخد أقل من دقيقة</CardTitle>
             <CardDescription>
-              مش محتاج API أو إعدادات تقنية. كل اللي هتعمله إنك تمسح QR من واتساب.
+              اربط واتساب بمسح QR أو برقم الهاتف من غير كاميرا.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -471,7 +472,7 @@ export function WhatsAppConnectionPanel({
               {[
                 ["1", "افتح واتساب", "من موبايل رقم البيزنس"],
                 ["2", "الأجهزة المرتبطة", "اختار ربط جهاز جديد"],
-                ["3", "امسح QR", "وخلي الصفحة مفتوحة لحظات"],
+                ["3", "اختار طريقة الربط", "QR أو كود برقم الهاتف"],
               ].map(([number, title, description]) => (
                 <div key={number} className="rounded-2xl border border-border bg-surface/45 p-4">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
@@ -520,7 +521,9 @@ export function WhatsAppConnectionPanel({
 
       {state === "QR_REQUIRED" ? (
         <Card className="overflow-hidden">
-          <CardContent className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[1fr_auto] lg:items-center">
+          <CardContent className="p-5 sm:p-6">
+            <WhatsAppPairingMethods>
+              <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
             <div>
               <p className="text-xs font-bold text-primary">الخطوة الأخيرة</p>
               <h3 className="mt-1 text-xl font-bold">امسح الكود من واتساب</h3>
@@ -558,6 +561,8 @@ export function WhatsAppConnectionPanel({
                 </div>
               )}
             </div>
+              </div>
+            </WhatsAppPairingMethods>
           </CardContent>
         </Card>
       ) : null}
