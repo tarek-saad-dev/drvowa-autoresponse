@@ -1,5 +1,5 @@
 import {query,sql,withTransaction} from "@/lib/db";
-import {NotFoundError} from "@/lib/tenancy/errors";
+import {ConflictError,NotFoundError} from "@/lib/tenancy/errors";
 import {writeAuditEvent} from "@/modules/audit/service";
 import {evaluateStorageBudget,STORAGE_BUDGET_GIB} from "./storage-budget-policy";
 import {lockPrivacyStorage} from "./privacy-storage-lock";
@@ -37,7 +37,7 @@ export async function getTenantStorageUsage(businessId:string){
 }
 // Called only from the SUPER_ADMIN route; audit and budget commit together.
 // No billing, entitlement, expiry or retention fields are changed.
-export async function setTenantStorageBudget(businessId:string,actorUserId:string,budgetGiB:number|null,reason:string){
+export async function setTenantStorageBudget(businessId:string,actorUserId:string,budgetGiB:number|null,reason:string,expectedBudgetGiB?:number|null){
  if(budgetGiB!==null&&!STORAGE_BUDGET_GIB.some(n=>n===budgetGiB))throw Error("INVALID_STORAGE_BUDGET");
  const explanation=reason.trim();if(!explanation||explanation.length>500)throw Error("BUDGET_REASON_REQUIRED");
  return withTransaction(async trx=>{
@@ -46,6 +46,7 @@ export async function setTenantStorageBudget(businessId:string,actorUserId:strin
   if(!b.recordset.length)throw new NotFoundError("Business not found");
   const old=await trx.query<{StorageBudgetGiB:number|null}>("SELECT StorageBudgetGiB FROM dbo.TblWhatsAppRetentionPreference WITH(UPDLOCK,HOLDLOCK) WHERE BusinessID=@businessId",scope(businessId));
   const previous=old.recordset[0]?.StorageBudgetGiB??null;
+  if(expectedBudgetGiB!==undefined&&previous!==expectedBudgetGiB)throw new ConflictError("STORAGE_BUDGET_CHANGED");
   if(previous!==budgetGiB){
    await trx.execute(`MERGE dbo.TblWhatsAppRetentionPreference WITH(HOLDLOCK) AS t
     USING(SELECT @businessId BusinessID) s ON t.BusinessID=s.BusinessID
