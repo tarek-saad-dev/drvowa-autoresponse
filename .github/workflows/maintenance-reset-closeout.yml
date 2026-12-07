@@ -1,4 +1,4 @@
-name: One-time CUT socket recovery and Hub contract review
+name: Post-recovery stability and financial correction design review
 on:
   push:
     branches: [maintenance/production-clean-reset]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Recover exact disconnected CUT socket and inspect Hub correction contract
+      - name: Read-only stability and Hub reporting review
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
@@ -29,19 +29,23 @@ jobs:
           set -Eeuo pipefail
           cd /home/drvowa/app
           test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
-          echo "=== CUT SAME-SESSION SOCKET RECOVERY ==="
-          git fetch origin maintenance/production-clean-reset
-          CUT_RC=0
-          git show origin/maintenance/production-clean-reset:scripts/production-cut-runtime-recovery.mjs | node --env-file=.env.production.local --input-type=module || CUT_RC=$?
-          echo "CUT_RECOVERY_EXIT=$CUT_RC"
-          echo "=== HUB SUPPORTED CORRECTION PATHS (READ ONLY) ==="
-          cd /home/drvotech/htdocs/drvotech.com
-          git rev-parse HEAD
-          find app/Console/Commands app/Services/SaasFinancial app/Filament/Resources tests -type f | grep -Ei 'saas.?financial|saas.?revenue' | head -80 || true
-          grep -RinE 'test.event|test.transaction|correction|adjustment|void|retire|exclude|immutab|cannot be deleted' docs/saas-financial*.md app/Services/SaasFinancial app/Models/SaasFinancialEvent.php | head -100 || true
-          echo "=== HEALTH ==="
+          echo "=== CUT POST-RECOVERY STABILITY ==="
+          git show 5b408659f58a35a04cd94acf6a0b61c35a32d0b9:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module
+          echo "=== RECONCILIATION AND HEALTH ==="
+          systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service drvowa.service drvowa-ai-worker.service drvowa-financial-worker.service
           curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
           echo
-          systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service
-          test "$CUT_RC" = 0
+          echo "=== HUB REPOSITORY IDENTIFICATION ==="
+          cd /home/drvotech/htdocs/drvotech.com
+          git rev-parse HEAD
+          git config --get remote.origin.url | python3 -c 'import sys,re,urllib.parse; s=sys.stdin.read().strip(); u=urllib.parse.urlsplit(s); m=re.fullmatch(r"git@github\.com:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)",s); p=(u.path.strip("/") if u.hostname=="github.com" else m.group(1) if m else ""); print("HUB_GITHUB_REPO="+p.removesuffix(".git") if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",p) else "HUB_REMOTE_NOT_GITHUB_OR_UNAVAILABLE")'
+          echo "=== HUB TRACKED SOURCE STATUS ==="
+          git diff --quiet && git diff --cached --quiet && echo HUB_TRACKED_CLEAN || echo HUB_TRACKED_CHANGES_PRESENT
+          echo "=== REPORTING IMPLEMENTATION ==="
+          git show HEAD:app/Services/SaasFinancial/SaasFinancialReportingService.php
+          echo "=== REPORTING TEST NAMES ==="
+          grep -nE 'function test|it\(|test\(' tests/Feature/SaasFinancialReportingTest.php
+          echo "=== HUB FINANCIAL CONSUMERS (PATHS ONLY) ==="
+          git grep -l -E 'SaasFinancialReportingService|saas_financial_events' -- app routes tests | head -100
+          echo "INSPECTION_COMPLETE"
           REMOTE
