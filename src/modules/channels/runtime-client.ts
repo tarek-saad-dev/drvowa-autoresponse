@@ -230,6 +230,18 @@ export async function getAccountStatus(
   return result.status;
 }
 
+export async function requestAccountPairingCode(accountKey: string, phoneNumber: string): Promise<string> {
+  const result = await runtimeFetch<{ pairingCode?: string }>(
+    "POST",
+    `/api/accounts/${encodeURIComponent(accountKey)}/pairing-code`,
+    { body: { phoneNumber }, timeoutMs: 20_000 },
+  );
+  if (typeof result.pairingCode !== "string" || !/^[A-Z0-9]{8}$/i.test(result.pairingCode)) {
+    throw new WhatsAppRuntimeError("WhatsApp pairing code unavailable", { status: 502, code: "PAIRING_CODE_FAILED" });
+  }
+  return result.pairingCode;
+}
+
 export async function getAccountQr(accountKey: string): Promise<{
   accountKey: string;
   qr: string | null;
