@@ -1,4 +1,4 @@
-import { derivePhoneNormalized, normalizeInboundContent, type InboundWhatsAppDto } from "@/modules/messaging/content";
+import { derivePhoneNormalized, normalizeInboundContent, parseOptionalUtc, type InboundWhatsAppDto } from "@/modules/messaging/content";
 import { classifyBlockedWhatsAppSource } from "@/modules/messaging/whatsapp-source-guard";
 import { liveTestProbeText, type LiveTestChallenge, type LiveTestEvidence } from "./live-test-proof";
 
@@ -20,6 +20,15 @@ export function matchLiveTestProbe(challenge: LiveTestChallenge, dto: InboundWha
     || dto.fromMe || dto.isGroup || dto.upsertType.toLowerCase() !== "notify"
     || classifyBlockedWhatsAppSource(dto) || !dto.providerMessageId.trim()
     || extractLiveTestToken(dto.content) !== challenge.token) return null;
+  // WhatsApp provider timestamps may be second-resolution. Require original
+  // timestamps, not the HTTP delivery time alone, to reject historic replays.
+  const providerAt = parseOptionalUtc(dto.messageTimestamp)?.getTime();
+  const receivedAt = parseOptionalUtc(dto.receivedAt)?.getTime();
+  const earliest = Math.floor(challenge.startedAt / 1000) * 1000;
+  if (providerAt === undefined || receivedAt === undefined
+    || providerAt < earliest || receivedAt < earliest
+    || providerAt >= challenge.expiresAt || receivedAt >= challenge.expiresAt
+    || providerAt > now + 1000 || receivedAt > now + 1000) return null;
   const rawPhone = derivePhoneNormalized(dto.externalContactKey);
   if (!rawPhone) return null;
   const peerPhone = "+" + rawPhone;

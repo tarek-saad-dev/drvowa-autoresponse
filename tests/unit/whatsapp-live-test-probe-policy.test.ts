@@ -9,6 +9,7 @@ const diagnostic={accountKey:"diagnostic",phone:"+201112345678",connectedAt:new 
 const challenge=createLiveTestChallenge({businessId:"b",channelConnectionId:"c",configRevision:1,customer,diagnostic,now});
 const dto:InboundWhatsAppDto={accountKey:diagnostic.accountKey,provider:"baileys",providerMessageId:"p",
   externalContactKey:"201012345678@s.whatsapp.net",fromMe:false,isGroup:false,upsertType:"notify",
+  messageTimestamp:new Date(now).toISOString(),receivedAt:new Date(now).toISOString(),
   content:{text:liveTestProbeText(challenge,"outbound")}};
 
 describe("isolated live test probe capture",()=>{
@@ -27,6 +28,11 @@ describe("isolated live test probe capture",()=>{
       {fromMe:true},{isGroup:true},{upsertType:"append"},{sourceRemoteJid:"test@g.us"},{sourceIsBroadcast:true}])
       expect(matchLiveTestProbe(challenge,{...dto,...change},now+100)).toBeNull();
     expect(matchLiveTestProbe(challenge,dto,challenge.expiresAt)).toBeNull();
+  });
+  it("rejects original timestamps outside the challenge or absent timestamps",()=>{
+    for(const change of [{messageTimestamp:null},{receivedAt:null},{messageTimestamp:new Date(now-5000).toISOString()},
+      {receivedAt:new Date(now+10000).toISOString()}])
+      expect(matchLiveTestProbe(challenge,{...dto,...change},now+100)).toBeNull();
   });
   it("does not fabricate the normal ingest or AI job ID",()=>{
     expect(matchLiveTestProbe(challenge,dto,now+100)?.observation.ingestedMessageId).toBeUndefined();

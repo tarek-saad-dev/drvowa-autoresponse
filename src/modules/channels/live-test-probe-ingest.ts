@@ -1,25 +1,45 @@
-import type { InboundWhatsAppDto } from "@/modules/messaging/content";
+import { normalizeInboundContent, parseOptionalUtc, type InboundWhatsAppDto } from "@/modules/messaging/content";
 import { extractLiveTestToken, matchLiveTestProbe } from "./live-test-probe-policy";
-import { findActiveLiveTestAttempt, saveLiveTestEvidence } from "./live-test-attempt-repository";
+import { identifyClaimedSyntheticProbe, type SyntheticProbeEvent } from "./live-test-isolation-policy";
+import { findActiveLiveTestAttempt, findRetainedLiveTestAttempt, saveLiveTestEvidence } from "./live-test-attempt-repository";
+
+/** Only exact, previously claimed probe messages can be isolated from ordinary traffic. */
+export async function isIsolatedLiveTestMirror(event:SyntheticProbeEvent):Promise<boolean>{
+  const token=extractLiveTestToken(event.content);
+  if(!token)return false;
+  const attempt=await findRetainedLiveTestAttempt(token);
+  return !!attempt && !!identifyClaimedSyntheticProbe({...attempt,event});
+}
 
 /**
- * Internal adapter for authenticated live runtime DTOs. Not yet registered
- * in the normal inbound route: mirror/receipt isolation must be completed first.
- * Capture synthetic text only, never actual customer conversation content.
+ * Called only after trusted runtime authentication, source validation, tenant
+ * mapping, privacy checks and workspace reset checks. Never enters normal AI
+ * or CRM processing for a claimed synthetic probe. Mirror events are not proof.
  */
-export async function captureLiveTestProbe(dto:InboundWhatsAppDto):Promise<"unmatched"|"captured"|"duplicate">{
-  const token=extractLiveTestToken(dto.content);
+export async function captureLiveTestProbe(dto:InboundWhatsAppDto):Promise<"unmatched"|"captured"|"duplicate"|"isolated">{
+  const text=normalizeInboundContent(dto.content).textContent;
+  const token=extractLiveTestToken(text);
   if(!token)return "unmatched";
+  const occurredAt=parseOptionalUtc(dto.messageTimestamp ?? dto.receivedAt)?.getTime();
+  if(occurredAt===undefined)return "unmatched";
+  const event:SyntheticProbeEvent={accountKey:dto.accountKey,contactKey:dto.externalContactKey,
+    providerId:dto.providerMessageId,direction:"INBOUND",content:text,occurredAt};
+  const retained=await findRetainedLiveTestAttempt(token);
+  if(!retained || !identifyClaimedSyntheticProbe({...retained,event}))return "unmatched";
   for(let tries=0;tries<3;tries++){
     const attempt=await findActiveLiveTestAttempt(token);
-    if(!attempt)return "unmatched";
+    if(!attempt)return "isolated";
     const matched=matchLiveTestProbe(attempt.challenge,dto,Date.now());
-    if(!matched)return "unmatched";
+    if(!matched)return "isolated";
     const claimedAt=matched.direction==="outbound"?attempt.outboundClaimedAt:attempt.inboundClaimedAt;
-    if(claimedAt===null || matched.observation.at<claimedAt)return "unmatched";
+    if(claimedAt===null || matched.observation.at<claimedAt)return "isolated";
     const key=matched.direction==="outbound"?"diagnosticReceive":"customerReceive";
+    const send=matched.direction==="outbound"?attempt.evidence.customerSend:attempt.evidence.diagnosticSend;
+    if(send && send.providerId!==matched.observation.providerId)return "isolated";
     const prior=attempt.evidence[key];
-    if(prior)return prior.providerId===matched.observation.providerId?"duplicate":"unmatched";
+    if(prior?.providerId===matched.observation.providerId)return "duplicate";
+    // Only replace an early observation if the actual send ID now proves it.
+    if(prior && (!send || send.providerId!==matched.observation.providerId))return "isolated";
     if(await saveLiveTestEvidence(attempt,{...attempt.evidence,[key]:matched.observation}))return "captured";
   }
   throw new Error("LIVE_TEST_CAPTURE_CONFLICT");

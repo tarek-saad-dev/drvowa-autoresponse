@@ -11,6 +11,7 @@ import { modeAllowsCapture } from "./privacy-mode-policy";
 import { listBlockedContactPhones } from "./private-contact-service";
 import { isPrivateContactBlocked } from "./private-contact-policy";
 import { ingestWhatsAppLabelEvent } from "./whatsapp-label-sync-service";
+import { isIsolatedLiveTestMirror } from "@/modules/channels/live-test-probe-ingest";
 
 const contactKey = z.string().trim().min(5).max(256);
 const contactSync = z.object({
@@ -81,6 +82,12 @@ export async function ingestWhatsAppSync(input: WhatsappSyncInput): Promise<{
     // Unscoped metadata cannot be distinguished from historical metadata yet.
     if ((channel.whatsappResetAtUtc || channel.whatsappHistoryImportEnabled === false) &&
         (event.kind !== "message" || event.historical)) continue;
+    // Mirrored or historical copies of an exact claimed synthetic probe never
+    // enter the normal message store and cannot establish readiness evidence.
+    if (event.kind === "message" && event.contentType === "TEXT" && event.text?.startsWith("DRVO readiness check: ")
+      && await isIsolatedLiveTestMirror({accountKey:input.accountKey,contactKey:event.contactKey,
+        providerId:event.providerMessageId,direction:event.direction,content:event.text,
+        occurredAt:new Date(event.occurredAt).getTime()})) continue;
     // Each event is independently idempotent; crash midway is safe to retry.
     const inserted = await withTransaction(async trx => {
       if (event.kind === "label" || event.kind === "labelAssociation") {

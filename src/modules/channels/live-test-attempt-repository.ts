@@ -104,3 +104,12 @@ export async function saveLiveTestEvidence(attempt:LiveTestAttempt,evidence:Live
      {name:"evidence",type:sql.NVarChar(4000),value:json}]);
   return !!result.recordset[0];
 }
+
+/** Lookup solely for exact synthetic-message isolation, not readiness proof. */
+export async function findRetainedLiveTestAttempt(token:string):Promise<LiveTestAttempt|null>{
+  if(!/^[a-f0-9]{48}$/.test(token))return null;
+  const result=await query<AttemptRow>(
+    `SELECT ${projection} FROM dbo.TblWhatsAppLiveTestAttempt a
+     WHERE a.Token=@token AND a.ExpiresAtUtc>DATEADD(day,-7,SYSUTCDATETIME())`,[tokenInput(token)]);
+  return map(result.recordset[0]);
+}
