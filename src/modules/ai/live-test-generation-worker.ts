@@ -39,8 +39,8 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
       && typeof actual.linkedPhone==="string" && /^\+?[1-9]\d{7,14}$/.test(actual.linkedPhone)
       && "+"+actual.linkedPhone.replace(/^\+/,"")===expected.phone;
     if(!config.enabled||config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
-      || !diagConnection?.isActive || diagConnection.status!=="ACTIVE" || diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId
-      || !connection?.isActive || connection.businessId!==c.businessId || connection.channelConnectionId!==c.channelConnectionId || connection.status!=="ACTIVE" || connection.externalAccountKey!==c.customer.accountKey
+      || !diagConnection?.isActive || diagConnection.whatsappHistoryImportEnabled!==false || diagConnection.status!=="ACTIVE" || diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId
+      || !connection?.isActive || connection.whatsappHistoryImportEnabled!==false || connection.businessId!==c.businessId || connection.channelConnectionId!==c.channelConnectionId || connection.status!=="ACTIVE" || connection.externalAccountKey!==c.customer.accountKey
       || !same(customer,c.customer) || !same(diagnostic,c.diagnostic)){await blocked("SESSION_CHANGED");return;}
     if(!setting?.autoReplyEnabled || !setting.enabledAtUtc || e.customerReceive!.at<setting.enabledAtUtc.getTime()
       || (connection.whatsappResetAtUtc && e.customerReceive!.at<connection.whatsappResetAtUtc.getTime())){

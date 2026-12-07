@@ -1,3 +1,4 @@
+import { isKnownLiveTestReplay } from "./live-test-replay-marker";
 import { randomUUID } from "node:crypto";
 import { normalizeInboundContent, parseOptionalUtc, type InboundWhatsAppDto } from "@/modules/messaging/content";
 import { extractLiveTestToken, matchLiveTestProbe } from "./live-test-probe-policy";
@@ -11,12 +12,12 @@ export async function isIsolatedLiveTestMirror(event:SyntheticProbeEvent):Promis
   const replyToken=extractLiveTestReplyToken(event.content);
   if(replyToken){
     const claim=await findRetainedLiveTestReply(replyToken);
-    return !!claim && matchesClaimedReply(claim,event);
+    return (!!claim && matchesClaimedReply(claim,event)) || await isKnownLiveTestReplay(event);
   }
   const token=extractLiveTestToken(event.content);
   if(!token)return false;
   const attempt=await findRetainedLiveTestAttempt(token);
-  return !!attempt && !!identifyClaimedSyntheticProbe({...attempt,event});
+  return (!!attempt && !!identifyClaimedSyntheticProbe({...attempt,event})) || await isKnownLiveTestReplay(event);
 }
 
 /**
@@ -30,8 +31,9 @@ export async function captureLiveTestProbe(dto:InboundWhatsAppDto):Promise<"unma
   if(replyToken){
     const claim=await findRetainedLiveTestReply(replyToken);
     const occurredAt=parseOptionalUtc(dto.messageTimestamp)?.getTime();
-    if(!claim||occurredAt===undefined||!matchesClaimedReply(claim,{accountKey:dto.accountKey,
-      contactKey:dto.externalContactKey,providerId:dto.providerMessageId,direction:"INBOUND",content:text,occurredAt}))return "unmatched";
+    if(occurredAt===undefined)return "unmatched";
+    const event:SyntheticProbeEvent={accountKey:dto.accountKey,contactKey:dto.externalContactKey,providerId:dto.providerMessageId,direction:"INBOUND",content:text,occurredAt};
+    if(!claim||!matchesClaimedReply(claim,event))return await isKnownLiveTestReplay(event)?"isolated":"unmatched";
     for(let i=0;i<3;i++){
       const attempt=await findActiveLiveTestAttempt(replyToken);
       const observation=matchLiveTestReply(claim,dto,Date.now());
@@ -52,7 +54,7 @@ export async function captureLiveTestProbe(dto:InboundWhatsAppDto):Promise<"unma
   const event:SyntheticProbeEvent={accountKey:dto.accountKey,contactKey:dto.externalContactKey,
     providerId:dto.providerMessageId,direction:"INBOUND",content:text,occurredAt};
   const retained=await findRetainedLiveTestAttempt(token);
-  if(!retained || !identifyClaimedSyntheticProbe({...retained,event}))return "unmatched";
+  if(!retained || !identifyClaimedSyntheticProbe({...retained,event}))return await isKnownLiveTestReplay(event)?"isolated":"unmatched";
   for(let tries=0;tries<3;tries++){
     const attempt=await findActiveLiveTestAttempt(token);
     if(!attempt)return "isolated";

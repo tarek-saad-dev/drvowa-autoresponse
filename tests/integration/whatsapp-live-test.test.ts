@@ -1,3 +1,4 @@
+import {reserveLiveTestReplayMarkers,isKnownLiveTestReplay} from "@/modules/channels/live-test-replay-marker";
 import {randomUUID} from "node:crypto";
 import {afterAll,describe,expect,it} from "vitest";
 import {closePool,query,sql} from "@/lib/db";
@@ -49,6 +50,7 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    expect(claims.filter(Boolean)).toHaveLength(1);
    const out=claims.find(Boolean)!;
    const outId="lt-"+randomUUID(),inId="lt-"+randomUUID(),replyId="lt-"+randomUUID();
+   expect(await reserveLiveTestReplayMarkers({challenge:c,sender:"customer",text:liveTestProbeText(c,"outbound"),claimedAt:out.outboundClaimedAt!})).toBe(true);
    const outDto=dto(diagnostic.accountKey,customer.phone,outId,liveTestProbeText(c,"outbound"));
    expect(await ingestWhatsAppInbound(outDto)).toEqual({outcome:"ignored",reason:"synthetic_live_test"});
    expect(await ingestWhatsAppInbound(outDto)).toEqual({outcome:"ignored",reason:"synthetic_live_test"});
@@ -60,6 +62,7 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    current=(await getLiveTestAttempt(customerBiz,c.token))!;
    const incoming=(await claimLiveTestSend(current,"inbound"))!;
    expect(incoming).not.toBeNull();
+   expect(await reserveLiveTestReplayMarkers({challenge:c,sender:"diagnostic",text:liveTestProbeText(c,"inbound"),claimedAt:incoming.inboundClaimedAt!})).toBe(true);
    const inDto=dto(customer.accountKey,diagnostic.phone,inId,liveTestProbeText(c,"inbound"));
    expect(await ingestWhatsAppInbound(inDto)).toEqual({outcome:"ignored",reason:"synthetic_live_test"});
    current=(await getLiveTestAttempt(customerBiz,c.token))!;
@@ -74,6 +77,7 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    const replies=await Promise.all([claimLiveTestReply(customerBiz,c.token,job.jobId),claimLiveTestReply(customerBiz,c.token,job.jobId)]);
    expect(replies.filter(Boolean)).toHaveLength(1);
    const claim=replies.find(Boolean)!;
+   expect(await reserveLiveTestReplayMarkers({challenge:c,sender:"customer",text:liveTestReplyEnvelope(c.token,text),claimedAt:claim.claimedAt})).toBe(true);
    const replyDto=dto(diagnostic.accountKey,customer.phone,replyId,liveTestReplyEnvelope(c.token,text));
    expect(await ingestWhatsAppInbound(replyDto)).toEqual({outcome:"ignored",reason:"synthetic_live_test"});
    expect(await recordLiveTestReplySent(claim,replyId)).toBe(true);
@@ -111,6 +115,14 @@ describe.runIf(isolated)("WhatsApp live readiness: real SQL, simulated transport
    const replay=await ingestWhatsAppSync({accountKey:diagnostic.accountKey,events:[{kind:"message",direction:"INBOUND",historical:true,
      contactKey:replyDto.externalContactKey,providerMessageId:replyId,occurredAt:String(replyDto.messageTimestamp),contentType:"TEXT",text:liveTestReplyEnvelope(c.token,text)}]});
    expect(replay.messages).toBe(0);
+   const oldOutgoing={accountKey:customer.accountKey,contactKey:diagnostic.phone.slice(1),providerId:replyId,direction:"OUTBOUND" as const,content:liveTestReplyEnvelope(c.token,text),occurredAt:claim.claimedAt};
+   expect(await isKnownLiveTestReplay(oldOutgoing)).toBe(true);
+   expect(await isKnownLiveTestReplay({...oldOutgoing,accountKey:"unrelated"})).toBe(false);
+   expect(await isKnownLiveTestReplay({...oldOutgoing,content:oldOutgoing.content+" changed"})).toBe(false);
+   expect(await isKnownLiveTestReplay({...oldOutgoing,occurredAt:c.expiresAt})).toBe(false);
+   const outgoingReplay=await ingestWhatsAppSync({accountKey:customer.accountKey,events:[{kind:"message",direction:"OUTBOUND",historical:true,
+    contactKey:oldOutgoing.contactKey,providerMessageId:replyId,occurredAt:new Date(claim.claimedAt).toISOString(),contentType:"TEXT",text:oldOutgoing.content}]});
+   expect(outgoingReplay.messages).toBe(0);
   }finally{
    const latest=await getLiveTestConfig();
    await updateLiveTestConfig({phone:initial.phone,revision:latest.revision,userId:admin});

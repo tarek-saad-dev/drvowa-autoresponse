@@ -1,6 +1,6 @@
 import { ConflictError } from "@/lib/tenancy/errors";
 import { getLiveTestConfig,setLiveTestEnabled } from "./live-test-config";
-import { getChannelConnection } from "./repository";
+import { resolveChannelByExternalAccountKey } from "@/modules/messaging/repository";
 import { getAccountStatus } from "./runtime-client";
 import { getChannelAiSettingByConnection } from "@/modules/ai/settings-repository";
 import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
@@ -15,8 +15,8 @@ export async function updateLiveTestActivation(input:{enabled:boolean;revision:n
  const allowed=pilotBusiness?resolveControlledLiveTestPilot(process.env,pilotBusiness):null;
  if(!allowed||!input.businessId||!input.channelConnectionId||input.businessId.toLowerCase()===pilotBusiness?.toLowerCase())
   throw new ConflictError("التشغيل التجريبي غير معتمد على السيرفر.");
- const connection=await getChannelConnection({businessId:input.businessId,channelConnectionId:input.channelConnectionId});
- if(!connection?.isActive||connection.status!=="ACTIVE"||connection.channel!=="WHATSAPP"||connection.provider!=="BAILEYS"||connection.externalAccountKey!==allowed)
+ const connection=await resolveChannelByExternalAccountKey(allowed);
+ if(!connection?.isActive||connection.businessId!==input.businessId||connection.channelConnectionId!==input.channelConnectionId||connection.whatsappHistoryImportEnabled!==false||connection.status!=="ACTIVE"||connection.channel!=="WHATSAPP"||connection.provider!=="BAILEYS"||connection.externalAccountKey!==allowed)
   throw new ConflictError("اختار حساب الاختبار المعتمد على السيرفر.");
  const [runtime,ai,entitlement]=await Promise.all([
   getAccountStatus(allowed),getChannelAiSettingByConnection({businessId:input.businessId,channelConnectionId:input.channelConnectionId}),

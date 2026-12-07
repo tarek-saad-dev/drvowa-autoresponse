@@ -1,3 +1,4 @@
+import { reserveLiveTestReplayMarkers } from "./live-test-replay-marker";
 import { resolveControlledLiveTestPilot,unlimitedPilotEntitlement } from "./live-test-pilot-policy";
 import { resolveChannelByExternalAccountKey } from "@/modules/messaging/repository";
 import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
@@ -13,10 +14,10 @@ export async function dispatchLiveTestProbe(attempt: LiveTestAttempt, direction:
   if (process.env.DRVO_LIVE_TEST_TRANSPORT_PILOT !== "true") throw new ConflictError("LIVE_TEST_TRANSPORT_DISABLED");
   const c=attempt.challenge;
   if(resolveControlledLiveTestPilot(process.env,c.businessId)!==c.diagnostic.accountKey)throw new ConflictError("LIVE_TEST_PILOT_DISABLED");
-  const [config,customer,diagnostic,diagConnection,customerPlan]=await Promise.all([
-    getLiveTestConfig(),getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),resolveChannelByExternalAccountKey(c.diagnostic.accountKey),getEntitlementSnapshot(c.businessId),
+  const [config,customer,diagnostic,diagConnection,customerPlan,customerConnection]=await Promise.all([
+    getLiveTestConfig(),getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),resolveChannelByExternalAccountKey(c.diagnostic.accountKey),getEntitlementSnapshot(c.businessId),resolveChannelByExternalAccountKey(c.customer.accountKey),
   ]);
-  if(!diagConnection?.isActive||diagConnection.status!=="ACTIVE"||diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId||!unlimitedPilotEntitlement(customerPlan)||!unlimitedPilotEntitlement(await getEntitlementSnapshot(diagConnection.businessId)))throw new ConflictError("LIVE_TEST_ENTITLEMENT_BLOCKED");
+  if(!customerConnection?.isActive||customerConnection.businessId!==c.businessId||customerConnection.channelConnectionId!==c.channelConnectionId||customerConnection.whatsappHistoryImportEnabled!==false||diagConnection?.whatsappHistoryImportEnabled!==false||!diagConnection?.isActive||diagConnection.status!=="ACTIVE"||diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId||!unlimitedPilotEntitlement(customerPlan)||!unlimitedPilotEntitlement(await getEntitlementSnapshot(diagConnection.businessId)))throw new ConflictError("LIVE_TEST_ENTITLEMENT_BLOCKED");
   const same=(actual:typeof customer,expected:typeof c.customer)=>
     actual.ready && actual.state==="READY" && actual.accountKey===expected.accountKey
     && actual.lastConnectedAt===expected.connectedAt
@@ -32,9 +33,12 @@ export async function dispatchLiveTestProbe(attempt: LiveTestAttempt, direction:
   if(at===null || Date.now()>=c.expiresAt)return "unconfirmed";
   const sender=direction==="outbound"?c.customer:c.diagnostic;
   const receiver=direction==="outbound"?c.diagnostic:c.customer;
+  const message=liveTestProbeText(c,direction);
+  if(!await reserveLiveTestReplayMarkers({challenge:c,sender:direction==="outbound"?"customer":"diagnostic",text:message,claimedAt:at}))return "unconfirmed";
+  if(Date.now()>=c.expiresAt)return "unconfirmed";
   // Claim remains even on timeout. Never resend an ambiguous probe.
   const sent=await sendAccountMessage({accountKey:sender.accountKey,phone:receiver.phone.slice(1),
-    message:liveTestProbeText(c,direction),idempotencyKey:"live-test:"+c.token+":"+direction});
+    message,idempotencyKey:"live-test:"+c.token+":"+direction});
   if(!sent.success || !sent.messageId?.trim())return "unconfirmed";
   const key=direction==="outbound"?"customerSend":"diagnosticSend";
   const observation={accountKey:sender.accountKey,peerPhone:receiver.phone,providerId:sent.messageId,at};

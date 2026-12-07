@@ -44,6 +44,7 @@ async function context(businessId:string){
   getEntitlementSnapshot(businessId),getEntitlementSnapshot(diag.businessId)
  ]);
  const customer=toSession(customerStatus),diagnostic=toSession(diagnosticStatus);
+ if(customerConnection?.whatsappHistoryImportEnabled!==false||diag.whatsappHistoryImportEnabled!==false)throw new ConflictError("التشغيل التجريبي يتطلب إيقاف استيراد السجل على الحسابين مسبقًا.");
  if(!customerConnection?.isActive||customerConnection.status!=="ACTIVE"||customerConnection.businessId!==businessId
   ||customerConnection.channelConnectionId!==found.channelConnectionId||customer.accountKey!==found.externalAccountKey
   ||diagnostic.accountKey!==diagKey||!customer.ready||!diagnostic.ready||!customer.phone||!customer.connectedAt
