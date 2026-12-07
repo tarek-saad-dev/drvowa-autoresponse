@@ -84,7 +84,7 @@ export async function ingestWhatsAppSync(input: WhatsappSyncInput): Promise<{
         (event.kind !== "message" || event.historical)) continue;
     // Mirrored or historical copies of an exact claimed synthetic probe never
     // enter the normal message store and cannot establish readiness evidence.
-    if (event.kind === "message" && event.contentType === "TEXT" && event.text?.startsWith("DRVO readiness check: ")
+    if (event.kind === "message" && event.contentType === "TEXT" && (event.text?.startsWith("DRVO readiness check: ") || event.text?.startsWith("DRVO readiness reply: "))
       && await isIsolatedLiveTestMirror({accountKey:input.accountKey,contactKey:event.contactKey,
         providerId:event.providerMessageId,direction:event.direction,content:event.text,
         occurredAt:new Date(event.occurredAt).getTime()})) continue;

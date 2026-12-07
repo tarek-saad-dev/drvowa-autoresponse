@@ -109,7 +109,7 @@ export async function ingestWhatsAppInbound(
   if (isBeforeWhatsAppReset(connection.whatsappResetAtUtc, providerTimestampUtc ?? parseOptionalUtc(dto.receivedAt))) return {outcome:"ignored",reason:"before_workspace_reset"};
   // Synthetic probes never become customer messages, marketing events or
   // ordinary AI jobs. Only exact claimed nonce/peer/account matches are isolated.
-  if (normalized.contentType === "TEXT" && normalized.textContent?.startsWith("DRVO readiness check: ")) {
+  if (normalized.contentType === "TEXT" && (normalized.textContent?.startsWith("DRVO readiness check: ") || normalized.textContent?.startsWith("DRVO readiness reply: "))) {
     const probe = await captureLiveTestProbe(dto);
     if (probe !== "unmatched") return { outcome: "ignored", reason: "synthetic_live_test" };
   }

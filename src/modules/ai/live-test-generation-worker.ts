@@ -2,6 +2,7 @@ import { getAgent } from "@/modules/agents/service";
 import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
 import { getChannelConnection } from "@/modules/channels/repository";
 import { getAccountStatus } from "@/modules/channels/runtime-client";
+import { dispatchGeneratedLiveTestReply } from "@/modules/channels/live-test-reply-transport";
 import { getLiveTestConfig } from "@/modules/channels/live-test-config";
 import { blocksAiContact } from "@/modules/messaging/private-contact-service";
 import { isEscalationOwnerPhone } from "@/modules/escalations/service";
@@ -53,7 +54,7 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
       || (snap.plan.monthlyWhatsAppOutbound!==null && snap.whatsappOutboundUsed>=snap.plan.monthlyWhatsAppOutbound)){
       await blocked("ENTITLEMENT_BLOCKED");return;
     }
-    const recentMessages=[{messageId:job.jobId,direction:"INBOUND" as const,textContent:LIVE_TEST_AI_QUESTION,createdAtUtc:new Date(e.customerReceive!.at)}];
+    const recentMessages=[{messageId:e.customerReceive!.ingestedMessageId!,direction:"INBOUND" as const,textContent:LIVE_TEST_AI_QUESTION,createdAtUtc:new Date(e.customerReceive!.at)}];
     const knowledge=selectRelevantKnowledge({items:await listItems({businessId:c.businessId,includeInactive:false}),recentMessages,maxChars:MAX_KNOWLEDGE_CHARS});
     const latest=await getLiveTestConfig();
     const liveSetting=await getChannelAiSettingByConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId});
@@ -70,7 +71,8 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
     if(!generated.text.trim() || !generated.model.trim()){await finishLiveTestGeneration(job,{status:"FAILED",code:"GEMINI_EMPTY"});return;}
     // GENERATED is not SENT or readiness proof. A future transport stage must
     // independently verify delivery and the exact recipient observation.
-    await finishLiveTestGeneration(job,{status:"GENERATED",text:generated.text,model:generated.model});
+    const persisted=await finishLiveTestGeneration(job,{status:"GENERATED",text:generated.text,model:generated.model,agentId:setting.agentId,enabledAt:setting.enabledAtUtc});
+    if(persisted)await dispatchGeneratedLiveTestReply(c.businessId,c.token,job.jobId);
   }catch(error){
     await finishLiveTestGeneration(job,{status:"FAILED",code:error instanceof AiProviderError?error.code:"GENERATION_FAILED"});
   }

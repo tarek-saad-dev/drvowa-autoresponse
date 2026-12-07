@@ -95,13 +95,13 @@ export async function claimLiveTestSend(attempt:LiveTestAttempt,direction:"outbo
 /** Compare-and-swap: a delayed callback cannot overwrite a different concurrent observation. */
 export async function saveLiveTestEvidence(attempt:LiveTestAttempt,evidence:LiveTestEvidence):Promise<boolean>{
   const json=JSON.stringify(evidence);
-  if(json.length>4000)throw new Error("LIVE_TEST_EVIDENCE_TOO_LARGE");
+  if(json.length>12000)throw new Error("LIVE_TEST_EVIDENCE_TOO_LARGE");
   const result=await query<{Revision:number}>(
     `UPDATE a SET EvidenceJson=@evidence,Revision=a.Revision+1 OUTPUT inserted.Revision
       FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
       WHERE a.Token=@token AND a.BusinessID=@businessId AND a.Revision=@revision AND a.ExpiresAtUtc>SYSUTCDATETIME()`,
     [tokenInput(attempt.challenge.token),businessInput(attempt.challenge.businessId),revisionInput(attempt.revision),
-     {name:"evidence",type:sql.NVarChar(4000),value:json}]);
+     {name:"evidence",type:sql.NVarChar(sql.MAX),value:json}]);
   return !!result.recordset[0];
 }
 
