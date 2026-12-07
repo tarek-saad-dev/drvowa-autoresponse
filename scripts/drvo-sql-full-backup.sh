@@ -18,9 +18,15 @@ case "${DRVO_BACKUP_DB,,}" in master|model|msdb|tempdb) fail "system database fo
 case "$RESTIC_REPOSITORY" in s3:*|sftp:*|b2:*|azure:*|gs:*) ;; *) fail "encrypted offsite repository required";; esac
 [[ -f "$RESTIC_PASSWORD_FILE" && ! -L "$RESTIC_PASSWORD_FILE" && -O "$RESTIC_PASSWORD_FILE" && "$(stat -c %a -- "$RESTIC_PASSWORD_FILE")" == 600 ]] || fail "private restic password file required"
 # Never send SQL password to the storage command, or storage credentials to SQL.
-sql_run() {
-  env -i PATH="$PATH" HOME="$HOME" SQLCMDPASSWORD="$SQLCMDPASSWORD" sqlcmd -S "$DRVO_BACKUP_SQL_SERVER" -U "$DRVO_BACKUP_SQL_USER" -d "$DRVO_BACKUP_DB" -N -b -V 11 -l 15 -t 1800 -h -1 -W -Q "$1"
-}
+sql_run() (
+  # Unexport backend credentials without putting SQLCMDPASSWORD in argv.
+  local server="$DRVO_BACKUP_SQL_SERVER" user="$DRVO_BACKUP_SQL_USER" db="$DRVO_BACKUP_DB" query="$1" name
+  while IFS= read -r name; do
+    case "$name" in PATH|HOME|LANG|LC_ALL|SQLCMDPASSWORD) ;; *) unset "$name" 2>/dev/null || fail "cannot isolate SQL environment";; esac
+  done < <(compgen -e)
+  export SQLCMDPASSWORD
+  exec sqlcmd -S "$server" -U "$user" -d "$db" -N -b -V 11 -l 15 -t 1800 -h -1 -W -Q "$query"
+)
 remote() { ( unset SQLCMDPASSWORD; restic --no-cache "$@"; ); }
 exec 9>"$DRVO_BACKUP_STAGE/.lock"
 flock -n 9 || fail "backup already running"
@@ -44,6 +50,10 @@ sql_run "RESTORE VERIFYONLY FROM DISK=N'$file' WITH CHECKSUM;" >/dev/null 2>&1
 step=offsite-transfer
 local_hash="$(sha256sum -- "$file" | awk '{print $1}')"
 snapshot="$(remote backup --json --tag drvo-sql-full -- "$file" 2>/dev/null | jq -er 'select(.message_type=="summary") | .snapshot_id')"
+# Older restic releases may emit a short ID. Resolve only a unique exact prefix.
+if [[ "$snapshot" =~ ^[a-f0-9]{8,63}$ ]]; then
+  snapshot="$(remote snapshots --json "$snapshot" 2>/dev/null | jq -er 'if length == 1 then .[0].id else error("ambiguous snapshot") end')"
+fi
 [[ "$snapshot" =~ ^[a-f0-9]{64}$ ]] || fail "missing immutable snapshot identifier"
 step=offsite-readback
 remote_hash="$(remote dump "$snapshot" "$file" 2>/dev/null | sha256sum | awk '{print $1}')"
@@ -52,5 +62,5 @@ remote_hash="$(remote dump "$snapshot" "$file" 2>/dev/null | sha256sum | awk '{p
 step=verified-staging-cleanup
 rm -- "$file"
 rmdir -- "$slot"
-printf 'PASS: SQL COPY_ONLY + CHECKSUM + VERIFYONLY + encrypted offsite byte readback; snapshot=%s\n' "$snapshot"
+printf 'PASS: SQL COPY_ONLY + CHECKSUM + VERIFYONLY + encrypted offsite byte readback; snapshot=%s sha256=%s\n' "$snapshot" "$local_hash"
 printf 'NOTE: isolated restore and DBCC CHECKDB still required; no log-chain or media recovery proof.\n'
