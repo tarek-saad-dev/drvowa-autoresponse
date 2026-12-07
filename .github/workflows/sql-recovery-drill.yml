@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/drvo-sql-full-backup.sh'
+      - 'scripts/drvo-media-snapshot-backup.sh'
       - 'tests/unit/sql-backup-operator.test.ts'
       - '.github/workflows/sql-recovery-drill.yml'
   workflow_dispatch:
@@ -23,6 +24,9 @@ jobs:
           ACCEPT_EULA: Y
           MSSQL_SA_PASSWORD: SyntheticDrillOnly-7aF!42
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install CI-only restic
         run: |
           sudo apt-get update -qq
@@ -75,3 +79,44 @@ jobs:
           sql "USE drvo_restored_ci; IF (SELECT COUNT(*) FROM dbo.RecoveryProbe) <> 2 OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=1 AND Value=N'alpha') OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=2 AND Value=N'beta') THROW 51001,'Restored data mismatch',1;"
           printf 'PASS: real SQL synthetic restore, CHECKDB and row verification; drill elapsed=%ss\n' "$((SECONDS-started))"
           echo "Synthetic SQL backup + local encrypted restic readback + actual restore passed. No production/offsite recovery evidence." >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise media runner against synthetic read-only mount and local encrypted repository
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          w=$(mktemp -d "$RUNNER_TEMP/drvo-media-drill.XXXXXXXX")
+          cleanup() { if mountpoint -q "$w/snapshot"; then sudo umount "$w/snapshot"; fi; rm -rf -- "$w"; }
+          trap cleanup EXIT
+          mkdir -m 700 "$w"/{source,snapshot,live,work,bin}
+          key=$(printf '%064d' 1)
+          printf 'synthetic attachment' > "$w/source/$key"
+          mkdir "$w/source/.upload-ABC123"
+          printf 'excluded partial data' > "$w/source/.upload-ABC123/payload"
+          sudo mount --bind "$w/source" "$w/snapshot"
+          sudo mount -o remount,bind,ro "$w/snapshot"
+          export DRVO_MEDIA_SNAPSHOT_ROOT="$w/snapshot" DRVO_MEDIA_LIVE_ROOT="$w/live" DRVO_MEDIA_BACKUP_WORK_DIR="$w/work"
+          export RESTIC_PASSWORD_FILE="$w/password" CI_LOCAL_REPOSITORY="$w/repo" CI_REAL_RESTIC
+          CI_REAL_RESTIC=$(command -v restic)
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          RESTIC_REPOSITORY="$CI_LOCAL_REPOSITORY" "$CI_REAL_RESTIC" --no-cache init >/dev/null
+          # Test-only adapter: exercises the real runner with synthetic local storage.
+          # Production runner itself never accepts a local repository.
+          printf '%s\n' '#!/usr/bin/env bash' 'export RESTIC_REPOSITORY="$CI_LOCAL_REPOSITORY"' 'exec "$CI_REAL_RESTIC" "$@"' > "$w/bin/restic"
+          chmod 700 "$w/bin/restic"
+          export PATH="$w/bin:$PATH" RESTIC_REPOSITORY=s3:synthetic-only
+          report=$(bash scripts/drvo-media-snapshot-backup.sh)
+          grep -q 'PASS: media snapshot offsite byte readback; files=1 bytes=20 ' <<< "$report"
+          snapshot=$(sed -n 's/.* snapshot=\([a-f0-9]\{64\}\) sha256=.*/\1/p' <<< "$report")
+          test -n "$snapshot"
+          restic --no-cache dump "$snapshot" /media.tar > "$w/recovered.tar"
+          test "$(tar -tf "$w/recovered.tar")" = "$key"
+          test "$(tar -xOf "$w/recovered.tar" "$key")" = 'synthetic attachment'
+          test -z "$(find "$w/work" -mindepth 1 -print -quit)"
+          # Reject an unexpected file; never copy it or delete from source.
+          printf 'synthetic unexpected' > "$w/source/unexpected"
+          if bash scripts/drvo-media-snapshot-backup.sh >/dev/null 2>&1; then
+            echo 'ERROR: unexpected entry was accepted'; exit 1
+          fi
+          test -f "$w/source/unexpected"
+          test -z "$(find "$w/work" -mindepth 1 -print -quit)"
+          echo 'PASS: synthetic media roundtrip, staging exclusion, fail-closed unexpected entry and transient list cleanup.'
