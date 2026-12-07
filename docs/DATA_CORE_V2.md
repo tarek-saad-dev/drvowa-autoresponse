@@ -46,7 +46,7 @@ Message content/metadata, conversations, runtime inbound receipt, outbound obser
 
 ## Coordinated release acceptance (draft; no production authorization)
 
-Current candidate #217 consolidates #210 and #212; do not deploy those separately. #205 reserves migration 117 and currently conflicts with main. Resolve it against the current main in review, verify full CI, and preserve migration identity/order before 118–124. #214 contains the separate backup/recovery work; the production deploy gate in current main is not verified recovery evidence. Do not merge schema-changing candidates until an approved coordinated production SQL/media restore has been demonstrated, migrations have been rehearsed on an isolated restored copy, and the actual deploy path has been checked against the recovery evidence gate. The WhatsApp runtime session checkpoint has a separate release in whatsapp-bot #23; coordinate without starting a second active session.
+Current candidate #217 consolidates #205, #210 and #212; do not deploy those separately. Migration 117 is now included ahead of 118–124. Validate the combined candidate and do not merge superseded drafts. #214 contains the separate backup/recovery work; the production deploy gate in current main is not verified recovery evidence. Do not merge schema-changing candidates until an approved coordinated production SQL/media restore has been demonstrated, migrations have been rehearsed on an isolated restored copy, and the actual deploy path has been checked against the recovery evidence gate. The WhatsApp runtime session checkpoint has a separate release in whatsapp-bot #23; coordinate without starting a second active session.
 
 | Acceptance gate | Evidence required |
 | --- | --- |
@@ -58,3 +58,10 @@ Current candidate #217 consolidates #210 and #212; do not deploy those separatel
 | Deployment | Approved release sequence, preflight readiness, health probes and designated test tenant, verified rollback without dropping additive columns; cleanup only after verification and recoverable rollback/offsite backups |
 
 **Release scope**: local-compatible manifest, advisory independent retention and budgets, on-demand admin storage views. Keep independent expiry execution, remote publishing/deletion, hard quota admission and automatic orphan deletion inactive. Existing legacy deletion policy is not changed by these new features. No blanket authorization for destructive database operations. If any acceptance gate is missing, halt rather than bypassing it. No production load generation or automatic cleanup as part of benchmark. Do not claim CI or local backup metadata proves production recoverability.
+
+## Consolidated durable delivery foundation
+
+## Phase 2A — durable positive outbound delivery evidence (draft)
+- Add one nullable timestamp to the canonical message; no historical backfill and no raw receipt event log. Absent evidence remains unconfirmed; accepted send is not delivery. Existing inbox pagination exposes stored proof; live runtime lookup must not downgrade it.
+- Trusted runtime endpoint /api/runtime/whatsapp/outbound-receipts accepts up to 50 exact IDs with observation time. Tenant/channel derived from runtime account key, V7-only, exact binary matching, current outbound nonhistorical messages and privacy views. Missing rows return no accepted ID. Seven-day bounded evidence admission; future skew <=60 seconds. No retry/send action in this endpoint.
+- Companion runtime must enqueue only exact recipient-matched positive acknowledgments, durably and with a bounded expiry/retry window; no resend, no receipt fabricated from sendMessage result. Design/test companion before production activation. Verify migration backup/restore, deployment ordering (app first), real handset receipt, restart/reconnect, duplicate receipt, and privacy. No schema rollout before verified recoverable backup.
