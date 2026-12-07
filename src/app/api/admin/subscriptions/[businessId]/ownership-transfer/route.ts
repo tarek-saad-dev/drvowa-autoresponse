@@ -12,6 +12,7 @@ const fields = {
   sourceEmail: z.string().trim().email().max(320),
   destinationEmail: z.string().trim().email().max(320),
   reason: z.string().trim().min(5).max(1000),
+  rollback: z.boolean().optional(),
   adminPassword: z.string().min(1).max(1024),
 };
 const schema = z.discriminatedUnion("action", [
@@ -33,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ busine
     }
     await verifyTransferAdminPassword(admin.userId, body.adminPassword);
     const common = { businessId, actorUserId: admin.userId, sessionId: admin.sessionId,
-      sourceEmail: body.sourceEmail, destinationEmail: body.destinationEmail, reason: body.reason };
+      sourceEmail: body.sourceEmail, destinationEmail: body.destinationEmail, reason: body.reason, rollback: body.rollback };
     const result = body.action === "request" ? await requestOwnershipTransfer(common) :
       await commitOwnershipTransfer({ ...common, operationId: body.operationId, issuedAt: body.issuedAt,
         sourceCode: body.sourceCode, destinationCode: body.destinationCode });

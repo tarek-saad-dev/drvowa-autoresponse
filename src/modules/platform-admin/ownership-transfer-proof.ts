@@ -18,6 +18,9 @@ export type TransferProof = {
   destinationStatus: string | null;
   previousTransferId: string | null;
   reason: string;
+  rollback?: boolean;
+  restoreRole?: string;
+  restoreStatus?: string;
 };
 
 export function transferCode(secret: string, proof: TransferProof, side: "source" | "destination"): string {
@@ -28,6 +31,7 @@ export function transferCode(secret: string, proof: TransferProof, side: "source
     proof.sourceEmail, proof.sourceMemberId, proof.destinationUserId,
     proof.destinationEmail, proof.destinationMemberId, proof.destinationRole,
     proof.destinationStatus, proof.previousTransferId, proof.reason,
+    proof.rollback ?? false, proof.restoreRole ?? "OWNER", proof.restoreStatus ?? "INACTIVE",
   ])).digest("base64url");
 }
 

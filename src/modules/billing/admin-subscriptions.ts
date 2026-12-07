@@ -15,6 +15,7 @@ export type AdminSubscriptionItem = {
   businessId: string;
   name: string;
   slug: string;
+  ownerEmails: string[];
   businessStatus: string;
   joinedAtUtc: Date;
   planName: string | null;
@@ -39,6 +40,7 @@ type Row = {
   BusinessID: string;
   Name: string;
   Slug: string;
+  OwnerEmailsJson: string | null;
   BusinessStatus: string;
   JoinedAtUtc: Date;
   PlanName: string | null;
@@ -90,6 +92,9 @@ export async function listAdminSubscriptions(params: {
     SELECT BusinessID, Name, Slug, BusinessStatus, JoinedAtUtc,
       SubscriptionStatus, PeriodStartUtc, PeriodEndUtc,
       PlanName, PlanCode, MonthlyPriceAmount, CurrencyCode,
+      (SELECT u.Email AS email FROM TblBusinessMember m JOIN TblUser u ON u.UserID = m.UserID
+        WHERE m.BusinessID = Subscriptions.BusinessID AND m.Role = N'OWNER' AND m.Status = N'ACTIVE'
+          AND u.Status = N'ACTIVE' ORDER BY u.Email FOR JSON PATH) AS OwnerEmailsJson,
       COUNT(1) OVER() AS TotalCount
     FROM Subscriptions
     WHERE (
@@ -131,6 +136,7 @@ export async function listAdminSubscriptions(params: {
       businessId: String(row.BusinessID),
       name: row.Name,
       slug: row.Slug,
+      ownerEmails: (JSON.parse(row.OwnerEmailsJson ?? "[]") as { email: string }[]).map(owner => owner.email),
       businessStatus: row.BusinessStatus,
       joinedAtUtc: new Date(row.JoinedAtUtc),
       subscriptionStatus: row.SubscriptionStatus,

@@ -14,7 +14,7 @@ type Identity = {
 };
 type RequestFields = {
   businessId: string; actorUserId: string; sessionId: string;
-  sourceEmail: string; destinationEmail: string; reason: string;
+  sourceEmail: string; destinationEmail: string; reason: string; rollback?: boolean;
 };
 type CommitFields = RequestFields & {
   operationId: string; issuedAt: number; sourceCode: string; destinationCode: string;
@@ -78,14 +78,37 @@ async function readSnapshot(db: DB, p: RequestFields, lock: boolean) {
   if (source.UserID.toLowerCase() === destination.UserID.toLowerCase() || source.IsPlatformAdmin || destination.IsPlatformAdmin) {
     throw new ValidationError("لا يمكن النقل لنفس الحساب أو من وإلى حسابات إدارة المنصة.");
   }
-  const latest = (await db.query<{ AuditEventID: string }>(
-    `SELECT TOP (1) AuditEventID FROM TblAuditEvent
+  const latest = (await db.query<{ AuditEventID: string; MetadataJson: string | null }>(
+    `SELECT TOP (1) AuditEventID, MetadataJson FROM TblAuditEvent
       WHERE BusinessID = @businessId AND Action = N'business.ownership.transfer'
       ORDER BY OccurredAtUtc DESC, AuditEventID DESC`,
     [uuid("businessId", p.businessId)],
   )).recordset[0];
 
-  return { business, source, destination, previousTransferId: latest?.AuditEventID.toLowerCase() ?? null };
+  let restoreRole = "OWNER";
+  let restoreStatus = "INACTIVE";
+  if (p.rollback) {
+    // Reverse only the latest normal transfer, never arbitrary historical state.
+    const meta = JSON.parse(latest?.MetadataJson ?? "{}") as Record<string, unknown>;
+    if (!latest || meta.rollback === true ||
+        meta.sourceUserId !== destination.UserID.toLowerCase() ||
+        meta.destinationUserId !== source.UserID.toLowerCase() ||
+        meta.sourceMemberId !== destination.MemberID?.toLowerCase() ||
+        meta.resultDestinationMemberId !== source.MemberID.toLowerCase() ||
+        destination.Role !== "OWNER" || destination.MemberStatus !== "INACTIVE") {
+      throw new ConflictError("لا يمكن استرجاع آخر نقل: البيانات الحالية لا تطابق سجل العملية.");
+    }
+    if (meta.previousDestinationMemberId !== null) {
+      if (meta.previousDestinationMemberId !== source.MemberID.toLowerCase() ||
+          !["OWNER", "ADMIN", "MEMBER"].includes(String(meta.previousDestinationRole)) ||
+          !["ACTIVE", "INACTIVE"].includes(String(meta.previousDestinationStatus))) {
+        throw new ConflictError("حالة العضوية السابقة غير صالحة للاسترجاع.");
+      }
+      restoreRole = String(meta.previousDestinationRole);
+      restoreStatus = String(meta.previousDestinationStatus);
+    }
+  }
+  return { business, source, destination, restoreRole, restoreStatus, previousTransferId: latest?.AuditEventID.toLowerCase() ?? null };
 }
 
 function bindProof(p: RequestFields, snapshot: Awaited<ReturnType<typeof readSnapshot>>, operationId: string, issuedAt: number): TransferProof {
@@ -99,6 +122,7 @@ function bindProof(p: RequestFields, snapshot: Awaited<ReturnType<typeof readSna
     destinationMemberId: snapshot.destination.MemberID?.toLowerCase() ?? null,
     destinationRole: snapshot.destination.Role, destinationStatus: snapshot.destination.MemberStatus,
     previousTransferId: snapshot.previousTransferId, reason: p.reason.trim(),
+    rollback: p.rollback ?? false, restoreRole: snapshot.restoreRole, restoreStatus: snapshot.restoreStatus,
   };
 }
 
@@ -110,11 +134,11 @@ export async function requestOwnershipTransfer(p: RequestFields) {
   const proof = bindProof(p, snapshot, operationId, issuedAt);
   const provider = getEmailProvider();
   const text = (side: "source" | "destination") => [
-    "طلب نقل ملكية مساحة عمل في DRVO AutoRespond.",
+    p.rollback ? "طلب استرجاع ملكية مساحة عمل في DRVO AutoRespond." : "طلب نقل ملكية مساحة عمل في DRVO AutoRespond.",
     "النشاط: " + snapshot.business.Name,
     "من: " + snapshot.source.Email,
     "إلى: " + snapshot.destination.Email,
-    side === "source" ? "بموافقتك ستفقد وصولك لهذا النشاط." : "بموافقتك ستصبح مالكاً لهذا النشاط.",
+    side === "source" ? (snapshot.restoreStatus === "ACTIVE" ? "بموافقتك ستعود إلى صلاحية عضويتك السابقة: " + snapshot.restoreRole : "بموافقتك ستفقد وصولك لهذا النشاط.") : "بموافقتك ستصبح مالكاً لهذا النشاط.",
     "إذا لم توافق على الطلب، لا تشارك الرمز.",
     "رمز موافقة النقل (ليس رمز تسجيل دخول، صالح لمدة 15 دقيقة):",
     transferCode(secret, proof, side),
@@ -128,7 +152,8 @@ export async function requestOwnershipTransfer(p: RequestFields) {
     if (delivery.status !== "SENT") throw new ConflictError("لم يتم إرسال رمز الموافقة. لم تتغير الملكية.");
   }
   return { operationId, issuedAt, expiresAt: issuedAt + TRANSFER_TTL_MS,
-    businessName: snapshot.business.Name, sourceEmail: snapshot.source.Email, destinationEmail: snapshot.destination.Email };
+    businessName: snapshot.business.Name, sourceEmail: snapshot.source.Email, destinationEmail: snapshot.destination.Email,
+    rollback: p.rollback ?? false, restoreRole: snapshot.restoreRole, restoreStatus: snapshot.restoreStatus };
 }
 
 export async function commitOwnershipTransfer(p: CommitFields) {
@@ -157,7 +182,9 @@ export async function commitOwnershipTransfer(p: CommitFields) {
       [uuid("businessId", p.businessId), uuid("operationId", p.operationId)],
     );
     if (replay.recordset.length) throw new ConflictError("تم استخدام طلب النقل بالفعل.");
-    const inputs = [uuid("businessId", p.businessId), uuid("source", proof.sourceUserId), uuid("destination", proof.destinationUserId)];
+    const inputs = [uuid("businessId", p.businessId), uuid("source", proof.sourceUserId), uuid("destination", proof.destinationUserId),
+      { name: "restoreRole", type: sql.NVarChar(32), value: snapshot.restoreRole },
+      { name: "restoreStatus", type: sql.NVarChar(32), value: snapshot.restoreStatus }];
     if (snapshot.destination.MemberID) {
       const updated = await trx.execute(
         `UPDATE TblBusinessMember SET Role = N'OWNER', Status = N'ACTIVE'
@@ -169,12 +196,15 @@ export async function commitOwnershipTransfer(p: CommitFields) {
           VALUES (@businessId, @destination, N'OWNER', N'ACTIVE')`, inputs);
       if (inserted !== 1) throw new ConflictError("تعذر إنشاء العضوية الجديدة.");
     }
+    const resultMember = (await trx.query<{ BusinessMemberID: string }>(
+      `SELECT BusinessMemberID FROM TblBusinessMember WHERE BusinessID = @businessId AND UserID = @destination`, inputs)).recordset[0];
+    if (!resultMember) throw new ConflictError("تعذر التحقق من العضوية الجديدة.");
     const removed = await trx.execute(
-      `UPDATE TblBusinessMember SET Status = N'INACTIVE'
+      `UPDATE TblBusinessMember SET Role = @restoreRole, Status = @restoreStatus
         WHERE BusinessID = @businessId AND UserID = @source AND Role = N'OWNER' AND Status = N'ACTIVE'`, inputs);
     if (removed !== 1) throw new ConflictError("تغيرت عضوية المالك الحالي.");
     // Keep sessions and memberships for unrelated workspaces intact.
-    await trx.execute(
+    if (snapshot.restoreStatus === "INACTIVE") await trx.execute(
       `UPDATE TblSession SET ActiveBusinessID = NULL
         WHERE UserID = @source AND ActiveBusinessID = @businessId`, inputs);
     await writeAuditEvent({
@@ -183,7 +213,8 @@ export async function commitOwnershipTransfer(p: CommitFields) {
       metadata: { sourceUserId: proof.sourceUserId, destinationUserId: proof.destinationUserId,
         sourceMemberId: proof.sourceMemberId, previousDestinationMemberId: proof.destinationMemberId,
         previousDestinationRole: proof.destinationRole, previousDestinationStatus: proof.destinationStatus,
-        reason: p.reason.trim(), approvalMethod: "dual-email" },
+        reason: p.reason.trim(), approvalMethod: "dual-email", rollback: p.rollback ?? false,
+        resultDestinationMemberId: resultMember.BusinessMemberID.toLowerCase(), reversedAuditEventId: p.rollback ? snapshot.previousTransferId : null },
     }, trx);
     return { transferred: true, businessId: proof.businessId, operationId: p.operationId, destinationEmail: proof.destinationEmail };
   });
