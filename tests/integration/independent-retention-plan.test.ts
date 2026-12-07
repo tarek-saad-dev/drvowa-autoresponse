@@ -6,6 +6,8 @@ import {changeRetentionIntent} from "@/modules/messaging/independent-retention-i
 import {rehearseIndependentExpiry} from "./helpers/rehearse-independent-expiry";
 import {listStorageDirectory} from "@/modules/platform-admin/storage-directory";
 import {getTenantStorageUsage,setTenantStorageBudget} from "@/modules/messaging/tenant-storage-usage";
+import {recordOutboundReceipts} from "@/modules/messaging/outbound-receipts";
+import {listMessagesForConversation} from "@/modules/messaging/repository";
 import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -155,4 +157,32 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   console.info("[data-core-scale-ci]",JSON.stringify({syntheticRows:10002,measuredTenantRows:5001,runs:5,usage:summary(timings.usageMs),expiry:summary(timings.expiryMs)}));
   expect((await getTenantStorageUsage(b.business)).messageRows).toBe(5001);
  },60000);
+
+ it("persists exact positive V7 delivery proof and keeps other tenant, hidden and inbound rows unchanged",async()=>{
+  const a=await seed(),b=await seed(),c=await seed();
+  const account="wa_test_"+a.business,other="wa_test_"+b.business,inbound="wa_test_"+c.business;
+  const id="receipt-"+a.message;
+  for(const [d,key,direction] of [[a,account,"OUTBOUND"],[b,other,"OUTBOUND"],[c,inbound,"INBOUND"]] as const){
+   await query("UPDATE dbo.TblChannelConnection SET ExternalAccountKey=@key,RuntimeEngine=N'BAILEYS_V7' WHERE BusinessID=@business AND ChannelConnectionID=@channel",[
+    uuid("business",d.business),uuid("channel",d.channel),{name:"key",type:sql.NVarChar(64),value:key}]);
+   await query("UPDATE dbo.TblMessage SET Direction=@direction,ProviderMessageID=@id WHERE BusinessID=@business AND MessageID=@message",[
+    uuid("business",d.business),uuid("message",d.message),{name:"id",type:sql.NVarChar(256),value:id},{name:"direction",type:sql.NVarChar(16),value:direction}]);
+  }
+  const now=Date.now(),at=new Date(now-3000).toISOString();
+  const batch=(accountKey:string,providerMessageId:string,observedAt=at)=>({accountKey,records:[{providerMessageId,observedAt}]});
+  expect(await recordOutboundReceipts(batch(account,id.toUpperCase()),now)).toEqual({acceptedIds:[]});
+  expect(await recordOutboundReceipts(batch(account,id+" "),now)).toEqual({acceptedIds:[]});
+  expect(await recordOutboundReceipts(batch(inbound,id),now)).toEqual({acceptedIds:[]});
+  expect(await recordOutboundReceipts(batch(account,id),now)).toEqual({acceptedIds:[id]});
+  expect(await recordOutboundReceipts(batch(account,id,new Date(now).toISOString()),now)).toEqual({acceptedIds:[id]});
+  const evidence=await query<{OutboundDeliveredAtUtc:Date|null}>("SELECT OutboundDeliveredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
+  expect(evidence.recordset[0].OutboundDeliveredAtUtc?.toISOString()).toBe(at);
+  expect((await listMessagesForConversation({businessId:a.business,conversationId:a.conversation})).find(m=>m.providerMessageId===id)).toMatchObject({deliveryEvidence:"DELIVERED"});
+  for(const d of [b,c]){
+   const row=await query<{OutboundDeliveredAtUtc:Date|null}>("SELECT OutboundDeliveredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
+   expect(row.recordset[0].OutboundDeliveredAtUtc).toBeNull();
+  }
+  await query("INSERT INTO dbo.TblWhatsAppRemovedContact(BusinessID,PhoneNormalized) VALUES(@business,N'201001234567')",[uuid("business",b.business)]);
+  expect(await recordOutboundReceipts(batch(other,id),now)).toEqual({acceptedIds:[]});
+ },30000);
 });

@@ -46,7 +46,10 @@ export async function recordOutboundReceipts(batch:OutboundReceiptBatch,now=Date
   WHERE m.BusinessID=@businessId AND m.ChannelConnectionID=@channelId
     AND m.Direction=N'OUTBOUND' AND m.IsHistorical=0 AND m.PrivacyPurgedAtUtc IS NULL
     AND EXISTS(SELECT 1 FROM dbo.TblChannelConnection ch WHERE ch.BusinessID=m.BusinessID AND ch.ChannelConnectionID=m.ChannelConnectionID
-      AND ch.ExternalAccountKey=@accountKey AND ch.RuntimeEngine=N'BAILEYS_V7' AND ch.Channel=N'WHATSAPP' AND ch.Provider=N'BAILEYS')
+      AND ch.ExternalAccountKey=@accountKey
+      AND ch.ExternalAccountKey COLLATE Latin1_General_100_BIN2=@accountKey COLLATE Latin1_General_100_BIN2
+      AND DATALENGTH(ch.ExternalAccountKey)=DATALENGTH(@accountKey)
+      AND ch.RuntimeEngine=N'BAILEYS_V7' AND ch.Channel=N'WHATSAPP' AND ch.Provider=N'BAILEYS')
     AND EXISTS(SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=m.BusinessID AND cm.MessageID=m.MessageID)
     AND EXISTS(SELECT 1 FROM dbo.VwPrivacyVisibleConversation pv WHERE pv.BusinessID=m.BusinessID AND pv.ConversationID=m.ConversationID)`,params);
  return {acceptedIds:result.recordset.map(row=>row.ProviderMessageID).filter(id=>byId.has(id))};
