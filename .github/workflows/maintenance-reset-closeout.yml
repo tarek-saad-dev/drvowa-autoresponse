@@ -1,4 +1,4 @@
-name: Post-recovery stability and financial correction design review
+name: Verify historical financial reset evidence before reporting correction
 on:
   push:
     branches: [maintenance/production-clean-reset]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Read-only stability and Hub reporting review
+      - name: Read-only reset-manifest and reconciliation audit
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
@@ -29,23 +29,15 @@ jobs:
           set -Eeuo pipefail
           cd /home/drvowa/app
           test "$(id -u)" = 0 || { echo "BLOCKED: existing deploy account is not root"; exit 1; }
-          echo "=== CUT POST-RECOVERY STABILITY ==="
+          echo "=== CUT STABILITY ==="
           git show 5b408659f58a35a04cd94acf6a0b61c35a32d0b9:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module
-          echo "=== RECONCILIATION AND HEALTH ==="
+          echo "=== READ-ONLY FINANCIAL RESET AUDIT ==="
+          git show ed85602a1e5dff819fb5d3f3561177395987d2bd:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
+          echo "=== RESET MANIFEST DIGEST ==="
+          sha256sum < /root/drvowa-reset-manifests/reset-2026-11-27T19-27-20.215Z.json
+          echo "=== SERVICE HEALTH ==="
           systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service drvowa.service drvowa-ai-worker.service drvowa-financial-worker.service
           curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
           echo
-          echo "=== HUB REPOSITORY IDENTIFICATION ==="
-          cd /home/drvotech/htdocs/drvotech.com
-          git rev-parse HEAD
-          git config --get remote.origin.url | python3 -c 'import sys,re,urllib.parse; s=sys.stdin.read().strip(); u=urllib.parse.urlsplit(s); m=re.fullmatch(r"git@github\.com:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)",s); p=(u.path.strip("/") if u.hostname=="github.com" else m.group(1) if m else ""); print("HUB_GITHUB_REPO="+p.removesuffix(".git") if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",p) else "HUB_REMOTE_NOT_GITHUB_OR_UNAVAILABLE")'
-          echo "=== HUB TRACKED SOURCE STATUS ==="
-          git diff --quiet && git diff --cached --quiet && echo HUB_TRACKED_CLEAN || echo HUB_TRACKED_CHANGES_PRESENT
-          echo "=== REPORTING IMPLEMENTATION ==="
-          git show HEAD:app/Services/SaasFinancial/SaasFinancialReportingService.php
-          echo "=== REPORTING TEST NAMES ==="
-          grep -nE 'function test|it\(|test\(' tests/Feature/SaasFinancialReportingTest.php
-          echo "=== HUB FINANCIAL CONSUMERS (PATHS ONLY) ==="
-          git grep -l -E 'SaasFinancialReportingService|saas_financial_events' -- app routes tests | head -100
-          echo "INSPECTION_COMPLETE"
+          echo "READ_ONLY_CLOSEOUT_EVIDENCE_COMPLETE"
           REMOTE
