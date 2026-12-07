@@ -1,4 +1,4 @@
-name: Deploy verified Financial Hub reporting correction
+name: Final read-only production closeout
 on:
   push:
     branches: [maintenance/production-clean-reset]
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Additive migration, tested release, exact atomic correction and health checks
+      - name: Verify committed settlement, protected ledger, privacy routes, connection and cleanup
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DRVOWA_VPS_SSH_KEY }}
           VPS_HOST: ${{ secrets.DRVOWA_VPS_HOST }}
@@ -29,30 +29,20 @@ jobs:
           set -Eeuo pipefail
           test "$(id -u)" = 0
           HUB=/home/drvotech/htdocs/drvotech.com
-          BASE=1e858ffae36f4a9a571c53cafd7f2734293cc9d8
           TARGET=ac69369131609b794886f0442a6e7b4a351c0994
+          BASE=1e858ffae36f4a9a571c53cafd7f2734293cc9d8
           MANIFEST=/root/drvowa-reset-manifests/reset-2026-11-27T19-27-20.215Z.json
           DIGEST=2e9eedcd7352f61a2075430504a1c3ee3593982cb333921792b8caf8808e0779
-          MIGRATION=2026_12_07_000001_create_saas_financial_reporting_exclusions.php
-          exec 9>/run/lock/drvotech-financial-reporting-deploy.lock
-          flock -n 9
-          echo "=== DISK BEFORE ==="
-          df -h "$HUB"
-          OWNER="$(stat -c %U "$HUB/.git")"
-          test "$OWNER" = drvotech
-          PHP="$(command -v php8.5 || command -v php)"
-          git_as() { runuser -u "$OWNER" -- git -C "$HUB" "$@"; }
-          artisan() { runuser -u "$OWNER" -- "$PHP" artisan "$@"; }
+          test "$(stat -c %U "$HUB/.git")" = drvotech
           cd "$HUB"
-          test "$(git_as rev-parse HEAD)" = "$BASE"
-          test -z "$(git_as status --porcelain --untracked-files=no)"
-          git_as remote get-url origin | python3 -c 'import sys,re; assert re.fullmatch(r"(https://github\.com/|git@github\.com:)Omar-Abdelazizz/drvotech(?:\.git)?",sys.stdin.read().strip(),re.I)'
-          git_as fetch --no-tags origin main
-          test "$(git_as rev-parse origin/main)" = "$TARGET"
-          git_as merge-base --is-ancestor "$BASE" "$TARGET"
+          PHP="$(command -v php8.5 || command -v php)"
+          git_as() { runuser -u drvotech -- git -C "$HUB" "$@"; }
+          artisan() { runuser -u drvotech -- "$PHP" artisan "$@"; }
+          echo "=== HUB RELEASE AND ROLLBACK SOURCE ==="
+          git_as rev-parse HEAD
+          git_as merge-base --is-ancestor "$TARGET" HEAD
           git_as cat-file -e "$BASE^{commit}"
-          test -z "$(git_as diff --name-only "$BASE" "$TARGET" -- composer.json composer.lock package.json package-lock.json config)"
-          test -r vendor/autoload.php
+          test -z "$(git_as status --porcelain --untracked-files=no)"
           test -f "$MANIFEST" && test ! -L "$MANIFEST"
           test "$(stat -c %u "$MANIFEST")" = 0
           python3 - "$MANIFEST" <<'PY'
@@ -60,156 +50,111 @@ jobs:
           assert os.stat(sys.argv[1]).st_mode & 0o077 == 0
           PY
           printf '%s  %s\n' "$DIGEST" "$MANIFEST" | sha256sum -c -
-          curl -fsS --max-time 15 -o /dev/null -w 'HUB_BEFORE_HTTP=%{http_code}\n' https://drvotech.com/up
-          TEMP="$(mktemp -d /run/drvotech-financial-rollout.XXXXXXXX)"
-          chgrp "$(id -gn "$OWNER")" "$TEMP"
-          chmod 0750 "$TEMP"
-          SWITCHED=0
-          APPLY_STARTED=0
-          cleanup() {
-            rc=$?
-            trap - EXIT
-            if [ "$rc" -ne 0 ] && [ "$SWITCHED" = 1 ] && [ "$APPLY_STARTED" = 0 ]; then
-              echo "PRE_APPLY_FAILURE_RESTORE_CODE_ONLY"
-              if [ "$(git_as rev-parse HEAD)" = "$TARGET" ] && [ -z "$(git_as status --porcelain --untracked-files=no)" ]; then
-                git_as reset --keep "$BASE" && artisan view:clear --no-interaction && curl -fsS --max-time 15 -o /dev/null -w 'ROLLBACK_HTTP=%{http_code}\n' https://drvotech.com/up || echo "ROLLBACK_REQUIRES_OPERATOR_REVIEW"
-              else
-                echo "ROLLBACK_BLOCKED_BY_TRACKED_CHANGES"
-              fi
-            elif [ "$rc" -ne 0 ] && [ "$APPLY_STARTED" = 1 ]; then
-              echo "APPLY_OR_POSTCHECK_FAILURE_REQUIRES_READ_ONLY_INSPECTION; NO_LEDGER_OR_EXCLUSION_DELETION"
-            fi
-            rm -rf -- "$TEMP"
-            echo "=== DISK AFTER ==="
-            df -h "$HUB"
-            exit "$rc"
-          }
-          trap cleanup EXIT
-          echo "=== ADDITIVE MIGRATION BEFORE CODE ACTIVATION ==="
-          git_as show "$TARGET:database/migrations/$MIGRATION" > "$TEMP/$MIGRATION"
-          chgrp "$(id -gn "$OWNER")" "$TEMP/$MIGRATION"
-          chmod 0440 "$TEMP/$MIGRATION"
-          "$PHP" -l "$TEMP/$MIGRATION"
-          artisan migrate --realpath --path="$TEMP/$MIGRATION" --force --no-interaction
-          echo "=== ACTIVATE EXACT TESTED COMMIT ==="
-          git_as merge --ff-only "$TARGET"
-          SWITCHED=1
-          test "$(git_as rev-parse HEAD)" = "$TARGET"
-          artisan view:clear --no-interaction
-          runuser -u "$OWNER" -- "$PHP" -l app/Services/SaasFinancial/ResetTestEventExclusion.php
-          runuser -u "$OWNER" -- "$PHP" -l app/Services/SaasFinancial/SaasFinancialReportingService.php
-          runuser -u "$OWNER" -- "$PHP" -l app/Console/Commands/ExcludeDrvowaResetTestEvents.php
-          curl -fsS --max-time 15 -o /dev/null -w 'HUB_RELEASE_HTTP=%{http_code}\n' https://drvotech.com/up
-          ADMIN_HTTP="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://drvotech.com/admin/saas-overview)"
-          case "$ADMIN_HTTP" in 200|302|303) echo "HUB_ADMIN_ROUTE_HTTP=$ADMIN_HTTP";; *) exit 21;; esac
-          echo "=== EXACT COMMAND DRY RUN ==="
-          artisan saas-financial:exclude-drvowa-reset-tests --no-interaction < "$MANIFEST" > "$TEMP/dry.json"
-          python3 - "$TEMP/dry.json" "$DIGEST" <<'PY'
-          import json,sys
-          x=json.loads(open(sys.argv[1]).read())
-          assert x['status']=='DRY_RUN' and x['manifest_sha256']==sys.argv[2]
-          assert x['gross_minor']=='174400' and x['refunded_minor']=='44700' and x['net_minor']=='129700'
-          assert x['events']==4 and x['payments']==3 and x['refunds']==1
-          print(json.dumps(x,sort_keys=True))
-          PY
-          echo "=== ATOMIC APPLY AND FINANCIAL INVARIANTS ==="
-          cat > "$TEMP/verify-apply.php" <<'PHP'
+          echo "=== PERSISTED CORRECTION DRY READ ==="
+          artisan saas-financial:exclude-drvowa-reset-tests --no-interaction < "$MANIFEST"
+          echo "=== INDEPENDENT REPORTING AND AUDIT VERIFICATION ==="
+          TMP="$(mktemp -d /run/drvotech-financial-final-check.XXXXXXXX)"
+          trap 'rm -rf -- "$TMP"' EXIT
+          chgrp "$(id -gn drvotech)" "$TMP"
+          chmod 0750 "$TMP"
+          cat > "$TMP/check.php" <<'PHP'
           <?php
           require getcwd().'/vendor/autoload.php';
           $app = require getcwd().'/bootstrap/app.php';
           $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-          use App\Services\SaasFinancial\ResetTestEventExclusion;
+          use Illuminate\Support\Facades\DB;
           use App\Services\SaasFinancial\SaasFinancialReportingService;
           use App\Support\SaasFinancial\ExactInteger;
-          use Illuminate\Support\Facades\DB;
-          function requireFact(bool $condition, string $code): void {
+          function must(bool $condition, string $code): void {
               if (!$condition) throw new RuntimeException($code);
           }
-          $raw = stream_get_contents(STDIN);
-          $digest = '2e9eedcd7352f61a2075430504a1c3ee3593982cb333921792b8caf8808e0779';
           try {
-              requireFact(hash_equals($digest, hash('sha256',$raw)), 'MANIFEST_HASH_MISMATCH');
-              $document = json_decode($raw,true,32,JSON_THROW_ON_ERROR);
-              $ids = array_column($document['externalEvents'],'EventID');
-              $report = app(SaasFinancialReportingService::class);
-              $correction = app(ResetTestEventExclusion::class);
-              $result = DB::transaction(function () use ($ids,$report,$correction,$raw,$digest) {
-                  $source = DB::table('saas_revenue_sources')->where('source_key','drvo-autorespond')->lockForUpdate()->first();
-                  requireFact($source !== null,'SOURCE_NOT_FOUND');
-                  $snapshot = function () use ($source,$ids) {
-                      $target = DB::table('saas_financial_events')->where('source_id',$source->id)->whereIn('external_event_id',$ids)->orderBy('id')->get()->all();
-                      requireFact(count($target)===4,'TARGET_EVENT_COUNT');
-                      $groups = DB::table('saas_financial_events')->select('source_id','currency','event_type')
-                          ->selectRaw('COUNT(*) as event_count, CAST(SUM(CAST(amount_minor AS DECIMAL(65,0))) AS CHAR) as amount')
-                          ->groupBy('source_id','currency','event_type')->orderBy('source_id')->orderBy('currency')->orderBy('event_type')->get()->all();
-                      return hash('sha256',json_encode([$target,$groups],JSON_THROW_ON_ERROR));
-                  };
-                  $sourceFilters = ['range'=>'all_time','currency'=>'EGP','source'=>(string)$source->id];
-                  $globalFilters = ['range'=>'all_time','currency'=>'EGP'];
-                  $allFilters = ['range'=>'all_time'];
-                  $productTotals = function () use ($report,$allFilters,$source) {
-                      $totals = [];
-                      foreach ($report->byProduct($allFilters) as $product) {
-                          if ((string)$product['source']->id === (string)$source->id) {
-                              $currencies = $product['currencies'];
-                              unset($currencies['EGP']);
-                              $totals[(string)$product['source']->id] = $currencies;
-                          } else {
-                              $totals[(string)$product['source']->id] = $product['currencies'];
-                          }
+              $raw = stream_get_contents(STDIN);
+              $digest = hash('sha256',$raw);
+              must($digest==='2e9eedcd7352f61a2075430504a1c3ee3593982cb333921792b8caf8808e0779','MANIFEST_HASH');
+              $m = json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+              $ids = array_column($m['externalEvents'],'EventID');
+              $source = DB::table('saas_revenue_sources')->where('source_key','drvo-autorespond')->first();
+              must($source!==null,'SOURCE');
+              $target = DB::table('saas_financial_events')->where('source_id',$source->id)->whereIn('external_event_id',$ids)->get();
+              must($target->count()===4,'ORIGINAL_LEDGER_COUNT');
+              $byId = $target->keyBy('id');
+              $exclusions = DB::table('saas_financial_reporting_exclusions')->get();
+              must($exclusions->count()===4,'EXCLUSION_COUNT');
+              foreach ($exclusions as $e) {
+                  $original = $byId->get($e->event_id);
+                  must($original!==null && $e->manifest_sha256===$digest && $e->payload_fingerprint===$original->payload_fingerprint && $e->batch_key==='drvowa-reset-20261127','AUDIT_LINK');
+              }
+              $rawGroups = DB::table('saas_financial_events')->select('source_id','currency','event_type')
+                  ->selectRaw('CAST(SUM(CAST(amount_minor AS DECIMAL(65,0))) AS CHAR) as amount, COUNT(*) as n')
+                  ->groupBy('source_id','currency','event_type')->get();
+              $expected = [];
+              foreach ($rawGroups as $group) {
+                  $key = (string)$group->source_id.'|'.$group->currency;
+                  $expected[$key] ??= ['gross'=>'0','refunded'=>'0','net'=>'0','payments'=>'0','refunds'=>'0'];
+                  $a = $group->event_type==='payment.confirmed'?'gross':'refunded';
+                  $b = $group->event_type==='payment.confirmed'?'payments':'refunds';
+                  $expected[$key][$a] = (string)$group->amount;
+                  $expected[$key][$b] = (string)$group->n;
+              }
+              $correctedKey=(string)$source->id.'|EGP';
+              must(isset($expected[$correctedKey]),'MISSING_TARGET_TOTAL');
+              foreach (['gross'=>'174400','refunded'=>'44700','payments'=>'3','refunds'=>'1'] as $field=>$delta) {
+                  $expected[$correctedKey][$field] = ExactInteger::subtract($expected[$correctedKey][$field],$delta);
+              }
+              foreach ($expected as &$total) $total['net'] = ExactInteger::subtract($total['gross'],$total['refunded']);
+              unset($total);
+              $report=app(SaasFinancialReportingService::class);
+              $products=$report->byProduct(['range'=>'all_time']);
+              $verified=[];
+              foreach ($products as $p) {
+                  $productId=(string)$p['source']->id;
+                  foreach ($p['currencies'] as $currency=>$total) {
+                      $key=$productId.'|'.$currency;
+                      if (isset($expected[$key])) {
+                          must($total===$expected[$key],'PRODUCT_TOTAL_MISMATCH');
+                          $verified[$key]=true;
+                      } else {
+                          must($total===['gross'=>'0','refunded'=>'0','net'=>'0','payments'=>'0','refunds'=>'0'],'UNEXPECTED_PRODUCT_TOTAL');
                       }
-                      return $totals;
-                  };
-                  $rawBefore = $snapshot();
-                  $otherBefore = $productTotals();
-                  $sourceBefore = $report->overview($sourceFilters)['EGP'];
-                  $globalBefore = $report->overview($globalFilters)['EGP'];
-                  $preview = $correction->execute($raw);
-                  requireFact($preview['status']==='DRY_RUN','UNEXPECTED_PREEXISTING_EXCLUSION');
-                  $apply = $correction->execute($raw,true,$digest,'github-actions');
-                  requireFact($apply['status']==='APPLIED' && $apply['events']===4,'APPLY_STATUS');
-                  $sourceAfter = $report->overview($sourceFilters)['EGP'];
-                  $globalAfter = $report->overview($globalFilters)['EGP'];
-                  $expected = ['gross'=>'174400','refunded'=>'44700','net'=>'129700','payments'=>'3','refunds'=>'1'];
-                  foreach ($expected as $key=>$delta) {
-                      requireFact(ExactInteger::subtract($sourceBefore[$key],$sourceAfter[$key])===$delta,'SOURCE_DELTA_MISMATCH_'.$key);
-                      requireFact(ExactInteger::subtract($globalBefore[$key],$globalAfter[$key])===$delta,'GLOBAL_DELTA_MISMATCH_'.$key);
                   }
-                  requireFact($snapshot()===$rawBefore,'RAW_LEDGER_CHANGED');
-                  requireFact($productTotals()===$otherBefore,'OTHER_PRODUCT_OR_CURRENCY_CHANGED');
-                  $retry = $correction->execute($raw,true,$digest,'github-actions');
-                  requireFact($retry['status']==='ALREADY_APPLIED','RETRY_NOT_IDEMPOTENT');
-                  requireFact($report->overview($sourceFilters)['EGP']===$sourceAfter,'RETRY_CHANGED_TOTALS');
-                  return ['status'=>'APPLIED_AND_VERIFIED','source_before'=>$sourceBefore,'source_after'=>$sourceAfter,'delta'=>$expected,
-                      'original_ledger_unchanged'=>true,'other_products_and_currencies_unchanged'=>true,'retry_idempotent'=>true];
-              }, 1);
-              echo json_encode($result,JSON_THROW_ON_ERROR).PHP_EOL;
+              }
+              foreach ($expected as $key=>$total) {
+                  must(isset($verified[$key]) || $total===['gross'=>'0','refunded'=>'0','net'=>'0','payments'=>'0','refunds'=>'0'],'MISSING_PRODUCT_TOTAL');
+              }
+              $corrected=$report->overview(['range'=>'all_time','source'=>(string)$source->id,'currency'=>'EGP'])['EGP'];
+              must($corrected===$expected[$correctedKey],'TARGET_REPORT_MISMATCH');
+              $recent=$report->recentActivity(['range'=>'all_time','source'=>(string)$source->id],25);
+              $recentMarked=0;
+              foreach ($recent as $event) if (isset($byId[$event->id])) {
+                  must((int)$event->reporting_excluded===1,'RECENT_ACTIVITY_LABEL');
+                  $recentMarked++;
+              }
+              echo json_encode(['status'=>'FINAL_FINANCIAL_VERIFIED','original_events'=>4,'audit_entries'=>4,'correction_net_minor'=>'129700','current_autorespond_egp'=>$corrected,'other_product_currency_totals_verified'=>true,'recent_marked_count'=>$recentMarked],JSON_THROW_ON_ERROR).PHP_EOL;
           } catch (Throwable $e) {
-              $message = $e->getMessage();
-              echo 'ATOMIC_CORRECTION_FAILED:'.(preg_match('/^[A-Z_]+[a-z_]*$/D',$message)?$message:get_class($e)).PHP_EOL;
-              exit(31);
+              $msg=$e->getMessage();
+              echo 'CLOSEOUT_FAILED:'.(preg_match('/^[A-Z_]+$/D',$msg)?$msg:get_class($e)).PHP_EOL;
+              exit(41);
           }
           PHP
-          chgrp "$(id -gn "$OWNER")" "$TEMP/verify-apply.php"
-          chmod 0440 "$TEMP/verify-apply.php"
-          "$PHP" -l "$TEMP/verify-apply.php"
-          APPLY_STARTED=1
-          runuser -u "$OWNER" -- "$PHP" "$TEMP/verify-apply.php" < "$MANIFEST"
-          echo "=== POST-COMMIT INDEPENDENT RETRY CHECK ==="
-          artisan saas-financial:exclude-drvowa-reset-tests --no-interaction < "$MANIFEST" > "$TEMP/post.json"
-          python3 - "$TEMP/post.json" <<'PY'
-          import json,sys
-          x=json.loads(open(sys.argv[1]).read())
-          assert x['status']=='ALREADY_APPLIED' and x['events']==4 and x['net_minor']=='129700'
-          print("COMMITTED_EXCLUSION_VERIFIED")
-          PY
-          artisan migrate:status --no-ansi | grep "${MIGRATION%.php}" | grep 'Ran'
-          test "$(git_as rev-parse HEAD)" = "$TARGET"
-          test -z "$(git_as status --porcelain --untracked-files=no)"
-          curl -fsS --max-time 15 -o /dev/null -w 'HUB_FINAL_HTTP=%{http_code}\n' https://drvotech.com/up
-          echo "=== DRVOWA HEALTH (NO SERVICE RESTART) ==="
+          chgrp "$(id -gn drvotech)" "$TMP/check.php"
+          chmod 0440 "$TMP/check.php"
+          runuser -u drvotech -- "$PHP" "$TMP/check.php" < "$MANIFEST"
+          echo "=== ROUTE HEALTH (UNAUTHENTICATED) ==="
+          curl -fsS --max-time 15 -o /dev/null -w 'HUB_UP=%{http_code}\n' https://drvotech.com/up
+          for url in https://drvotech.com/admin/saas-overview https://app.drvotech.com/dashboard/settings/privacy; do
+            code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url")"
+            case "$code" in 200|301|302|303|307|308) printf '%s HTTP=%s\n' "$url" "$code";; *) exit 42;; esac
+          done
+          echo "=== WHATSAPP AND RECONCILIATION ==="
+          cd /home/drvowa/app
+          git show 5b408659f58a35a04cd94acf6a0b61c35a32d0b9:scripts/production-cut-runtime-inspection.mjs | node --env-file=.env.production.local --input-type=module
+          git show ed85602a1e5dff819fb5d3f3561177395987d2bd:scripts/production-financial-reset-audit.mjs | node --env-file=.env.production.local --input-type=module
           systemctl is-active drvowa-financial-reconcile.timer whatsapp-bot.service drvowa.service drvowa-ai-worker.service drvowa-financial-worker.service
           curl -fsS --max-time 15 'http://127.0.0.1:3100/api/health?ready=1'
           echo
-          echo "HUB_RELEASE_AND_EXACT_FINANCIAL_CORRECTION_COMPLETE"
+          echo "=== PRIOR ROLLOUT TEMP FILES ==="
+          find /run -maxdepth 1 \( -name 'drvotech-financial-rollout.*' -o -name 'hub-reset-preflight.*.php' \) -printf '.' | wc -c
+          df -h "$HUB"
+          echo "FINAL_READ_ONLY_CLOSEOUT_COMPLETE"
           REMOTE
