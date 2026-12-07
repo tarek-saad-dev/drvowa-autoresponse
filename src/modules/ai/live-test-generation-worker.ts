@@ -1,0 +1,77 @@
+import { getAgent } from "@/modules/agents/service";
+import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
+import { getChannelConnection } from "@/modules/channels/repository";
+import { getAccountStatus } from "@/modules/channels/runtime-client";
+import { getLiveTestConfig } from "@/modules/channels/live-test-config";
+import { blocksAiContact } from "@/modules/messaging/private-contact-service";
+import { isEscalationOwnerPhone } from "@/modules/escalations/service";
+import { listItems } from "@/modules/knowledge/service";
+import { getChannelAiSettingByConnection } from "./settings-repository";
+import { createGeminiProvider, AiProviderError } from "./gemini-provider";
+import { selectRelevantKnowledge } from "./knowledge-retrieval";
+import { MAX_KNOWLEDGE_CHARS, type AiReplyProvider } from "./provider";
+import { claimNextLiveTestGeneration, finishLiveTestGeneration } from "./live-test-generation-repository";
+import { canGenerateLiveTestReply, LIVE_TEST_AI_QUESTION } from "./live-test-generation-policy";
+
+/**
+ * Runs inside the existing AI worker on an idle slot, separate from customer
+ * conversation jobs. No ERP calls, normal inbox writes, or outbound send.
+ * Pilot remains disabled pending authoritative entitlement and isolation review.
+ */
+export async function processNextLiveTestGeneration(provider?:AiReplyProvider):Promise<void>{
+  if(process.env.DRVO_LIVE_TEST_TRANSPORT_PILOT!=="true" || process.env.DRVO_LIVE_TEST_AI_PILOT!=="true")return;
+  const job=await claimNextLiveTestGeneration();
+  if(!job)return;
+  const c=job.challenge, e=job.evidence;
+  const blocked=(code:string)=>finishLiveTestGeneration(job,{status:"BLOCKED",code});
+  try{
+    if(!canGenerateLiveTestReply(c,e,Date.now())){await blocked("INBOUND_NOT_VERIFIED");return;}
+    const [config,connection,setting,customer,diagnostic]=await Promise.all([
+      getLiveTestConfig(),getChannelConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId}),
+      getChannelAiSettingByConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId}),
+      getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),
+    ]);
+    const same=(actual:typeof customer,expected:typeof c.customer)=>actual.ready && actual.state==="READY"
+      && actual.accountKey===expected.accountKey && actual.lastConnectedAt===expected.connectedAt
+      && typeof actual.linkedPhone==="string" && /^\+?[1-9]\d{7,14}$/.test(actual.linkedPhone)
+      && "+"+actual.linkedPhone.replace(/^\+/,"")===expected.phone;
+    if(config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
+      || !connection?.isActive || connection.status!=="ACTIVE" || connection.externalAccountKey!==c.customer.accountKey
+      || !same(customer,c.customer) || !same(diagnostic,c.diagnostic)){await blocked("SESSION_CHANGED");return;}
+    if(!setting?.autoReplyEnabled || !setting.enabledAtUtc || e.customerReceive!.at<setting.enabledAtUtc.getTime()
+      || (connection.whatsappResetAtUtc && e.customerReceive!.at<connection.whatsappResetAtUtc.getTime())){
+      await blocked("AI_DISABLED_OR_STALE");return;
+    }
+    const peer=c.diagnostic.phone.slice(1);
+    if(await blocksAiContact(c.businessId,peer,new Date(e.customerReceive!.at)) || await isEscalationOwnerPhone(c.businessId,peer)){
+      await blocked("PRIVATE_OR_OWNER_CONTACT");return;
+    }
+    const agent=await getAgent({businessId:c.businessId,agentId:setting.agentId});
+    if(!agent.isActive){await blocked("AGENT_NOT_AVAILABLE");return;}
+    const snap=await getEntitlementSnapshot(c.businessId);
+    if(!snap.canAct || !snap.plan || (snap.plan.monthlyAiReplies!==null && snap.aiUsed>=snap.plan.monthlyAiReplies)
+      || (snap.plan.monthlyWhatsAppOutbound!==null && snap.whatsappOutboundUsed>=snap.plan.monthlyWhatsAppOutbound)){
+      await blocked("ENTITLEMENT_BLOCKED");return;
+    }
+    const recentMessages=[{messageId:job.jobId,direction:"INBOUND" as const,textContent:LIVE_TEST_AI_QUESTION,createdAtUtc:new Date(e.customerReceive!.at)}];
+    const knowledge=selectRelevantKnowledge({items:await listItems({businessId:c.businessId,includeInactive:false}),recentMessages,maxChars:MAX_KNOWLEDGE_CHARS});
+    const latest=await getLiveTestConfig();
+    const liveSetting=await getChannelAiSettingByConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId});
+    if(latest.revision!==c.configRevision || !liveSetting?.autoReplyEnabled || liveSetting.agentId!==setting.agentId
+      || liveSetting.enabledAtUtc?.getTime()!==setting.enabledAtUtc.getTime()
+      || Date.now()+10_000>=c.expiresAt || await blocksAiContact(c.businessId,peer,new Date(e.customerReceive!.at))){
+      await blocked("CONFIG_CHANGED_OR_EXPIRED");return;
+    }
+    const generated=await (provider??createGeminiProvider()).generateReply({
+      businessId:c.businessId,conversationId:"live-test:"+job.jobId,
+      agent:{name:agent.name,roleTitle:agent.roleTitle,language:agent.language,dialect:agent.dialect,tone:agent.tone,instructions:agent.instructions},
+      knowledge,recentMessages,customerPhoneHint:null,liveContext:null,
+    });
+    if(!generated.text.trim() || !generated.model.trim()){await finishLiveTestGeneration(job,{status:"FAILED",code:"GEMINI_EMPTY"});return;}
+    // GENERATED is not SENT or readiness proof. A future transport stage must
+    // independently verify delivery and the exact recipient observation.
+    await finishLiveTestGeneration(job,{status:"GENERATED",text:generated.text,model:generated.model});
+  }catch(error){
+    await finishLiveTestGeneration(job,{status:"FAILED",code:error instanceof AiProviderError?error.code:"GENERATION_FAILED"});
+  }
+}

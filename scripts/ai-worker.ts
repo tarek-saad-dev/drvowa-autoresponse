@@ -14,6 +14,7 @@ import { getPool } from "../src/lib/db";
 import { deliverNextEscalationNotification } from "../src/modules/escalations/notifier";
 import { deliverNextCustomerHoldMessage } from "../src/modules/escalations/customer-hold";
 import { createAiWorkerRunner } from "../src/modules/ai/worker-runner";
+import { processNextLiveTestGeneration } from "../src/modules/ai/live-test-generation-worker";
 import { resumeDueHumanConversations } from "../src/modules/ai/bulk-resume-service";
 import { runReliabilityAudit } from "../src/modules/reliability/service";
 import { reportDataHealth } from "../src/modules/reliability/data-health";
@@ -79,6 +80,7 @@ async function main(): Promise<void> {
 
   const runner = createAiWorkerRunner({
     concurrency: getConcurrency(),
+    processIdleDiagnostic: process.env.DRVO_LIVE_TEST_TRANSPORT_PILOT === "true" && process.env.DRVO_LIVE_TEST_AI_PILOT === "true" ? processNextLiveTestGeneration : undefined,
     pollMs: getPollMs(),
     leaseSeconds: resolveLeaseSeconds(),
     heartbeatMs: resolveHeartbeatMs(),
