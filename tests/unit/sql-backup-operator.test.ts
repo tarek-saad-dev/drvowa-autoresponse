@@ -7,7 +7,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 const script = resolve("scripts/drvo-sql-full-backup.sh");
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
-function fixture(mode: string) {
+function fixture(mode: string, log = false) {
   const root = mkdtempSync(join(tmpdir(), "drvo-backup-"));
   roots.push(root);
   const stage = join(root, "stage"), bin = join(root, "bin"), pw = join(root, "pw");
@@ -19,8 +19,11 @@ function fixture(mode: string) {
   mock("sqlcmd", [
     'q="${!#}"',
     'case "$q" in',
+    '  *backup_set_uuid*) echo ' + (mode === "chain" ? "0" : "1") + ' ;;',
+    '  *"SELECT recovery_model_desc"*) echo ' + (mode === "simple" ? "SIMPLE" : "FULL") + ' ;;',
     '  *sys.database_files*) echo 1048576 ;;',
     '  *"BACKUP DATABASE"*) printf "mock SQL backup" > ' + JSON.stringify(join(stage,"pending/full.bak")) + ' ;;',
+    '  *"BACKUP LOG"*) printf "mock SQL backup" > ' + JSON.stringify(join(stage,"pending-log/log.trn")) + ' ;;',
     '  *"RESTORE VERIFYONLY"*) if [[ -f ' + JSON.stringify(join(root,"fail-verify")) + ' ]]; then exit 1; fi ;;',
     '  *) exit 1 ;;',
     'esac',
@@ -42,8 +45,9 @@ function fixture(mode: string) {
     DRVO_BACKUP_SQL_SERVER: "mock", DRVO_BACKUP_SQL_USER: "mock",
     SQLCMDPASSWORD: "test-only", DRVO_BACKUP_DB: "testdb", DRVO_BACKUP_STAGE: stage,
     DRVO_BACKUP_SQL_GROUP: execFileSync("id", ["-gn"], { encoding: "utf8" }).trim(),
-    RESTIC_REPOSITORY: "s3:mock", RESTIC_PASSWORD_FILE: pw };
-  return { stage, run: () => spawnSync("bash", [script], { env, encoding: "utf8" }) };
+    RESTIC_REPOSITORY: "s3:mock", RESTIC_PASSWORD_FILE: pw,
+    DRVO_LOG_BACKUP_ENABLED: mode === "disabled" ? "0" : "1", DRVO_LOG_BASELINE_UUID:"11111111-1111-1111-1111-111111111111" };
+  return { stage, run: () => spawnSync("bash", log ? [script,"--log"] : [script], { env, encoding: "utf8" }) };
 }
 describe.skipIf(process.platform !== "linux")("SQL backup operator safety (mocked commands only)", () => {
   it("has valid Bash syntax", () => expect(spawnSync("bash", ["-n", script]).status).toBe(0));
@@ -68,5 +72,27 @@ describe.skipIf(process.platform !== "linux")("SQL backup operator safety (mocke
     const f = fixture("remote");
     expect(f.run().status).not.toBe(0);
     expect(existsSync(join(f.stage, "pending"))).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform !== "linux")("transaction log chain safety", () => {
+  it("requires explicit opt-in and a matching approved normal full baseline", () => {
+    for (const mode of ["disabled","chain","simple"]) {
+      const f=fixture(mode,true);
+      expect(f.run().status).not.toBe(0);
+      expect(existsSync(join(f.stage,"pending-log"))).toBe(false);
+    }
+  });
+  it("verifies and cleans only the log slot on success", () => {
+    const f=fixture("ok",true), r=f.run();
+    expect(r.status,r.stderr).toBe(0);
+    expect(r.stdout).toContain("PASS: SQL log");
+    expect(existsSync(join(f.stage,"pending-log"))).toBe(false);
+  });
+  it("preserves the only log copy when offsite verification fails", () => {
+    const f=fixture("readback",true);
+    expect(f.run().status).not.toBe(0);
+    expect(existsSync(join(f.stage,"pending-log/log.trn"))).toBe(true);
+    expect(f.run().stderr).toContain("unresolved staging slot");
   });
 });
