@@ -1,0 +1,18 @@
+[Unit]
+Description=DRVO read-only recovery chain monitoring (operator installed)
+After=network-online.target
+Wants=network-online.target
+OnFailure=drvo-recovery-alert@%n.service
+[Service]
+Type=oneshot
+User=drvo-recovery-monitor
+EnvironmentFile=/etc/drvo-backup/monitor.env
+WorkingDirectory=/home/drvowa/app
+ExecStart=/usr/bin/node /home/drvowa/app/scripts/recovery-status.mjs --chain
+Nice=15
+TimeoutStartSec=30s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+UMask=0077
