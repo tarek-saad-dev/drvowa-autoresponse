@@ -6,7 +6,7 @@ import type {LiveTestChallenge} from "./live-test-proof";
 
 const CAPACITY=30_000;
 function fingerprint(accountKey:string,peerPhone:string,direction:"INBOUND"|"OUTBOUND",text:string){
- return createHash("sha256").update(JSON.stringify([accountKey,peerPhone,direction,text]),"utf8").digest();
+ return createHash("sha256").update(JSON.stringify([accountKey,peerPhone,direction,text]),"utf8").digest("hex");
 }
 /** Save both exact directions before attempting a network send.
  * No message text, raw phone, account identifier or nonce is retained here.
@@ -27,9 +27,9 @@ export async function reserveLiveTestReplayMarkers(input:{challenge:LiveTestChal
   if((count.recordset[0]?.Count??CAPACITY)>CAPACITY-2)return false;
   await trx.execute(`
    INSERT dbo.TblWhatsAppLiveTestReplayMarker(Fingerprint,ClaimedAtUtc,ExpiresAtUtc)
-   SELECT v.Fingerprint,@claimed,@expires FROM (VALUES(@out),(@in)) v(Fingerprint)
+   SELECT v.Fingerprint,@claimed,@expires FROM (VALUES(CONVERT(binary(32),@out,2)),(CONVERT(binary(32),@in,2))) v(Fingerprint)
    WHERE NOT EXISTS(SELECT 1 FROM dbo.TblWhatsAppLiveTestReplayMarker m WHERE m.Fingerprint=v.Fingerprint)`,
-   [{name:"out",type:sql.Binary(32),value:out},{name:"in",type:sql.Binary(32),value:incoming},
+   [{name:"out",type:sql.Char(64),value:out},{name:"in",type:sql.Char(64),value:incoming},
     {name:"claimed",type:sql.DateTime2,value:new Date(Math.floor(claimedAt/1000)*1000)},
     {name:"expires",type:sql.DateTime2,value:new Date(c.expiresAt)}]);
   return true;
@@ -40,7 +40,7 @@ export async function isKnownLiveTestReplay(event:SyntheticProbeEvent):Promise<b
  if(!phone||!event.content||!event.providerId.trim()||!Number.isFinite(event.occurredAt))return false;
  const hash=fingerprint(event.accountKey,phone,event.direction,event.content);
  const result=await query<{Found:number}>(`SELECT TOP(1) 1 AS Found FROM dbo.TblWhatsAppLiveTestReplayMarker
-  WHERE Fingerprint=@hash AND ClaimedAtUtc<=@at AND ExpiresAtUtc>@at`,
-  [{name:"hash",type:sql.Binary(32),value:hash},{name:"at",type:sql.DateTime2,value:new Date(event.occurredAt)}]);
+  WHERE Fingerprint=CONVERT(binary(32),@hash,2) AND ClaimedAtUtc<=@at AND ExpiresAtUtc>@at`,
+  [{name:"hash",type:sql.Char(64),value:hash},{name:"at",type:sql.DateTime2,value:new Date(event.occurredAt)}]);
  return result.recordset.length>0;
 }
