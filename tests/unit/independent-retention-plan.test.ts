@@ -8,7 +8,7 @@ beforeEach(()=>{vi.resetAllMocks();m.trx.mockImplementation(async(fn)=>fn({query
 describe("independent retention plan",()=>{
  it("has no implicit default or consent",async()=>{
   m.query.mockResolvedValue({recordset:[]});
-  expect(await getIndependentRetentionPlan(id)).toEqual({textDays:null,mediaDays:null,savedAtUtc:null,mode:"PLAN_ONLY",automatic:false,legacyAutomaticConfigured:false});
+  expect(await getIndependentRetentionPlan(id)).toEqual({textDays:null,mediaDays:null,savedAtUtc:null,policyVersion:null,intentRecordedAtUtc:null,intentState:"NOT_RECORDED",mode:"PLAN_ONLY",automatic:false,activationAllowed:false,legacyAutomaticConfigured:false});
   expect(await previewSavedPlanPreflight(id)).toMatchObject({preflight:null});
   expect(m.trx).not.toHaveBeenCalled();
  });
@@ -16,7 +16,7 @@ describe("independent retention plan",()=>{
   m.trxQuery.mockResolvedValue({recordset:[row]});
   expect(await saveIndependentRetentionPlan(id,{textDays:90,mediaDays:30})).toMatchObject({textDays:90,mediaDays:30,mode:"PLAN_ONLY",automatic:false,legacyAutomaticConfigured:true});
   expect(m.lock).toHaveBeenCalledWith(expect.anything(),id);
-  const [q,p]=m.execute.mock.calls[0];expect(q).not.toContain("AutomaticEnabledAtUtc");expect(q).not.toMatch(/\bRetentionDays\s*=/);
+  const [q,p]=m.execute.mock.calls[0];expect(q).not.toContain("AutomaticEnabledAtUtc");expect(q).toContain("IndependentPolicyVersion=NEWID()");expect(q).toContain("IndependentIntentAtUtc=NULL");expect(q).not.toMatch(/\bRetentionDays\s*=/);
   expect(p.map((x:{value:unknown})=>x.value)).toEqual([id,90,30]);
  });
  it("rejects activation, invalid days, or client tenant identifiers",async()=>{

@@ -7,17 +7,20 @@ const day=z.number().int().refine(n=>RETENTION_PREVIEW_DAYS.some(d=>d===n)).null
 // Strict: no automatic, apply, consent, tenant ID or other action accepted.
 export const independentRetentionPlanSchema=z.object({textDays:day,mediaDays:day}).strict();
 export type IndependentRetentionPlan=z.infer<typeof independentRetentionPlanSchema>;
-type PlanRow={PlannedTextDays:number|null;PlannedMediaDays:number|null;IndependentPlanUpdatedAtUtc:Date|null;RetentionDays:number|null;AutomaticEnabledAtUtc:Date|null};
+export type PlanRow={IndependentPolicyVersion:string|null;IndependentIntentAtUtc:Date|null;IndependentIntentOwnerActive:boolean;PlannedTextDays:number|null;PlannedMediaDays:number|null;IndependentPlanUpdatedAtUtc:Date|null;RetentionDays:number|null;AutomaticEnabledAtUtc:Date|null};
 const scope=(businessId:string)=>[{name:"businessId",type:sql.UniqueIdentifier,value:businessId}];
-const selectPlan="SELECT PlannedTextDays,PlannedMediaDays,IndependentPlanUpdatedAtUtc,RetentionDays,AutomaticEnabledAtUtc FROM dbo.TblWhatsAppRetentionPreference WHERE BusinessID=@businessId";
-function view(row:PlanRow|undefined){
+export const selectPlan="SELECT p.PlannedTextDays,p.PlannedMediaDays,p.IndependentPlanUpdatedAtUtc,p.RetentionDays,p.AutomaticEnabledAtUtc,p.IndependentPolicyVersion,p.IndependentIntentAtUtc,CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.TblBusinessMember bm JOIN dbo.TblUser u ON u.UserID=bm.UserID WHERE bm.BusinessID=p.BusinessID AND bm.UserID=p.IndependentIntentByUserID AND bm.Role=N'OWNER' AND bm.Status=N'ACTIVE' AND u.Status=N'ACTIVE') THEN 1 ELSE 0 END AS bit) IndependentIntentOwnerActive FROM dbo.TblWhatsAppRetentionPreference p WHERE p.BusinessID=@businessId";
+export function viewIndependentPlan(row:PlanRow|undefined){
  return {textDays:row?.PlannedTextDays??null,mediaDays:row?.PlannedMediaDays??null,
   savedAtUtc:row?.IndependentPlanUpdatedAtUtc?.toISOString()??null,
-  mode:"PLAN_ONLY" as const,automatic:false as const,
+  policyVersion:row?.IndependentPolicyVersion??null,
+  intentRecordedAtUtc:row?.IndependentIntentAtUtc?.toISOString()??null,
+  intentState:row?.IndependentIntentAtUtc?(row.IndependentIntentOwnerActive&&!row.AutomaticEnabledAtUtc?"RECORDED_NOT_ACTIVE":"RECONFIRM_REQUIRED"):"NOT_RECORDED",
+  mode:"PLAN_ONLY" as const,automatic:false as const,activationAllowed:false as const,
   legacyAutomaticConfigured:Boolean(row?.RetentionDays&&row?.AutomaticEnabledAtUtc)};
 }
 export async function getIndependentRetentionPlan(businessId:string){
- const r=await query<PlanRow>(selectPlan,scope(businessId));return view(r.recordset[0]);
+ const r=await query<PlanRow>(selectPlan,scope(businessId));return viewIndependentPlan(r.recordset[0]);
 }
 export async function saveIndependentRetentionPlan(businessId:string,input:IndependentRetentionPlan){
  const {textDays,mediaDays}=independentRetentionPlanSchema.parse(input);
@@ -27,13 +30,13 @@ export async function saveIndependentRetentionPlan(businessId:string,input:Indep
   // read these new plan columns. Never enable any policy by saving a plan.
   await trx.execute(`MERGE dbo.TblWhatsAppRetentionPreference WITH(HOLDLOCK) AS t
    USING(SELECT @businessId BusinessID) s ON t.BusinessID=s.BusinessID
-   WHEN MATCHED THEN UPDATE SET PlannedTextDays=@textDays,PlannedMediaDays=@mediaDays,IndependentPlanUpdatedAtUtc=SYSUTCDATETIME()
-   WHEN NOT MATCHED THEN INSERT(BusinessID,PlannedTextDays,PlannedMediaDays,IndependentPlanUpdatedAtUtc)
-   VALUES(@businessId,@textDays,@mediaDays,SYSUTCDATETIME());`,[
+   WHEN MATCHED THEN UPDATE SET PlannedTextDays=@textDays,PlannedMediaDays=@mediaDays,IndependentPlanUpdatedAtUtc=SYSUTCDATETIME(),IndependentPolicyVersion=NEWID(),IndependentIntentAtUtc=NULL,IndependentIntentByUserID=NULL
+   WHEN NOT MATCHED THEN INSERT(BusinessID,PlannedTextDays,PlannedMediaDays,IndependentPlanUpdatedAtUtc,IndependentPolicyVersion)
+   VALUES(@businessId,@textDays,@mediaDays,SYSUTCDATETIME(),NEWID());`,[
    ...scope(businessId),{name:"textDays",type:sql.Int,value:textDays},{name:"mediaDays",type:sql.Int,value:mediaDays}]);
   const r=await trx.query<PlanRow>(selectPlan,scope(businessId));
   if(!r.recordset[0])throw Error("RETENTION_PLAN_NOT_SAVED");
-  return view(r.recordset[0]);
+  return viewIndependentPlan(r.recordset[0]);
  });
 }
 type PreflightRow={textCandidates:number;mediaCandidates:number;textBlockedByAi:number;mediaBlockedByAi:number;historicalFallbackRows:number};
