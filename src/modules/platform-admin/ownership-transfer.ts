@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { query, sql, withTransaction, type TransactionClient } from "@/lib/db";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/tenancy/errors";
 import { writeAuditEvent } from "@/modules/audit/service";
-import { getEmailProvider, isEmailDeliveryEnabled } from "@/modules/auth/email-provider";
 import { verifyPassword } from "@/modules/auth/password";
-import { matchesTransferCode, proofIsFresh, transferCode, TRANSFER_TTL_MS, type TransferProof } from "./ownership-transfer-proof";
+import { matchesSnapshotVersion, proofIsFresh, transferSnapshotVersion, TRANSFER_TTL_MS, type TransferProof } from "./ownership-transfer-proof";
 
 type DB = Pick<TransactionClient, "query">;
 type Identity = {
@@ -17,25 +16,14 @@ type RequestFields = {
   sourceEmail: string; destinationEmail: string; reason: string; rollback?: boolean;
 };
 type CommitFields = RequestFields & {
-  operationId: string; issuedAt: number; sourceCode: string; destinationCode: string;
+  operationId: string; issuedAt: number; snapshotVersion: string;
+  adminPassword: string; customerAuthorizationConfirmed: boolean;
 };
 
 const uuid = (name: string, value: string) => ({ name, type: sql.UniqueIdentifier, value });
 const email = (name: string, value: string) => ({ name, type: sql.NVarChar(320), value });
 
-export function ownershipTransferAvailable(): boolean {
-  return (process.env.DRVO_OWNERSHIP_TRANSFER_SECRET?.trim().length ?? 0) >= 43 && isEmailDeliveryEnabled();
-}
-
-function configuredSecret(): string {
-  const secret = process.env.DRVO_OWNERSHIP_TRANSFER_SECRET?.trim() ?? "";
-  if (!ownershipTransferAvailable()) {
-    throw new ConflictError("نقل الملكية غير متاح حتى يتم إعداد التحقق الآمن بالبريد.");
-  }
-  return secret;
-}
-
-export async function verifyTransferAdminPassword(actorUserId: string, password: string): Promise<void> {
+export async function verifyTransferAdminPassword(actorUserId: string, password: string): Promise<string> {
   const result = await query<{ PasswordHash: string }>(
     `SELECT u.PasswordHash FROM TblUser u
       JOIN TblPlatformAdmin a ON a.UserID = u.UserID
@@ -45,6 +33,7 @@ export async function verifyTransferAdminPassword(actorUserId: string, password:
   if (!result.recordset[0] || !(await verifyPassword(password, result.recordset[0].PasswordHash))) {
     throw new ForbiddenError("كلمة مرور مدير المنصة غير صحيحة.");
   }
+  return result.recordset[0].PasswordHash;
 }
 
 async function readSnapshot(db: DB, p: RequestFields, lock: boolean) {
@@ -149,56 +138,48 @@ function bindProof(p: RequestFields, snapshot: Awaited<ReturnType<typeof readSna
   };
 }
 
-export async function requestOwnershipTransfer(p: RequestFields) {
-  const secret = configuredSecret();
+async function assertActiveTransferAdmin(db: DB, p: RequestFields, lock: boolean) {
+  const hint = lock ? " WITH (UPDLOCK, HOLDLOCK)" : "";
+  const actor = await db.query<{ PasswordHash: string }>(
+    `SELECT u.PasswordHash FROM TblPlatformAdmin a${hint}
+     JOIN TblUser u${hint} ON u.UserID = a.UserID
+     JOIN TblSession s${hint} ON s.UserID = u.UserID
+     WHERE a.UserID = @actor AND a.Role = N'SUPER_ADMIN' AND a.IsActive = 1 AND u.Status = N'ACTIVE'
+       AND s.SessionID = @sessionId AND s.RevokedAtUtc IS NULL AND s.ExpiresAtUtc > SYSUTCDATETIME()`,
+    [uuid("actor", p.actorUserId), uuid("sessionId", p.sessionId)],
+  );
+  if (!actor.recordset[0]) throw new ForbiddenError("انتهت صلاحية مدير المنصة.");
+  return actor.recordset[0].PasswordHash;
+}
+
+export async function previewOwnershipTransfer(p: RequestFields) {
+  await assertActiveTransferAdmin({ query }, p, false);
   const snapshot = await readSnapshot({ query }, p, false);
   const operationId = randomUUID();
   const issuedAt = Date.now();
   const proof = bindProof(p, snapshot, operationId, issuedAt);
-  const provider = getEmailProvider();
-  const text = (side: "source" | "destination") => [
-    p.rollback ? "طلب استرجاع ملكية مساحة عمل في DRVO AutoRespond." : "طلب نقل ملكية مساحة عمل في DRVO AutoRespond.",
-    "النشاط: " + snapshot.business.Name,
-    "من: " + snapshot.source.Email,
-    "إلى: " + snapshot.destination.Email,
-    side === "source" ? (snapshot.restoreStatus === "ACTIVE" ? "بموافقتك ستعود إلى صلاحية عضويتك السابقة: " + snapshot.restoreRole : "بموافقتك ستفقد وصولك لهذا النشاط.") : "بموافقتك ستصبح مالكاً لهذا النشاط.",
-    "إذا لم توافق على الطلب، لا تشارك الرمز.",
-    "رمز موافقة النقل (ليس رمز تسجيل دخول، صالح لمدة 15 دقيقة):",
-    transferCode(secret, proof, side),
-  ].join("\n");
-  for (const side of ["source", "destination"] as const) {
-    const delivery = await provider.send({
-      to: side === "source" ? snapshot.source.Email : snapshot.destination.Email,
-      subject: "DRVO - Workspace ownership transfer approval",
-      textBody: text(side),
-    });
-    if (delivery.status !== "SENT") throw new ConflictError("لم يتم إرسال رمز الموافقة. لم تتغير الملكية.");
-  }
   return { operationId, issuedAt, expiresAt: issuedAt + TRANSFER_TTL_MS,
+    snapshotVersion: transferSnapshotVersion(proof),
     businessName: snapshot.business.Name, sourceEmail: snapshot.source.Email, destinationEmail: snapshot.destination.Email,
     rollback: p.rollback ?? false, restoreRole: snapshot.restoreRole, restoreStatus: snapshot.restoreStatus };
 }
 
 export async function commitOwnershipTransfer(p: CommitFields) {
-  const secret = configuredSecret();
-  if (!proofIsFresh(p.issuedAt, Date.now())) throw new ConflictError("انتهت صلاحية الطلب. اطلب رموزاً جديدة.");
+  if (p.customerAuthorizationConfirmed !== true) throw new ValidationError("أكد التحقق من هوية العميل وتفويضه بالنقل.");
+  if (!proofIsFresh(p.issuedAt, Date.now())) throw new ConflictError("انتهت صلاحية المعاينة. راجع البيانات مرة أخرى.");
+  // Re-authenticate before taking database locks. Recheck the password hash
+  // and live privileged session inside the transaction to catch changes.
+  const verifiedHash = await verifyTransferAdminPassword(p.actorUserId, p.adminPassword);
   return withTransaction(async trx => {
     const snapshot = await readSnapshot(trx, p, true);
     const proof = bindProof(p, snapshot, p.operationId, p.issuedAt);
     if (!proofIsFresh(p.issuedAt, Date.now()) ||
-        !matchesTransferCode(transferCode(secret, proof, "source"), p.sourceCode) ||
-        !matchesTransferCode(transferCode(secret, proof, "destination"), p.destinationCode)) {
-      throw new ConflictError("رموز الموافقة غير صحيحة أو تغيرت بيانات الطلب.");
+        !matchesSnapshotVersion(transferSnapshotVersion(proof), p.snapshotVersion)) {
+      throw new ConflictError("تغيرت بيانات الطلب. راجع المعاينة مرة أخرى.");
     }
-    const actor = await trx.query<{ UserID: string }>(
-      `SELECT a.UserID FROM TblPlatformAdmin a WITH (UPDLOCK, HOLDLOCK)
-       JOIN TblUser u ON u.UserID = a.UserID
-       JOIN TblSession s ON s.UserID = u.UserID
-       WHERE a.UserID = @actor AND a.Role = N'SUPER_ADMIN' AND a.IsActive = 1 AND u.Status = N'ACTIVE'
-         AND s.SessionID = @sessionId AND s.RevokedAtUtc IS NULL AND s.ExpiresAtUtc > SYSUTCDATETIME()`,
-      [uuid("actor", p.actorUserId), uuid("sessionId", p.sessionId)],
-    );
-    if (!actor.recordset[0]) throw new ForbiddenError("انتهت صلاحية مدير المنصة.");
+    if (await assertActiveTransferAdmin(trx, p, true) !== verifiedHash) {
+      throw new ForbiddenError("تغيرت بيانات دخول مدير المنصة.");
+    }
     const replay = await trx.query<{ AuditEventID: string }>(
       `SELECT AuditEventID FROM TblAuditEvent WHERE BusinessID = @businessId AND EntityType = N'OwnershipTransfer'
         AND EntityID = @operationId AND Action = N'business.ownership.transfer'`,
@@ -236,7 +217,7 @@ export async function commitOwnershipTransfer(p: CommitFields) {
       metadata: { sourceUserId: proof.sourceUserId, destinationUserId: proof.destinationUserId,
         sourceMemberId: proof.sourceMemberId, previousDestinationMemberId: proof.destinationMemberId,
         previousDestinationRole: proof.destinationRole, previousDestinationStatus: proof.destinationStatus,
-        reason: p.reason.trim(), approvalMethod: "dual-email", rollback: p.rollback ?? false,
+        reason: p.reason.trim(), approvalMethod: "admin-verified-customer-authorization", customerAuthorizationConfirmed: true, rollback: p.rollback ?? false,
         resultDestinationMemberId: resultMember.BusinessMemberID.toLowerCase(), reversedAuditEventId: p.rollback ? snapshot.previousTransferId : null },
     }, trx);
     return { transferred: true, businessId: proof.businessId, operationId: p.operationId, destinationEmail: proof.destinationEmail };

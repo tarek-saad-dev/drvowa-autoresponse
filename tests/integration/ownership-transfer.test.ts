@@ -7,17 +7,9 @@ import { signup } from "@/modules/auth/service";
 import { createBusiness, listBusinessesForUser } from "@/modules/businesses/service";
 import { insertBusinessMember, getMembership } from "@/modules/businesses/repository";
 import { upsertPlatformAdmin } from "@/modules/platform-admin/service";
-import { requestOwnershipTransfer, commitOwnershipTransfer, verifyTransferAdminPassword } from "@/modules/platform-admin/ownership-transfer";
+import { previewOwnershipTransfer, commitOwnershipTransfer, verifyTransferAdminPassword } from "@/modules/platform-admin/ownership-transfer";
 import { clearTestCookies } from "../helpers/cookies";
 
-const mailbox = vi.hoisted(() => new Map<string, string>());
-vi.mock("@/modules/auth/email-provider", () => ({
-  isEmailDeliveryEnabled: () => true,
-  getEmailProvider: () => ({ send: async (message: { to: string; textBody: string }) => {
-    mailbox.set(message.to, message.textBody.split("\n").at(-1)!);
-    return { status: "SENT" };
-  } }),
-}));
 const isolated = process.env.DRVO_TEST_ISOLATED_DB === "1" && /test|isolated/i.test(process.env.DB_NAME ?? "");
 const password = "SyntheticOnly-Password123!";
 const uuid = (name: string, value: string) => ({ name, type: sql.UniqueIdentifier, value });
@@ -38,8 +30,9 @@ async function snapshot(businessId: string) {
 
 describe.runIf(isolated)("workspace ownership transfer on isolated SQL", () => {
   afterAll(async () => { vi.unstubAllEnvs(); clearTestCookies(); await closePool(); });
-  it("transfers existing workspace, rejects stale codes, rolls back audit failure and restores prior membership", async () => {
-    vi.stubEnv("DRVO_OWNERSHIP_TRANSFER_SECRET", "synthetic-only-" + "x".repeat(43));
+  it("transfers existing workspace, rejects stale previews, rolls back audit failure and restores prior membership", async () => {
+    vi.stubEnv("DRVO_OWNERSHIP_TRANSFER_SECRET", "");
+    vi.stubEnv("EMAIL_PROVIDER", "");
     const old = await user(), target = await user(), admin = await user(), other = await user();
     await upsertPlatformAdmin({ userId: admin.user.userId, role: "SUPER_ADMIN" });
     await verifyTransferAdminPassword(admin.user.userId, password);
@@ -77,17 +70,21 @@ describe.runIf(isolated)("workspace ownership transfer on isolated SQL", () => {
     expect(before.TblSubscription).not.toHaveLength(0);
     const p = { businessId: b.businessId, actorUserId: admin.user.userId, sessionId: admin.session.sessionId,
       sourceEmail: old.user.email, destinationEmail: target.user.email, reason: "Synthetic customer approval" };
-    await expect(requestOwnershipTransfer({ ...p, destinationEmail: p.sourceEmail })).rejects.toThrow();
+    await expect(previewOwnershipTransfer({ ...p, destinationEmail: p.sourceEmail })).rejects.toThrow();
     const pairing = randomUUID();
     await query(`INSERT INTO dbo.TblIntegrationPairing (IntegrationPairingID,BusinessID,PairingCodeHash,ExpiresAtUtc,CreatedByUserID)
       VALUES (@pairing,@id,@hash,DATEADD(minute,10,SYSUTCDATETIME()),@owner)`,
       [uuid("pairing",pairing),uuid("id",b.businessId),uuid("owner",old.user.userId),{name:"hash",type:sql.NVarChar(128),value:pairing}]);
-    await expect(requestOwnershipTransfer(p)).rejects.toThrow();
+    await expect(previewOwnershipTransfer(p)).rejects.toThrow();
     await query("UPDATE dbo.TblIntegrationPairing SET UsedAtUtc=SYSUTCDATETIME() WHERE IntegrationPairingID=@id",[uuid("id",pairing)]);
-    const challenge = await requestOwnershipTransfer(p);
+    const challenge = await previewOwnershipTransfer(p);
     const commit = { ...p, operationId: challenge.operationId, issuedAt: challenge.issuedAt,
-      sourceCode: mailbox.get(p.sourceEmail)!, destinationCode: mailbox.get(p.destinationEmail)! };
-    await expect(commitOwnershipTransfer({ ...commit, destinationCode: commit.sourceCode })).rejects.toThrow();
+      snapshotVersion: challenge.snapshotVersion, adminPassword: password, customerAuthorizationConfirmed: true };
+    await expect(commitOwnershipTransfer({ ...commit, snapshotVersion: "x".repeat(43) })).rejects.toThrow();
+    await expect(commitOwnershipTransfer({ ...commit, customerAuthorizationConfirmed: false })).rejects.toThrow();
+    await expect(commitOwnershipTransfer({ ...commit, adminPassword: "wrong" })).rejects.toThrow();
+    await expect(previewOwnershipTransfer({ ...p, actorUserId: old.user.userId, sessionId: old.session.sessionId })).rejects.toThrow();
+    await expect(commitOwnershipTransfer({ ...commit, sessionId: old.session.sessionId })).rejects.toThrow();
     // Also reject if an independent API credential is activated after approvals.
     const integration = randomUUID();
     await query(`INSERT INTO dbo.TblIntegration (IntegrationID,BusinessID,Type,Status,InboundApiKeyHash)
@@ -114,9 +111,9 @@ describe.runIf(isolated)("workspace ownership transfer on isolated SQL", () => {
     expect((await listBusinessesForUser(old.user.userId)).map(x => x.businessId)).toEqual([oldOther.businessId]);
     await expect(commitOwnershipTransfer(commit)).rejects.toThrow();
     const reverse = { ...p, sourceEmail: p.destinationEmail, destinationEmail: p.sourceEmail, rollback: true };
-    const c = await requestOwnershipTransfer(reverse);
+    const c = await previewOwnershipTransfer(reverse);
     await commitOwnershipTransfer({ ...reverse, operationId: c.operationId, issuedAt: c.issuedAt,
-      sourceCode: mailbox.get(reverse.sourceEmail)!, destinationCode: mailbox.get(reverse.destinationEmail)! });
+      snapshotVersion: c.snapshotVersion, adminPassword: password, customerAuthorizationConfirmed: true });
     expect(await requireBusinessMembership(old.user.userId, b.businessId)).toMatchObject({ role: "OWNER" });
     expect(await requireBusinessMembership(target.user.userId, b.businessId)).toMatchObject({ role: "MEMBER" });
     expect(await snapshot(b.businessId)).toEqual(before);
@@ -125,20 +122,21 @@ describe.runIf(isolated)("workspace ownership transfer on isolated SQL", () => {
   }, 120_000);
 
   it("creates a missing destination membership, then reverses without granting residual access", async () => {
-    vi.stubEnv("DRVO_OWNERSHIP_TRANSFER_SECRET", "synthetic-only-" + "x".repeat(43));
+    vi.stubEnv("DRVO_OWNERSHIP_TRANSFER_SECRET", "");
+    vi.stubEnv("EMAIL_PROVIDER", "");
     const old = await user(), target = await user(), admin = await user();
     await upsertPlatformAdmin({ userId: admin.user.userId, role: "SUPER_ADMIN" });
     const b = await business(old.user.userId);
     const p = { businessId: b.businessId, actorUserId: admin.user.userId, sessionId: admin.session.sessionId,
       sourceEmail: old.user.email, destinationEmail: target.user.email, reason: "Synthetic transfer" };
-    const c = await requestOwnershipTransfer(p);
+    const c = await previewOwnershipTransfer(p);
     await commitOwnershipTransfer({ ...p, operationId: c.operationId, issuedAt: c.issuedAt,
-      sourceCode: mailbox.get(p.sourceEmail)!, destinationCode: mailbox.get(p.destinationEmail)! });
+      snapshotVersion: c.snapshotVersion, adminPassword: password, customerAuthorizationConfirmed: true });
     expect(await requireBusinessMembership(target.user.userId, b.businessId)).toMatchObject({ role: "OWNER" });
     const reverse = { ...p, sourceEmail: p.destinationEmail, destinationEmail: p.sourceEmail, rollback: true };
-    const r = await requestOwnershipTransfer(reverse);
+    const r = await previewOwnershipTransfer(reverse);
     await commitOwnershipTransfer({ ...reverse, operationId: r.operationId, issuedAt: r.issuedAt,
-      sourceCode: mailbox.get(reverse.sourceEmail)!, destinationCode: mailbox.get(reverse.destinationEmail)! });
+      snapshotVersion: r.snapshotVersion, adminPassword: password, customerAuthorizationConfirmed: true });
     expect(await requireBusinessMembership(old.user.userId, b.businessId)).toMatchObject({ role: "OWNER" });
     await expect(requireBusinessMembership(target.user.userId, b.businessId)).rejects.toThrow();
   }, 120_000);

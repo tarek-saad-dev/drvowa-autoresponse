@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const TRANSFER_TTL_MS = 15 * 60 * 1000;
 
@@ -23,10 +23,11 @@ export type TransferProof = {
   restoreStatus?: string;
 };
 
-export function transferCode(secret: string, proof: TransferProof, side: "source" | "destination"): string {
-  // Explicit field order, domain separation and independent recipient codes.
-  return createHmac("sha256", secret).update(JSON.stringify([
-    "workspace-ownership-transfer-v1", side, proof.operationId, proof.issuedAt,
+export function transferSnapshotVersion(proof: TransferProof): string {
+  // Optimistic concurrency fingerprint, NOT an authentication credential.
+  // Authorization requires an active SUPER_ADMIN session and password at commit.
+  return createHash("sha256").update(JSON.stringify([
+    "workspace-ownership-transfer-v2", proof.operationId, proof.issuedAt,
     proof.businessId, proof.actorUserId, proof.sessionId, proof.sourceUserId,
     proof.sourceEmail, proof.sourceMemberId, proof.destinationUserId,
     proof.destinationEmail, proof.destinationMemberId, proof.destinationRole,
@@ -39,7 +40,7 @@ export function proofIsFresh(issuedAt: number, now: number): boolean {
   return Number.isSafeInteger(issuedAt) && issuedAt <= now && now - issuedAt < TRANSFER_TTL_MS;
 }
 
-export function matchesTransferCode(expected: string, actual: string): boolean {
+export function matchesSnapshotVersion(expected: string, actual: string): boolean {
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(actual.trim(), "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
