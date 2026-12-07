@@ -4,6 +4,7 @@ import {closePool,query,sql} from "@/lib/db";
 import {getIndependentRetentionPlan,saveIndependentRetentionPlan,previewSavedPlanPreflight} from "@/modules/messaging/independent-retention-plan";
 import {changeRetentionIntent} from "@/modules/messaging/independent-retention-intent";
 import {rehearseIndependentExpiry} from "./helpers/rehearse-independent-expiry";
+import {getTenantStorageUsage,setTenantStorageBudget} from "@/modules/messaging/tenant-storage-usage";
 import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -100,5 +101,19 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   const queued=await query("SELECT StorageKey,StorageBackend,DeletedAtUtc FROM dbo.TblWhatsAppMediaPurge WHERE BusinessID=@business",[uuid("business",a.business)]);
   expect(queued.recordset).toEqual([{StorageKey:key,StorageBackend:"LOCAL",DeletedAtUtc:null}]);
   expect((await query(select,[uuid("business",b.business),uuid("message",b.message)])).recordset[0].TextContent).toBe("fixture");
+ },30000);
+
+ it("accounts per tenant and persists an audited advisory budget without changing retention",async()=>{
+  const a=await seed(),b=await seed(),actor=randomUUID();
+  await query("INSERT INTO dbo.TblUser(UserID,Email,PasswordHash,FullName,Status) VALUES(@user,@email,N'synthetic',N'Fixture',N'ACTIVE')",[uuid("user",actor),{name:"email",type:sql.NVarChar(320),value:actor+"@example.invalid"}]);
+  await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=128 WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message),{name:"key",type:sql.NVarChar(128),value:"c".repeat(64)}]);
+  await saveIndependentRetentionPlan(a.business,{textDays:30,mediaDays:90});
+  expect(await getTenantStorageUsage(a.business)).toMatchObject({budgetGiB:null,messageRows:1,textBytes:14,mediaRows:1,declaredMediaBytes:128,knownBytes:142,enforced:false});
+  expect(await setTenantStorageBudget(a.business,actor,5,"Synthetic advisory budget")).toMatchObject({budgetGiB:5,enforced:false});
+  expect(await getTenantStorageUsage(a.business)).toMatchObject({budgetGiB:5,assessment:{state:"BELOW_WARNING"},physicalUsageVerified:false});
+  expect(await getTenantStorageUsage(b.business)).toMatchObject({budgetGiB:null,mediaRows:0,declaredMediaBytes:0});
+  expect(await getIndependentRetentionPlan(a.business)).toMatchObject({textDays:30,mediaDays:90,automatic:false});
+  await setTenantStorageBudget(a.business,actor,null,"Synthetic clear");
+  expect(await getTenantStorageUsage(a.business)).toMatchObject({budgetGiB:null,knownBytes:142});
  },30000);
 });
