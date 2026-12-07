@@ -120,3 +120,58 @@ jobs:
           test -f "$w/source/unexpected"
           test -z "$(find "$w/work" -mindepth 1 -print -quit)"
           echo 'PASS: synthetic media roundtrip, staging exclusion, fail-closed unexpected entry and transient list cleanup.'
+
+      - name: Point-in-time restore through two transaction log backups
+        shell: bash
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$SQL_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          w=$(mktemp -d "$RUNNER_TEMP/drvo-pitr.XXXXXXXX")
+          trap 'rm -rf -- "$w"' EXIT
+          sql() {
+            docker exec "$SQL_CONTAINER" bash -c '
+              export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+              tool=/opt/mssql-tools18/bin/sqlcmd
+              if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -h -1 -W -Q "$1"
+            ' _ "$1"
+          }
+          started=$SECONDS
+          sql "CREATE DATABASE drvo_pitr_ci;"
+          sql "ALTER DATABASE drvo_pitr_ci SET RECOVERY FULL;"
+          sql "USE drvo_pitr_ci; CREATE TABLE dbo.RecoveryProbe(ID int PRIMARY KEY); INSERT dbo.RecoveryProbe VALUES(1);"
+          sql "BACKUP DATABASE drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-full.bak' WITH CHECKSUM;"
+          baseline="$(sql "SET NOCOUNT ON; SELECT CONVERT(varchar(36),backup_set_uuid) FROM msdb.dbo.backupset WHERE database_name=N'drvo_pitr_ci' AND type='D';" | tr -d '[:space:]')"
+          [[ "$baseline" =~ ^[a-fA-F0-9-]{36}$ ]]
+          chain="$(sql "USE drvo_pitr_ci; SET NOCOUNT ON; SELECT CASE WHEN s.recovery_model_desc = N'FULL' AND EXISTS(SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name=DB_NAME() AND b.backup_set_uuid=CONVERT(uniqueidentifier,N'$baseline') AND b.type='D' AND b.is_copy_only=0 AND b.is_damaged=0 AND b.has_backup_checksums=1 AND b.backup_finish_date IS NOT NULL AND b.backup_size>0 AND b.last_recovery_fork_guid=d.recovery_fork_guid) THEN 1 ELSE 0 END FROM sys.database_recovery_status d JOIN sys.databases s ON s.database_id=d.database_id WHERE d.database_id=DB_ID();" | tr -d '[:space:]')"
+          test "$chain" = 1
+          sql "USE drvo_pitr_ci; INSERT dbo.RecoveryProbe VALUES(2);"
+          sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log1.trn' WITH CHECKSUM;"
+          sql "USE drvo_pitr_ci; INSERT dbo.RecoveryProbe VALUES(3);"
+          stopat="$(sql "SET NOCOUNT ON; WAITFOR DELAY '00:00:02'; SELECT CONVERT(varchar(23),GETDATE(),126);" | tr -d '[:space:]')"
+          [[ "$stopat" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$ ]]
+          sql "USE drvo_pitr_ci; WAITFOR DELAY '00:00:02'; INSERT dbo.RecoveryProbe VALUES(4);"
+          sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log2.trn' WITH CHECKSUM;"
+          export RESTIC_REPOSITORY="$w/repo" RESTIC_PASSWORD_FILE="$w/password"
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          restic --no-cache init >/dev/null
+          for file in pitr-full.bak pitr-log1.trn pitr-log2.trn; do
+            sql "RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/$file' WITH CHECKSUM;"
+            docker cp "$SQL_CONTAINER:/var/opt/mssql/data/$file" "$w/$file"
+            digest=$(sha256sum "$w/$file" | cut -d ' ' -f1)
+            snapshot=$(restic --no-cache backup --json --tag synthetic-pitr "$w/$file" | jq -er 'select(.message_type=="summary") | .snapshot_id')
+            restic --no-cache dump "$snapshot" "$w/$file" > "$w/recovered"
+            test "$(sha256sum "$w/recovered" | cut -d ' ' -f1)" = "$digest"
+            docker cp "$w/recovered" "$SQL_CONTAINER:/var/opt/mssql/data/restored-$file"
+            docker exec -u 0 "$SQL_CONTAINER" chown mssql "/var/opt/mssql/data/restored-$file"
+            rm -- "$w/$file" "$w/recovered"
+          done
+          sql "IF DB_ID(N'drvo_pitr_restored_ci') IS NOT NULL THROW 51001,'Restore target exists',1; RESTORE DATABASE drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-full.bak' WITH NORECOVERY,CHECKSUM,MOVE N'drvo_pitr_ci' TO N'/var/opt/mssql/data/pitr-recovered.mdf',MOVE N'drvo_pitr_ci_log' TO N'/var/opt/mssql/data/pitr-recovered.ldf';"
+          sql "RESTORE LOG drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-log1.trn' WITH NORECOVERY,CHECKSUM;"
+          sql "RESTORE LOG drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-log2.trn' WITH RECOVERY,CHECKSUM,STOPAT=N'$stopat';"
+          sql "DBCC CHECKDB(N'drvo_pitr_restored_ci') WITH NO_INFOMSGS,ALL_ERRORMSGS;"
+          sql "USE drvo_pitr_restored_ci; IF (SELECT COUNT(*) FROM dbo.RecoveryProbe) <> 3 OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=1) OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=2) OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=3) OR EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=4) THROW 51002,'Point-in-time data mismatch',1;"
+          echo "PASS: synthetic full plus two log backups, encrypted readback, STOPAT and CHECKDB; drill elapsed=$((SECONDS-started))s."
