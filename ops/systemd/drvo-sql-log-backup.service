@@ -2,6 +2,7 @@
 Description=DRVO verified SQL transaction log backup (explicit operator activation)
 After=network-online.target
 Wants=network-online.target
+OnFailure=drvo-recovery-alert@%n.service
 [Service]
 Type=oneshot
 User=root
