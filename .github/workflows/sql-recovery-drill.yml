@@ -136,8 +136,8 @@ jobs:
               export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
               tool=/opt/mssql-tools18/bin/sqlcmd
               if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
-              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -h -1 -W -Q "$1"
-            ' _ "$1"
+              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -h -1 -W -d "$2" -Q "$1"
+            ' _ "$1" "${2:-master}"
           }
           started=$SECONDS
           sql "CREATE DATABASE drvo_pitr_ci;"
@@ -146,7 +146,7 @@ jobs:
           sql "BACKUP DATABASE drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-full.bak' WITH CHECKSUM;"
           baseline="$(sql "SET NOCOUNT ON; SELECT CONVERT(varchar(36),backup_set_uuid) FROM msdb.dbo.backupset WHERE database_name=N'drvo_pitr_ci' AND type='D';" | tr -d '[:space:]')"
           [[ "$baseline" =~ ^[a-fA-F0-9-]{36}$ ]]
-          chain="$(sql "USE drvo_pitr_ci; SET NOCOUNT ON; SELECT CASE WHEN s.recovery_model_desc = N'FULL' AND EXISTS(SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name=DB_NAME() AND b.backup_set_uuid=CONVERT(uniqueidentifier,N'$baseline') AND b.type='D' AND b.is_copy_only=0 AND b.is_damaged=0 AND b.has_backup_checksums=1 AND b.backup_finish_date IS NOT NULL AND b.backup_size>0 AND b.last_recovery_fork_guid=d.recovery_fork_guid) THEN 1 ELSE 0 END FROM sys.database_recovery_status d JOIN sys.databases s ON s.database_id=d.database_id WHERE d.database_id=DB_ID();" | tr -d '[:space:]')"
+          chain="$(sql "SET NOCOUNT ON; SELECT CASE WHEN s.recovery_model_desc = N'FULL' AND EXISTS(SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name=DB_NAME() AND b.backup_set_uuid=CONVERT(uniqueidentifier,N'$baseline') AND b.type='D' AND b.is_copy_only=0 AND b.is_damaged=0 AND b.has_backup_checksums=1 AND b.backup_finish_date IS NOT NULL AND b.backup_size>0 AND b.last_recovery_fork_guid=d.recovery_fork_guid) THEN 1 ELSE 0 END FROM sys.database_recovery_status d JOIN sys.databases s ON s.database_id=d.database_id WHERE d.database_id=DB_ID();" drvo_pitr_ci | tr -d '[:space:]')"
           test "$chain" = 1
           sql "USE drvo_pitr_ci; INSERT dbo.RecoveryProbe VALUES(2);"
           sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log1.trn' WITH CHECKSUM;"
