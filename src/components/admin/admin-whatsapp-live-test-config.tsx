@@ -45,7 +45,10 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
         if (!controller.signal.aborted) setLoading(false);
       }
     })();
-    async function verifyIdentity() {
+    return () => controller.abort();
+  }, [reload]);
+
+  async function verifyIdentity() {
     const account = accounts.find(item => item.channelConnectionId === selected);
     if (!config?.phone || !account || checking || saving || phone.trim() !== config.phone) return;
     setChecking(true); setError(""); setPreflight(null);
@@ -65,11 +68,8 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
     finally { setChecking(false); }
   }
 
-  return () => controller.abort();
-  }, [reload]);
-
   async function save() {
-    if (!config || saving) return;
+    if (!config || saving || checking) return;
     const normalized = phone.trim() ? normalizeLiveTestPhone(phone) : null;
     if (phone.trim() && !normalized) { setError("اكتب رقم موبايل مصري أو رقم دولي صحيح."); return; }
     setSaving(true); setError(""); setSaved(false); setPreflight(null);
