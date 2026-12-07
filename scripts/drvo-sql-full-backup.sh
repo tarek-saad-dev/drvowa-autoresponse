@@ -103,7 +103,8 @@ if [[ "$mode" == log ]]; then
   step=verified-receipt-publication
   # The remote readback matched this exact local backup; parse its real header.
   # Do not publish from SQL history alone, and do not delete on publication failure.
-  sql_run "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'$file';" header 2>/dev/null |
+  header="$(sql_run "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'$file';" header 2>/dev/null)"
+  printf '%s\n' "$header" |
     (unset SQLCMDPASSWORD; node "$receipt_tool" publish "$db_guid" "$fork" "$snapshot" "$local_hash")
 fi
 # Only remove the exact staging artifact created by this successful run.
