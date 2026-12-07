@@ -36,6 +36,7 @@ describe("isolated release pointer transaction",()=>{
  it("never reports rollback success without positive verification",async()=>{
   const root=fixture();let calls=0;
   await expect(transactReleasePointer({root,expected:a,candidate:b,restartAndCheck:async()=>++calls===1})).rejects.toThrow("ROLLBACK_UNVERIFIED_OPERATOR_REQUIRED");
+  expect(fs.existsSync(path.join(root,".release-switch.lock"))).toBe(true);
  });
  it("blocks unverified baseline and stale lock before switch",async()=>{
   const root=fixture();

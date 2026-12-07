@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Isolated release staging guards (synthetic only)
+        run: bash tests/ops/isolated-release-stage.sh
       - name: Install dependencies
         run: npm ci
       - name: Typecheck

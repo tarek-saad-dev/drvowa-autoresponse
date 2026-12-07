@@ -43,6 +43,7 @@ export async function transactReleasePointer({root,expected,candidate,restartAnd
  // Stale lock after process death is deliberately not auto-removed.
  const lock=path.join(root,".release-switch.lock");
  const fd=fs.openSync(lock,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL,0o600);
+ let needsReview=false;
  try{
   verifyRelease(root,expected);verifyRelease(root,candidate);
   if(current(root)!==expected)throw Error("RELEASE_POINTER_CHANGED");
@@ -53,16 +54,18 @@ export async function transactReleasePointer({root,expected,candidate,restartAnd
    if(current(root)!==candidate)throw Error("RELEASE_POINTER_CHANGED");
    return {status:"CANDIDATE_VERIFIED",active:candidate,rollback:expected};
   }catch{
+   needsReview=true;
    // Check actual pointer even if rename succeeded but directory fsync failed.
    if(current(root)===candidate){
     try{
      switchTo(root,candidate,expected);
      if(await restartAndCheck(expected,{phase:"rollback",restart:true})!==true||current(root)!==expected)throw Error("ROLLBACK_UNVERIFIED");
     }catch{throw Error("ROLLBACK_UNVERIFIED_OPERATOR_REQUIRED");}
+    needsReview=false;
     throw Error("CANDIDATE_FAILED_ROLLBACK_VERIFIED");
    }
    // Do not clobber another operator's pointer.
    throw Error("SWITCH_UNVERIFIED_OPERATOR_REQUIRED");
   }
- }finally{fs.closeSync(fd);fs.unlinkSync(lock);}
+ }finally{fs.closeSync(fd);if(!needsReview)fs.unlinkSync(lock); }
 }
