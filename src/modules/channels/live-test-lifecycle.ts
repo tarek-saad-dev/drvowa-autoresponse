@@ -14,8 +14,10 @@ import { dispatchLiveTestProbe,refreshLiveTestOutboundDelivery } from "./live-te
 import { refreshLiveTestReplyDelivery } from "./live-test-reply-transport";
 import { resolveControlledLiveTestPilot,unlimitedPilotEntitlement } from "./live-test-pilot-policy";
 
-export function isLiveTestPilotAvailable(businessId:string):boolean{
- return resolveControlledLiveTestPilot(process.env,businessId)!==null;
+export async function isLiveTestPilotAvailable(businessId:string):Promise<boolean>{
+ if(!resolveControlledLiveTestPilot(process.env,businessId))return false;
+ const config=await getLiveTestConfig();
+ return config.enabled&&!!config.phone&&!!config.diagnosticChannelConnectionId;
 }
 function requirePilot(businessId:string):string{
  const key=resolveControlledLiveTestPilot(process.env,businessId);
@@ -32,9 +34,9 @@ async function context(businessId:string){
  const [config,found,diag]=await Promise.all([
   getLiveTestConfig(),findWhatsAppConnection({businessId}),resolveChannelByExternalAccountKey(diagKey)
  ]);
- if(!config.phone||!found?.externalAccountKey||!found.isActive||found.status!=="ACTIVE"
+ if(!config.enabled||!config.phone||!found?.externalAccountKey||!found.isActive||found.status!=="ACTIVE"
   ||!diag?.isActive||diag.status!=="ACTIVE"||diag.externalAccountKey!==diagKey
-  ||diag.businessId===businessId||found.externalAccountKey===diagKey)throw new ConflictError("حساب الاختبار غير جاهز.");
+  ||diag.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId||diag.businessId===businessId||found.externalAccountKey===diagKey)throw new ConflictError("حساب الاختبار غير جاهز.");
  const [customerStatus,diagnosticStatus,customerConnection,setting,diagSetting,customerPlan,diagPlan]=await Promise.all([
   getAccountStatus(found.externalAccountKey),getAccountStatus(diagKey),resolveChannelByExternalAccountKey(found.externalAccountKey),
   getChannelAiSettingByConnection({businessId,channelConnectionId:found.channelConnectionId}),

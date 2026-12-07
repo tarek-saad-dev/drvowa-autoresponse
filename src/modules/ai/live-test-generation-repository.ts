@@ -12,7 +12,7 @@ export async function claimNextLiveTestGeneration():Promise<LiveTestGenerationJo
   const result=await query<{ChallengeJson:string;EvidenceJson:string}>(`
     ;WITH candidate AS (
       SELECT TOP(1) a.Token FROM dbo.TblWhatsAppLiveTestAttempt a WITH (UPDLOCK,ROWLOCK)
-      JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+      JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
       WHERE a.ExpiresAtUtc>DATEADD(second,15,SYSUTCDATETIME())
         AND a.AiGenerationJobID IS NULL
         AND JSON_VALUE(a.EvidenceJson,'$.customerReceive.ingestedMessageId') IS NOT NULL
@@ -38,7 +38,7 @@ export async function finishLiveTestGeneration(job:LiveTestGenerationJob,outcome
       AiGeneratedModel=@model,AiGeneratedReply=@reply,AiGenerationError=@error,
       AiGenerationAgentID=@agentId,AiGenerationEnabledAtUtc=@enabledAt
     OUTPUT inserted.Token
-    FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+    FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
     WHERE a.Token=@token AND a.BusinessID=@businessId AND a.AiGenerationJobID=@jobId
       AND a.AiGenerationStatus='PROCESSING' AND a.ExpiresAtUtc>SYSUTCDATETIME()`,
     [{name:"token",type:sql.Char(48),value:job.challenge.token},

@@ -38,7 +38,7 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
         const res = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw new Error("load");
         const data = await res.json() as LiveTestConfig;
-        if (!controller.signal.aborted) { setConfig(data); setPhone(data.phone ?? ""); }
+        if (!controller.signal.aborted) { setConfig(data); setPhone(data.phone ?? ""); setSelected(data.diagnosticChannelConnectionId??""); }
       } catch {
         if (!controller.signal.aborted) setError("تعذر تحميل إعدادات الاختبار. حاول مرة تانية.");
       } finally {
@@ -90,6 +90,20 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
     finally { setSaving(false); }
   }
 
+  async function toggleActivation(enabled:boolean){
+    if(!config||saving||checking)return;
+    const account=accounts.find(item=>item.channelConnectionId===selected);
+    if(enabled&&(!account||preflight!=="IDENTITY_MATCHED"||phone.trim()!==config.phone))return;
+    setSaving(true);setError("");setSaved(false);
+    try{
+      const body=enabled?{enabled:true,revision:config.revision,businessId:account!.businessId,channelConnectionId:account!.channelConnectionId}:{enabled:false,revision:config.revision};
+      const res=await fetch(endpoint,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(res.status===409){setError("تعذر التفعيل: راجع اعتماد الحساب وإعدادات السيرفر، أو أعد تحميل الإعدادات.");setPreflight(null);return;}
+      if(!res.ok)throw new Error("activation");
+      const data=await res.json() as LiveTestConfig;
+      setConfig(data);setPhone(data.phone??"");setPreflight(null);setSaved(true);
+    }catch{setError("تعذر تحديث حالة الاختبار.");}finally{setSaving(false);}
+  }
   return (
     <section dir="rtl" className="rounded-2xl border border-border bg-card p-5 space-y-4" aria-labelledby="live-test-config-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,7 +111,7 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
           <h3 id="live-test-config-title" className="text-base font-bold">اختبار جاهزية واتساب</h3>
           <p className="mt-1 text-sm text-muted-foreground">رقم DRVO المركزي لاختبارات الإرسال والاستقبال والرد التلقائي.</p>
         </div>
-        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">الاختبارات غير مفعلة</span>
+        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{config?.enabled?"التشغيل التجريبي مفعّل في الإعدادات":"الاختبارات غير مفعلة"}</span>
       </div>
       {loading ? <p role="status" className="text-sm text-muted-foreground">جاري تحميل الإعدادات...</p> : config ? (
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -110,7 +124,7 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
             <Button type="submit" loading={saving} disabled={checking || phone.trim() === (config.phone ?? "")}>حفظ الرقم</Button>
           </div>
           <p className="text-xs text-muted-foreground">حفظ الرقم لا يرسل رسائل ولا يغير أي جلسة واتساب. اترك الحقل فارغًا لإزالة الرقم.</p>
-          <p className="text-xs text-muted-foreground">التفعيل متوقف حتى يتم التحقق من ملكية الرقم وعزل حركة الاختبارات عن المحادثات العادية.</p>
+          <p className="text-xs text-muted-foreground">تغيير الرقم يوقف التفعيل الحالي. التشغيل مقصور على النشاط التجريبي المعتمد من السيرفر.</p>
           <div className="space-y-2 border-t border-border pt-3">
             <label htmlFor="live-test-account" className="block text-sm font-medium">الحساب المرتبط برقم الاختبار</label>
             <div className="flex flex-wrap gap-2">
@@ -127,11 +141,13 @@ export function AdminWhatsAppLiveTestConfig({ accounts }: { accounts: Account[] 
             </div>
             {preflight && <p role="status" className="text-sm text-muted-foreground">{preflightCopy[preflight]}</p>}
             <p className="text-xs text-muted-foreground">فحص الهوية فقط، بدون إرسال رسائل أو تغيير إعدادات الحساب.</p>
+            <div className="flex flex-wrap gap-2"><Button variant={config.enabled?"outline":"primary"} disabled={saving||checking||(!config.enabled&&(preflight!=="IDENTITY_MATCHED"||phone.trim()!==config.phone))} onClick={()=>void toggleActivation(!config.enabled)}>{config.enabled?"إيقاف الاختبارات":"تفعيل الاختبار التجريبي"}</Button></div>
+            <p className="text-xs text-muted-foreground">التفعيل يتطلب اعتمادًا منفصلًا على السيرفر. لا يبدأ إرسال الرسائل تلقائيًا.</p>
           </div>
         </form>
       ) : <Button variant="outline" onClick={() => { setLoading(true); setError(""); setReload(n => n + 1); }}>إعادة تحميل الإعدادات</Button>}
       {error && <p role="alert" className="text-sm text-warning">{error}</p>}
-      {saved && <p role="status" className="text-sm text-success">تم حفظ الإعدادات. الاختبارات لسه غير مفعلة.</p>}
+      {saved && <p role="status" className="text-sm text-success">تم حفظ الإعدادات.</p>}
     </section>
   );
 }

@@ -20,7 +20,7 @@ export async function GET(){
  try{
   const {businessId,user}=await requireApiBusiness();
   await requireBusinessRole(user.userId,businessId,["OWNER"]);
-  return response({available:isLiveTestPilotAvailable(businessId)});
+  return response({available:await isLiveTestPilotAvailable(businessId)});
  }catch(error){return handleApiError(error);}
 }
 export async function POST(request:Request){

@@ -113,10 +113,10 @@ export function WhatsAppLiveTest({state}:{state:string|null}){
   async function tick(){
    if(stopped)return;
    if(Date.now()>=deadline.current){
-    setAttempt(v=>v?.attemptId===attemptId&&v.state==="running"?{...v,state:"expired",reply:null}:v);
+    setAttempt(v=>v!==null&&v.attemptId===attemptId&&v.state==="running"?{...v,state:"expired",reply:null}:v);
     return;
    }
-   if(!shouldPollLiveTest({open,ready,visible:!document.hidden,paused,state:attemptState,now:Date.now(),deadline:deadline.current})||request.current){schedule();return;}
+   if(!shouldPollLiveTest({open,ready,visible:!document.hidden,paused,state:attemptState??null,now:Date.now(),deadline:deadline.current})||request.current){schedule();return;}
    controller=new AbortController();request.current=controller;
    try{
     const result=await post({action:"advance",attemptId:attemptId!},controller);

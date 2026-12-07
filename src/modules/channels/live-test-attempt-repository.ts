@@ -47,7 +47,7 @@ export async function createLiveTestAttempt(challenge: LiveTestChallenge): Promi
       OUTPUT inserted.PublicID,inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
       SELECT @token,@businessId,@channelId,@configRevision,@challenge,@created,@expires
       FROM dbo.TblWhatsAppLiveTestConfig WITH (UPDLOCK,HOLDLOCK)
-      WHERE ConfigID=1 AND Revision=@configRevision AND PhoneE164=@phone AND @expires>SYSUTCDATETIME()`,
+      WHERE ConfigID=1 AND Enabled=1 AND Revision=@configRevision AND PhoneE164=@phone AND @expires>SYSUTCDATETIME()`,
       [tokenInput(challenge.token),businessInput(challenge.businessId),
        {name:"channelId",type:sql.UniqueIdentifier,value:challenge.channelConnectionId},
        {name:"configRevision",type:sql.Int,value:challenge.configRevision},
@@ -74,7 +74,7 @@ export async function findActiveLiveTestAttempt(token:string):Promise<LiveTestAt
   if(!/^[a-f0-9]{48}$/.test(token))return null;
   const result=await query<AttemptRow>(
     `SELECT ${projection} FROM dbo.TblWhatsAppLiveTestAttempt a
-     JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+     JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
      WHERE a.Token=@token AND a.ExpiresAtUtc>SYSUTCDATETIME()`,[tokenInput(token)]);
   return map(result.recordset[0]);
 }
@@ -85,7 +85,7 @@ export async function claimLiveTestSend(attempt:LiveTestAttempt,direction:"outbo
   const result=await query<AttemptRow>(
     `UPDATE a SET ${column}=SYSUTCDATETIME(),Revision=a.Revision+1
      OUTPUT inserted.PublicID,inserted.ChallengeJson,inserted.EvidenceJson,inserted.Revision,inserted.OutboundClaimedAtUtc,inserted.InboundClaimedAtUtc
-     FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+     FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
      WHERE a.Token=@token AND a.BusinessID=@businessId AND a.Revision=@revision
        AND a.ExpiresAtUtc>SYSUTCDATETIME() AND a.${column} IS NULL`,
     [tokenInput(attempt.challenge.token),businessInput(attempt.challenge.businessId),revisionInput(attempt.revision)]);
@@ -98,7 +98,7 @@ export async function saveLiveTestEvidence(attempt:LiveTestAttempt,evidence:Live
   if(json.length>12000)throw new Error("LIVE_TEST_EVIDENCE_TOO_LARGE");
   const result=await query<{Revision:number}>(
     `UPDATE a SET EvidenceJson=@evidence,Revision=a.Revision+1 OUTPUT inserted.Revision
-      FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+      FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
       WHERE a.Token=@token AND a.BusinessID=@businessId AND a.Revision=@revision AND a.ExpiresAtUtc>SYSUTCDATETIME()`,
     [tokenInput(attempt.challenge.token),businessInput(attempt.challenge.businessId),revisionInput(attempt.revision),
      {name:"evidence",type:sql.NVarChar(sql.MAX),value:json}]);

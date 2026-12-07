@@ -3,6 +3,7 @@ import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
 import { getChannelConnection } from "@/modules/channels/repository";
 import { getAccountStatus } from "@/modules/channels/runtime-client";
 import { dispatchGeneratedLiveTestReply } from "@/modules/channels/live-test-reply-transport";
+import { unlimitedPilotEntitlement,resolveControlledLiveTestPilot } from "@/modules/channels/live-test-pilot-policy";
 import { getLiveTestConfig } from "@/modules/channels/live-test-config";
 import { blocksAiContact } from "@/modules/messaging/private-contact-service";
 import { isEscalationOwnerPhone } from "@/modules/escalations/service";
@@ -26,6 +27,7 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
   const c=job.challenge, e=job.evidence;
   const blocked=(code:string)=>finishLiveTestGeneration(job,{status:"BLOCKED",code});
   try{
+    if(resolveControlledLiveTestPilot(process.env,c.businessId)!==c.diagnostic.accountKey){await blocked("PILOT_DISABLED");return;}
     if(!canGenerateLiveTestReply(c,e,Date.now())){await blocked("INBOUND_NOT_VERIFIED");return;}
     const [config,connection,setting,customer,diagnostic]=await Promise.all([
       getLiveTestConfig(),getChannelConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId}),
@@ -36,7 +38,7 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
       && actual.accountKey===expected.accountKey && actual.lastConnectedAt===expected.connectedAt
       && typeof actual.linkedPhone==="string" && /^\+?[1-9]\d{7,14}$/.test(actual.linkedPhone)
       && "+"+actual.linkedPhone.replace(/^\+/,"")===expected.phone;
-    if(config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
+    if(!config.enabled||config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
       || !connection?.isActive || connection.status!=="ACTIVE" || connection.externalAccountKey!==c.customer.accountKey
       || !same(customer,c.customer) || !same(diagnostic,c.diagnostic)){await blocked("SESSION_CHANGED");return;}
     if(!setting?.autoReplyEnabled || !setting.enabledAtUtc || e.customerReceive!.at<setting.enabledAtUtc.getTime()
@@ -50,15 +52,14 @@ export async function processNextLiveTestGeneration(provider?:AiReplyProvider):P
     const agent=await getAgent({businessId:c.businessId,agentId:setting.agentId});
     if(!agent.isActive){await blocked("AGENT_NOT_AVAILABLE");return;}
     const snap=await getEntitlementSnapshot(c.businessId);
-    if(!snap.canAct || !snap.plan || (snap.plan.monthlyAiReplies!==null && snap.aiUsed>=snap.plan.monthlyAiReplies)
-      || (snap.plan.monthlyWhatsAppOutbound!==null && snap.whatsappOutboundUsed>=snap.plan.monthlyWhatsAppOutbound)){
+    if(!unlimitedPilotEntitlement(snap)){
       await blocked("ENTITLEMENT_BLOCKED");return;
     }
     const recentMessages=[{messageId:e.customerReceive!.ingestedMessageId!,direction:"INBOUND" as const,textContent:LIVE_TEST_AI_QUESTION,createdAtUtc:new Date(e.customerReceive!.at)}];
     const knowledge=selectRelevantKnowledge({items:await listItems({businessId:c.businessId,includeInactive:false}),recentMessages,maxChars:MAX_KNOWLEDGE_CHARS});
     const latest=await getLiveTestConfig();
     const liveSetting=await getChannelAiSettingByConnection({businessId:c.businessId,channelConnectionId:c.channelConnectionId});
-    if(latest.revision!==c.configRevision || !liveSetting?.autoReplyEnabled || liveSetting.agentId!==setting.agentId
+    if(!latest.enabled||latest.revision!==c.configRevision || !liveSetting?.autoReplyEnabled || liveSetting.agentId!==setting.agentId
       || liveSetting.enabledAtUtc?.getTime()!==setting.enabledAtUtc.getTime()
       || Date.now()+10_000>=c.expiresAt || await blocksAiContact(c.businessId,peer,new Date(e.customerReceive!.at))){
       await blocked("CONFIG_CHANGED_OR_EXPIRED");return;

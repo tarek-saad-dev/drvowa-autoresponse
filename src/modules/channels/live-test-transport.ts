@@ -18,7 +18,7 @@ export async function dispatchLiveTestProbe(attempt: LiveTestAttempt, direction:
     && typeof actual.linkedPhone==="string"
     && /^\+?[1-9]\d{7,14}$/.test(actual.linkedPhone)
     && "+"+actual.linkedPhone.replace(/^\+/,"")===expected.phone;
-  if(config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
+  if(!config.enabled||config.revision!==c.configRevision || config.phone!==c.diagnostic.phone
     || !same(customer,c.customer) || !same(diagnostic,c.diagnostic)
     || Date.now()>=c.expiresAt) throw new ConflictError("LIVE_TEST_SESSION_CHANGED");
   const claimed=await claimLiveTestSend(attempt,direction);

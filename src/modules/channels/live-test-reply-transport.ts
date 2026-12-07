@@ -2,6 +2,7 @@ import { getLiveTestConfig } from "./live-test-config";
 import { getAccountStatus,sendAccountMessage,getAccountDeliveryEvidence } from "./runtime-client";
 import { getChannelConnection } from "./repository";
 import { getChannelAiSettingByConnection } from "@/modules/ai/settings-repository";
+import { unlimitedPilotEntitlement,resolveControlledLiveTestPilot } from "./live-test-pilot-policy";
 import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
 import { getAgent } from "@/modules/agents/service";
 import { blocksAiContact,blocksPrivateContact } from "@/modules/messaging/private-contact-service";
@@ -18,6 +19,7 @@ export async function dispatchGeneratedLiveTestReply(businessId:string,token:str
   const claim=await claimLiveTestReply(businessId,token,jobId);
   if(!claim)return false;
   const c=claim.challenge;
+  if(resolveControlledLiveTestPilot(process.env,businessId)!==c.diagnostic.accountKey)return false;
   const [config,customer,diagnostic,connection,diagConnection,setting,snap]=await Promise.all([
     getLiveTestConfig(),getAccountStatus(c.customer.accountKey),getAccountStatus(c.diagnostic.accountKey),
     getChannelConnection({businessId,channelConnectionId:c.channelConnectionId}),
@@ -28,14 +30,13 @@ export async function dispatchGeneratedLiveTestReply(businessId:string,token:str
     &&actual.accountKey===expected.accountKey&&actual.lastConnectedAt===expected.connectedAt
     &&typeof actual.linkedPhone==="string"&&/^\+?[1-9]\d{7,14}$/.test(actual.linkedPhone)
     &&"+"+actual.linkedPhone.replace(/^\+/,"")===expected.phone;
-  if(config.revision!==c.configRevision||config.phone!==c.diagnostic.phone||!same(customer,c.customer)||!same(diagnostic,c.diagnostic)
+  if(!config.enabled||config.revision!==c.configRevision||config.phone!==c.diagnostic.phone||!same(customer,c.customer)||!same(diagnostic,c.diagnostic)
     ||!connection?.isActive||connection.status!=="ACTIVE"||connection.externalAccountKey!==c.customer.accountKey
-    ||!diagConnection?.isActive||diagConnection.status!=="ACTIVE"
+    ||!diagConnection?.isActive||diagConnection.status!=="ACTIVE"||diagConnection.channelConnectionId.toLowerCase()!==config.diagnosticChannelConnectionId
     ||connection.whatsappResetAtUtc&&connection.whatsappResetAtUtc.getTime()>c.startedAt
     ||diagConnection.whatsappResetAtUtc&&diagConnection.whatsappResetAtUtc.getTime()>c.startedAt
     ||!setting?.autoReplyEnabled||setting.agentId!==claim.agentId||setting.enabledAtUtc?.getTime()!==claim.enabledAt
-    ||!snap.canAct||!snap.plan||(snap.plan.monthlyAiReplies!==null&&snap.aiUsed>=snap.plan.monthlyAiReplies)
-    ||(snap.plan.monthlyWhatsAppOutbound!==null&&snap.whatsappOutboundUsed>=snap.plan.monthlyWhatsAppOutbound))return false;
+    ||!unlimitedPilotEntitlement(snap))return false;
   const [agent,diagSetting,privateAi,privateDiagnostic,owner]=await Promise.all([
     getAgent({businessId,agentId:claim.agentId}),
     getChannelAiSettingByConnection({businessId:diagConnection.businessId,channelConnectionId:diagConnection.channelConnectionId}),
@@ -45,7 +46,7 @@ export async function dispatchGeneratedLiveTestReply(businessId:string,token:str
   ]);
   if(!agent.isActive||diagSetting?.autoReplyEnabled||privateAi||privateDiagnostic||owner||Date.now()+10_000>=c.expiresAt)return false;
   const latest=await getLiveTestConfig();
-  if(latest.revision!==c.configRevision||Date.now()+10_000>=c.expiresAt)return false;
+  if(!latest.enabled||latest.revision!==c.configRevision||Date.now()+10_000>=c.expiresAt)return false;
   const sent=await sendAccountMessage({accountKey:c.customer.accountKey,phone:c.diagnostic.phone.slice(1),
     message:liveTestReplyEnvelope(c.token,claim.text),idempotencyKey:"live-test:"+c.token+":ai-reply"});
   if(!sent.success||!sent.messageId?.trim())return false;

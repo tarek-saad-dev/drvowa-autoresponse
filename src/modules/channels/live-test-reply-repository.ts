@@ -21,7 +21,7 @@ export async function claimLiveTestReply(businessId:string,token:string,jobId:st
     UPDATE a SET AiReplyClaimedAtUtc=SYSUTCDATETIME()
     OUTPUT inserted.ChallengeJson,inserted.EvidenceJson,inserted.AiGenerationJobID,inserted.AiGeneratedAtUtc,inserted.AiGeneratedModel,
       inserted.AiGeneratedReply,inserted.AiReplyClaimedAtUtc,inserted.AiGenerationAgentID,inserted.AiGenerationEnabledAtUtc
-    FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Revision=a.ConfigRevision
+    FROM dbo.TblWhatsAppLiveTestAttempt a JOIN dbo.TblWhatsAppLiveTestConfig c ON c.ConfigID=1 AND c.Enabled=1 AND c.Revision=a.ConfigRevision
     WHERE a.BusinessID=@businessId AND a.Token=@token AND a.AiGenerationJobID=@jobId
       AND a.AiGenerationStatus='GENERATED' AND a.AiReplyClaimedAtUtc IS NULL
       AND a.ExpiresAtUtc>DATEADD(second,10,SYSUTCDATETIME())
