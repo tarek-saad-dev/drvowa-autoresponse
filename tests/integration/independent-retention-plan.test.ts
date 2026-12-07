@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {afterAll,describe,expect,it} from "vitest";
 import {closePool,query,sql} from "@/lib/db";
 import {getIndependentRetentionPlan,saveIndependentRetentionPlan,previewSavedPlanPreflight} from "@/modules/messaging/independent-retention-plan";
+import {previewExpirationBatch} from "@/modules/messaging/expiration-batch-preview";
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&/test|isolated/i.test(process.env.DB_NAME??"");
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
 async function seed(){
@@ -35,5 +36,17 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
   const msg=await query<{TextContent:string;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
   expect(msg.recordset[0]).toEqual({TextContent:"fixture",PrivacyPurgedAtUtc:null});
   expect(await saveIndependentRetentionPlan(b.business,{textDays:90,mediaDays:30})).toMatchObject({textDays:90,mediaDays:30,legacyAutomaticConfigured:false});
+ },30000);
+
+ it("previews bounded expiration and blocks unresolved outbound and shared media without mutation",async()=>{
+  const a=await seed(),b=await seed();
+  expect(await previewExpirationBatch(a.business)).toMatchObject({sampledRows:0,authorizedRows:0,activationAllowed:false});
+  await saveIndependentRetentionPlan(a.business,{textDays:30,mediaDays:30});
+  await query("UPDATE dbo.TblMessage SET Direction=N'OUTBOUND',MediaStorageKey=@key,MediaSizeBytes=8 WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message),{name:"key",type:sql.NVarChar(128),value:"a".repeat(64)}]);
+  await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=8 WHERE BusinessID=@business AND MessageID=@message",[uuid("business",b.business),uuid("message",b.message),{name:"key",type:sql.NVarChar(128),value:"a".repeat(64)}]);
+  expect(await previewExpirationBatch(a.business)).toMatchObject({sampledRows:1,textCandidates:1,mediaCandidates:1,unresolvedOutboundRows:1,sharedMediaRows:1,blockedRows:1,authorizedRows:0,activationAllowed:false});
+  expect(await previewExpirationBatch(b.business)).toMatchObject({sampledRows:0});
+  const retained=await query<{TextContent:string;MediaStorageKey:string;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message)]);
+  expect(retained.recordset[0]).toEqual({TextContent:"fixture",MediaStorageKey:"a".repeat(64),PrivacyPurgedAtUtc:null});
  },30000);
 });
