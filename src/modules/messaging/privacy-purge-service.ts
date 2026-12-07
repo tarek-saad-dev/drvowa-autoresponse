@@ -55,7 +55,7 @@ async function purgeBatch(businessId:string,target:PurgeTarget,online:boolean){
  DELETE p FROM dbo.TblPulseSignal p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  DELETE p FROM dbo.TblPulseMessageScan p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  UPDATE j SET GeneratedReplyText=NULL FROM dbo.TblAiReplyJob j JOIN @ids i ON i.MessageID=j.TriggerMessageID WHERE j.BusinessID=@businessId;
- UPDATE m SET TextContent=NULL,ContentType=N'UNKNOWN',MediaMimeType=NULL,MediaFileName=NULL,MediaSizeBytes=NULL,MediaStorageKey=NULL,
+ UPDATE m SET TextContent=NULL,ContentType=N'UNKNOWN',MediaMimeType=NULL,MediaFileName=NULL,MediaSizeBytes=NULL,MediaStorageKey=NULL,MediaSha256=NULL,MediaStoredAtUtc=NULL,
  QuotedProviderMessageID=NULL,ActorName=NULL,PrivacyPurgedAtUtc=SYSUTCDATETIME()
  FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID WHERE m.BusinessID=@businessId;
  SELECT COUNT(1) Purged FROM @ids;
