@@ -1,5 +1,5 @@
 // Operator-owned bounded chain catalogue. Never makes a restore attestation.
-import { constants, openSync, closeSync, fstatSync, lstatSync, readSync, writeFileSync, fsyncSync, renameSync, unlinkSync } from "node:fs";
+import { constants, openSync, closeSync, fstatSync, lstatSync, readSync, writeFileSync, fsyncSync, fchownSync, fchmodSync, renameSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -38,6 +38,8 @@ export function appendReceipt(c,receipt,expected){
   checkCatalogue(c,expected);
   requireOk(receipt&&uuid(receipt.backupUuid)&&hex(receipt.snapshotId)&&hex(receipt.sha256)&&lsn(receipt.firstLsn)&&lsn(receipt.lastLsn)&&BigInt(receipt.lastLsn)>BigInt(receipt.firstLsn)&&receipt.fork===expected.fork&&receipt.offsiteReadback===true&&receipt.headerVerified===true&&typeof receipt.verifiedAtUtc==="string"&&receipt.verifiedAtUtc.endsWith("Z")&&Number.isFinite(Date.parse(receipt.verifiedAtUtc))&&Date.parse(receipt.verifiedAtUtc)<=Date.now(),"NEW_RECEIPT_INVALID");
   requireOk(!c.receipts.some(r=>r.backupUuid===receipt.backupUuid||r.snapshotId===receipt.snapshotId),"DUPLICATE_RECEIPT");
+  const head=c.receipts.reduce((max,r)=>BigInt(r.lastLsn)>max?BigInt(r.lastLsn):max,0n);
+  requireOk(BigInt(receipt.firstLsn)<=head&&BigInt(receipt.lastLsn)>head,"NEW_LOG_NOT_CONTIGUOUS");
   return {...c,receipts:[...c.receipts,receipt]};
 }
 function readCatalogue(){
@@ -79,12 +81,10 @@ function atomicWrite(value,original){
     // Preserve the original root-owned read permissions for the operator monitor.
     // Set permissions only after writing a complete record.
     writeFileSync(fd,raw);
+    fchownSync(fd,0,original.gid);
+    fchmodSync(fd,original.mode);
     fsyncSync(fd);
     closeSync(fd);fd=undefined;
-    const permission=spawnSync("chown",["0:"+original.gid,tmp],{stdio:"ignore"});
-    requireOk(permission.status===0,"CATALOGUE_GROUP");
-    const mode=spawnSync("chmod",[original.mode.toString(8),tmp],{stdio:"ignore"});
-    requireOk(mode.status===0,"CATALOGUE_MODE");
     renameSync(tmp,FILE);created=false;
     const dir=openSync(DIR,constants.O_RDONLY|constants.O_DIRECTORY);try{fsyncSync(dir);}finally{closeSync(dir);}
   }finally{if(fd!==undefined)closeSync(fd);if(created)unlinkSync(tmp);}
