@@ -17,6 +17,9 @@ on:
       - ".github/workflows/billing-sql-ci.yml"
       - "src/modules/messaging/**"
       - "tests/integration/whatsapp-privacy.test.ts"
+      - "tests/integration/whatsapp-live-test.test.ts"
+      - "src/modules/channels/live-test-*.ts"
+      - "src/modules/ai/live-test-*.ts"
   workflow_dispatch:
   workflow_call:
 
@@ -82,6 +85,8 @@ jobs:
         run: npx vitest run tests/integration/crm-phase1.test.ts tests/unit/crm-phone.test.ts tests/unit/crm-audience-ast.test.ts tests/unit/crm-audience-compiler.test.ts tests/unit/crm-audience-merge.test.ts tests/unit/crm-erp-sale-validity.test.ts
       - name: WhatsApp privacy SQL integration (synthetic tenants only)
         run: npx vitest run tests/integration/whatsapp-privacy.test.ts
+      - name: WhatsApp live readiness isolated SQL integration (no external sends)
+        run: npx vitest run tests/integration/whatsapp-live-test.test.ts
       - name: Workspace ownership transfer SQL integration (synthetic tenants only)
         run: npx vitest run tests/integration/ownership-transfer.test.ts
       - name: Verify refund safety and amount unit tests
