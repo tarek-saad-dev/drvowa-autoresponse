@@ -81,7 +81,7 @@ function PhonePairing() {
           <p dir="ltr" className="select-all font-mono text-2xl font-bold tracking-widest sm:text-3xl" aria-live="polite">{code.slice(0, 4)}-{code.slice(4)}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void copyCode()}>{copied ? "تم النسخ" : "نسخ الكود"}</Button>
-            <Button variant="ghost" size="sm" onClick={() => { if (timer.current) clearTimeout(timer.current); setCode(null); setCopied(false); }}>طلب كود جديد</Button>
+            <p className="self-center text-xs text-muted-foreground">لو الربط متمش، تقدر تطلب كود جديد بعد دقيقتين.</p>
           </div>
           <p className="text-xs text-muted-foreground">الكود ده لحسابك فقط. متشاركوش مع أي حد.</p>
         </div>
