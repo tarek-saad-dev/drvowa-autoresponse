@@ -162,11 +162,18 @@ jobs:
             export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
             tool=/opt/mssql-tools18/bin/sqlcmd
             if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
-            exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -d drvo_pitr_ci -h 1 -W -s "|" -w 65535 -Q "$1"
+            exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -d drvo_pitr_ci -h 1000 -W -s "|" -w 65535 -Q "$1"
           ' _ "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'/var/opt/mssql/data/pitr-log2.trn';" | node --input-type=module -e '
             import {readFileSync} from "node:fs";
             import {parseLogHeader} from "./scripts/recovery-receipt.mjs";
-            parseLogHeader(readFileSync(0,"utf8"),"drvo_pitr_ci",process.argv[1]);
+            const raw=readFileSync(0,"utf8");
+            try { parseLogHeader(raw,"drvo_pitr_ci",process.argv[1]); }
+            catch(error) {
+              // Synthetic data only. Report shape, never actual values.
+              const lines=raw.trim().split(/\r?\n/).filter(l=>l.trim());
+              console.error("Synthetic header shape",JSON.stringify({lines:lines.length,fields:lines[0]?.split("|").map(x=>x.trim()),fieldCounts:lines.map(l=>l.split("|").length)}));
+              throw error;
+            }
             console.log("PASS: real SQL transaction log header validated");
           ' "$fork"
           export RESTIC_REPOSITORY="$w/repo" RESTIC_PASSWORD_FILE="$w/password"
