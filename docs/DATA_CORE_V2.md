@@ -71,3 +71,7 @@ The combined SQL CI now exercises actual V7 receipt writes, exact provider ID an
 ## Recovery consolidation
 
 The reviewed #214 backup/recovery files are included in the unified draft candidate. Install/operate backup tools independently under the approved operator runbook before any app deployment; inclusion in source is not activation. The deploy gate now rejects removed/renamed applied migration files and any non-prefix ledger or unintended gap (048–089 are historically reserved in the repository). Existing no-DB paths remain unchanged. Do not deploy #214 separately as an application release. #25 runtime relay is opt-in and must remain disabled until app migration/endpoint and live test are verified. #23 checkpoint draft must be reconciled against current runtime main. The existing in-place npm ci/build deploy path still requires a verified, isolated release/rollback plan before production acceptance; CI cannot prove it.
+
+## Isolated release preparation
+
+See docs/DRVO_ISOLATED_RELEASE.md for the build-only staging command and tested pointer transaction foundation. Neither changes the live deployment path. The existing /api/health?ready=1 can return HTTP 200 with database down; positive JSON readiness is required. Host topology, externalized durable state, recovery proof and actual service rollback still require operator verification.
