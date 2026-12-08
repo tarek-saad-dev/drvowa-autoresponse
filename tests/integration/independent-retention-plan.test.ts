@@ -193,7 +193,7 @@ describe.runIf(isolated)("independent retention plan real SQL",()=>{
 
  it("plans only verified local media, skips legacy checksum gaps and isolates tenant scope",async()=>{
   const a=await seed(),b=await seed();
-  const k="d".repeat(64);
+  const k=a.message.replace(/-/g,"").repeat(2);
   await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaSizeBytes=8,MediaStorageBackend=N'LOCAL' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",a.business),uuid("message",a.message),{name:"key",type:sql.NVarChar(128),value:k}]);
   expect(await planMediaMigrationBatch(a.business)).toMatchObject({sampledRows:1,counts:{EVIDENCE_MISSING:1},candidates:[],copyAuthorized:false});
   expect(await planMediaMigrationBatch(b.business)).toMatchObject({sampledRows:0,candidates:[]});

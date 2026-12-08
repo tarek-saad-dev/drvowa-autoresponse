@@ -17,7 +17,7 @@ describe("bounded media migration plan",()=>{
   m.query.mockResolvedValue({recordset:Array.from({length:11},(_,i)=>({...row,MessageID:"11111111-1111-4111-8111-"+String(i).padStart(12,"0")}))});
   const result=await planMediaMigrationBatch(id);
   expect(result).toMatchObject({sampledRows:10,counts:{CANDIDATE_ONLY:10},nextAfter:"11111111-1111-4111-8111-000000000009",copyAuthorized:false,manifestSwitchAuthorized:false,sourceDeleteAuthorized:false});
-  const [q,p]=m.query.mock.calls[0];expect(q).toContain("TOP(11)");expect(q).toContain("m.BusinessID=@businessId");expect(q).toContain("MAXDOP 1");expect(q).not.toMatch(/\b(DELETE|UPDATE|INSERT|MERGE)\b/i);expect(p[0].value).toBe(id);
+  const [q,p]=m.query.mock.calls[0];expect(q).toContain("TOP(11)");expect(q).toContain("m.BusinessID=@businessId");expect(q).toContain("MAXDOP 1");expect(q).toContain("TRY_CONVERT(int,c.MediaSizeBytes)");expect(q).not.toMatch(/\b(DELETE|UPDATE|INSERT|MERGE)\b/i);expect(p[0].value).toBe(id);
   await expect(planMediaMigrationBatch(id,"invalid")).rejects.toThrow();expect(m.query).toHaveBeenCalledTimes(1);
  });
 });

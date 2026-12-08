@@ -26,7 +26,7 @@ export async function planMediaMigrationBatch(businessId:string,after:string|nul
    AND EXISTS(SELECT 1 FROM dbo.TblChannelConnection ch WHERE ch.BusinessID=m.BusinessID AND ch.ChannelConnectionID=m.ChannelConnectionID AND ch.Channel=N'WHATSAPP')
    ORDER BY m.MessageID
  )
- SELECT c.MessageID,c.MediaStorageKey,c.MediaStorageBackend,c.MediaSizeBytes,
+ SELECT c.MessageID,c.MediaStorageKey,c.MediaStorageBackend,TRY_CONVERT(int,c.MediaSizeBytes) MediaSizeBytes,
  LOWER(CONVERT(varchar(64),c.MediaSha256,2)) Digest,c.MediaStoredAtUtc,
  CASE WHEN EXISTS(SELECT 1 FROM dbo.VwPrivacyCurrentMessage m WHERE m.BusinessID=c.BusinessID AND m.MessageID=c.MessageID) THEN 1 ELSE 0 END [Current],
  CASE WHEN EXISTS(SELECT 1 FROM dbo.VwPrivacyVisibleConversation v WHERE v.BusinessID=c.BusinessID AND v.ConversationID=c.ConversationID) THEN 1 ELSE 0 END Visible,
