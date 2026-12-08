@@ -2,7 +2,8 @@ import {lstat,statfs} from "node:fs/promises";
 import {isAbsolute} from "node:path";
 import {collectDataHealth} from "@/modules/reliability/data-health";
 import {evaluateDataHealth} from "@/modules/reliability/data-health-policy";
-import {collectMediaInventory} from "@/modules/messaging/media-inventory-db";
+import {INTEGRITY_LIMIT,INTEGRITY_BYTE_BUDGET} from "@/modules/messaging/media-integrity-audit";
+import {collectMediaInventory,collectMediaIntegrity} from "@/modules/messaging/media-inventory-db";
 import {ConflictError} from "@/lib/tenancy/errors";
 
 export const ADMIN_MEDIA_SAMPLE_LIMIT=200;
@@ -42,5 +43,17 @@ export async function inspectInfrastructureMedia(){
   return {sampledAtUtc:new Date().toISOString(),sampleLimit:ADMIN_MEDIA_SAMPLE_LIMIT,
    status:inventory.rootState!=="AVAILABLE"?"UNAVAILABLE" as const:
     inventory.referenceSampleTruncated||inventory.directorySampleTruncated?"PARTIAL" as const:"SAMPLED" as const,inventory};
+ });
+}
+
+export async function inspectInfrastructureIntegrity(){
+ return exclusive(async()=>{
+  const scope={sampleLimit:INTEGRITY_LIMIT,byteBudget:INTEGRITY_BYTE_BUDGET,recoveryProof:"NOT_VERIFIED_BY_THIS_CHECK" as const};
+  if(!explicitRoot())return {...scope,sampledAtUtc:new Date().toISOString(),status:"UNAVAILABLE" as const,integrity:null};
+  const integrity=await collectMediaIntegrity(INTEGRITY_LIMIT);
+  return {...scope,sampledAtUtc:new Date().toISOString(),status:integrity.rootState!=="AVAILABLE"?"UNAVAILABLE" as const:
+    integrity.sampledRows!==integrity.verifiedRows?"REVIEW_REQUIRED" as const:
+    integrity.sampledRows===0?"EMPTY_SAMPLE" as const:
+    integrity.referenceSampleTruncated?"PARTIAL" as const:"SAMPLED" as const,integrity};
  });
 }

@@ -59,6 +59,12 @@ function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:n
   {error&&<p role="alert" className="rounded-lg bg-destructive-soft p-3 text-sm text-destructive">{error}</p>}
   {notice&&<p role="status" className="text-sm text-success">{notice}</p>}
   {usage&&<>
+   {(usage.mediaUnknownSizeRows>0||usage.pendingPurgeRows>0||usage.checksumRecordedRows<usage.mediaRows||usage.uploadProjection.state==="AT_OR_ABOVE_LIMIT"||usage.uploadProjection.state==="CRITICAL"||usage.uploadProjection.state==="WARNING")&&<div role="status" className="space-y-2 rounded-xl border border-border p-4 text-sm leading-6"><h3 className="font-bold">ما يحتاج مراجعة</h3>
+    {usage.mediaUnknownSizeRows>0&&<p>توجد {format(usage.mediaUnknownSizeRows)} مراجع بحجم غير معروف. لا تعتمد المساحة المتبقية قبل مراجعة القياس.</p>}
+    {usage.pendingPurgeRows>0&&<p>توجد {format(usage.pendingPurgeRows)} ملفات معلقة للحذف. راجع حالة الطابور؛ لا تحذفها من هنا.</p>}
+    {usage.checksumRecordedRows<usage.mediaRows&&<p>توجد {format(usage.mediaRows-usage.checksumRecordedRows)} مراجع بدون إثبات بصمة مكتمل. استخدم فحص سلامة الميديا عند الحاجة، دون تعديل البصمات تلقائيًا.</p>}
+    {(usage.uploadProjection.state==="AT_OR_ABOVE_LIMIT"||usage.uploadProjection.state==="CRITICAL"||usage.uploadProjection.state==="WARNING")&&<p>الاستهلاك التقديري قريب من الميزانية أو تجاوزها. راجع الميزانية والاستخدام مع المسؤول، دون إيقاف الرسائل.</p>}
+   </div>}
    <div className="rounded-xl bg-surface p-4">
     <p className="text-xs text-muted-foreground">المحتوى المسجل — ليس مساحة فعلية على القرص</p>
     <p className="mt-1 text-2xl font-bold tabular-nums" dir="ltr">{bytes(usage.knownBytes)} / {usage.budgetGiB===null?"—":usage.budgetGiB+" GiB"}</p>

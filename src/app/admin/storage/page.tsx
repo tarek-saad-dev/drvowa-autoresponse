@@ -20,7 +20,8 @@ export default async function AdminStoragePage({searchParams}:{searchParams:Prom
    <h1 className="mt-2 text-2xl font-bold sm:text-3xl">مركز إدارة التخزين</h1>
    <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">راجع مساحة محتوى واتساب المسجلة لكل نشاط وحدد ميزانية استرشادية. لا يتم إيقاف استقبال الرسائل أو حذف الملفات أو تغيير الاشتراك من هذه الصفحة.</p>
   </header>
-  <AdminInfrastructureHealth/>
+  <nav aria-label="أقسام إدارة التخزين" className="flex flex-wrap gap-2 text-sm font-bold"><a href="#storage-tenants" className="rounded-lg border border-border px-4 py-2">استخدام العملاء والميزانيات</a><a href="#storage-infrastructure" className="rounded-lg border border-border px-4 py-2">صحة البنية وسلامة الملفات</a></nav>
+  <section id="storage-tenants" className="space-y-4 scroll-mt-24">
   <form method="GET" action="/admin/storage" className="flex flex-wrap gap-2 rounded-2xl border border-border bg-card p-4">
    <label htmlFor="storage-search" className="sr-only">اسم النشاط أو الرابط</label>
    <input id="storage-search" name="q" defaultValue={result.search} maxLength={100} placeholder="ابحث عن نشاط بالاسم أو الرابط" className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm"/>
@@ -32,5 +33,7 @@ export default async function AdminStoragePage({searchParams}:{searchParams:Prom
    {after.success&&<Link prefetch={false} href={href(result.search)} className="rounded-lg border border-border px-4 py-2">أول صفحة</Link>}
    {result.nextAfter&&<Link prefetch={false} href={href(result.search,result.nextAfter)} className="rounded-lg border border-border px-4 py-2">الصفحة التالية ←</Link>}
   </nav>
+  </section>
+  <section id="storage-infrastructure" className="scroll-mt-24"><AdminInfrastructureHealth/></section>
  </div>;
 }
