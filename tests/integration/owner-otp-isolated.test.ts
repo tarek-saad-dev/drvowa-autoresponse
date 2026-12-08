@@ -1,4 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { resolve } from "node:path";
+import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closePool, query, sql } from "@/lib/db";
 import { hashIntegrationApiKey } from "@/lib/security/integration-secrets";
@@ -120,5 +124,53 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
     const unknownId=(await unknown.json()).challengeId;
     expect((await verify(request("verify",keys.ownerA,verifyBody(unknownPhone,unknownId,state.code)))).status).toBe(409);
     console.log("PASS real provider SQL: durable five-attempt lock, expiry and uncertain delivery denial");
+  });
+
+  it("connects exact Casher QA HTTP client to actual DRVOWA handlers and SQL",async()=>{
+    // The runner checks out only the pinned public Casher source paths.
+    // No copy of the client logic, no remote host, no production settings.
+    const source=resolve(".owner-otp-casher-qa/src/lib/auth/staffOwnerOtpQaClient.ts");
+    if(!existsSync(source))throw new Error("CASher_OTP_PINNED_SOURCE_REQUIRED");
+    const {createOwnerOtpQaClient}=await import(/* @vite-ignore */ source);
+    vi.stubEnv("STAFF_EPOCH_DISPOSABLE_SQL","1");
+    state.unknown=false;
+    const bridge=createServer(async(req,res)=>{
+      try {
+        if(req.method!=="POST"||!["/api/external/v1/otp/send","/api/external/v1/otp/verify"].includes(req.url??"")){
+          res.writeHead(404).end();return;
+        }
+        let body="";
+        for await(const chunk of req){body+=String(chunk);if(body.length>4096){res.writeHead(413).end();return;}}
+        const request=new Request("http://127.0.0.1"+req.url,{
+          method:"POST",headers:{authorization:req.headers.authorization??"","content-type":"application/json"},body,
+        });
+        const response=await (req.url?.endsWith("/send")?send(request):verify(request));
+        res.writeHead(response.status,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(await response.text());
+      } catch {res.writeHead(500).end();}
+    });
+    await new Promise<void>((ok,fail)=>{bridge.once("error",fail);bridge.listen(0,"127.0.0.1",ok);});
+    try{
+      const url="http://127.0.0.1:"+(bridge.address() as AddressInfo).port;
+      const client=createOwnerOtpQaClient({baseUrl:url,apiKey:keys.ownerA});
+      const other=createOwnerOtpQaClient({baseUrl:url,apiKey:keys.ownerB});
+      const old=createOwnerOtpQaClient({baseUrl:url,apiKey:keys.signup});
+      const p="201012345680",id=randomUUID(),before=state.deliveries;
+      await expect(old.send(p,id)).rejects.toThrow("OWNER_OTP_UNAVAILABLE");
+      const sent=await client.send(p,id),code=state.code;
+      expect(await client.send(p,id)).toEqual(sent);
+      expect(state.deliveries-before).toBe(1);
+      await expect(client.send(p,randomUUID())).rejects.toThrow("OWNER_OTP_RATE_LIMITED");
+      await expect(other.verify(p,sent.challengeId,code)).rejects.toThrow("OWNER_OTP_INVALID");
+      await expect(client.verify(p,sent.challengeId,code==="000000"?"000001":"000000")).rejects.toThrow("OWNER_OTP_INVALID");
+      const checked=await client.verify(p,sent.challengeId.toUpperCase(),code);
+      expect(checked).toEqual({verified:true,purpose:OWNER_CONTACT_OTP_PURPOSE,phoneNormalized:p,challengeId:sent.challengeId});
+      await expect(client.verify(p,sent.challengeId,code)).rejects.toThrow("OWNER_OTP_INVALID");
+      const rows=await query<{Status:string;AttemptCount:number}>("SELECT Status,AttemptCount FROM dbo.TblOtpChallenge WHERE ChallengeID=@id",[uid("id",sent.challengeId)]);
+      expect(rows.recordset).toEqual([{Status:"VERIFIED",AttemptCount:1}]);
+      console.log("PASS cross-repo loopback HTTP: pinned Casher client + actual DRVOWA handlers + real provider SQL");
+    }finally{
+      await new Promise<void>((ok,fail)=>{bridge.close(err=>err?fail(err):ok());bridge.closeAllConnections();});
+    }
   });
 });
