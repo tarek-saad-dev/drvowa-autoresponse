@@ -6,6 +6,9 @@ on:
     paths:
       - "src/modules/crm/**"
       - "src/modules/integrations/**"
+      - "src/modules/otp/**"
+      - "src/app/api/external/v1/otp/**"
+      - "tests/integration/owner-otp-isolated.test.ts"
       - "src/app/api/crm/**"
       - "src/app/api/auth/**"
       - "db/migrations/**"
@@ -96,6 +99,10 @@ jobs:
           JS
       - name: Apply AutoRespond migrations (including CRM 104)
         run: npm run db:migrate
+      - name: Exercise actual owner OTP engine and routes against isolated SQL
+        env:
+          DRVO_OWNER_OTP_SQL_FIXTURE: "1"
+        run: npx vitest run tests/integration/owner-otp-isolated.test.ts
       - name: Run isolated real Next HTTP + synthetic ERP integration
         run: npx playwright test e2e/crm-ephemeral-http.spec.ts --project=chromium --retries=0
       - name: Record scope in Actions summary
