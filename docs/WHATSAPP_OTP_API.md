@@ -80,3 +80,8 @@ CUT CLUB's server must tie the result to the same pending registration session a
 - 410 OTP_EXPIRED
 - 429 RATE_LIMITED (with Retry-After header)
 - 503 OTP_DELIVERY_FAILED / gateway failure / quota or storage errors
+
+
+## Owner-contact enrollment — test-only contract
+
+The draft owner purpose OWNER_CONTACT_ENROLLMENT is reserved exclusively for PLATFORM_OWNER_OTP. Existing SIGNUP and DRVO_ERP keys cannot send or verify it, and this type cannot authorize ERP routes. It is intentionally unavailable in production runtime even if an environment flag is accidentally set: both NODE_ENV=test and DRVO_OWNER_OTP_ISOLATED_QA=1 are required. No key provisioning UI, production key, configuration, migration, external message or runtime rollout is included. The owner send response echoes normalized phone and purpose, verify echoes the challenge ID; existing response shapes are unchanged. UNKNOWN is not accepted for the owner type. Route tests substitute the auth and delivery services; real WhatsApp delivery and a full provider SQL test remain separate requirements. Any future production activation needs independent security review, dedicated platform key management, durable limits, approved configuration and release.
