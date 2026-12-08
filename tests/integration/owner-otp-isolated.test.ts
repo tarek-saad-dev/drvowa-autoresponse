@@ -88,8 +88,12 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
     expect((await verify(request("verify",keys.ownerB,verifyBody(phone,sent.challengeId,code)))).status).toBe(400);
     expect((await verify(request("verify",keys.signup,verifyBody(phone,sent.challengeId,code)))).status).toBe(403);
     expect((await verify(request("verify",keys.ownerA,verifyBody("201112345678",sent.challengeId,code)))).status).toBe(400);
-    const statuses=await Promise.all([1,2].map(async()=> (await verify(request("verify",keys.ownerA,verifyBody(phone,sent.challengeId,code)))).status));
-    expect(statuses.sort()).toEqual([200,400]);
+    // Both contenders use uppercase IDs: exactly one must succeed, proving
+    // case normalization in HMAC verification as well as atomic consumption.
+    const responses=await Promise.all([1,2].map(()=>verify(request("verify",keys.ownerA,verifyBody(phone,sent.challengeId.toUpperCase(),code)))));
+    expect(responses.map(r=>r.status).sort()).toEqual([200,400]);
+    const successful=responses.find(r=>r.status===200)!;
+    expect(await successful.json()).toMatchObject({verified:true,challengeId:sent.challengeId,phoneNormalized:phone,purpose:OWNER_CONTACT_OTP_PURPOSE});
     expect((await verify(request("verify",keys.ownerA,verifyBody(phone,sent.challengeId,code)))).status).toBe(400);
     console.log("PASS real provider SQL: scope, HMAC, idempotency, cooldown, cross-key denial, atomic one-time consume");
   });

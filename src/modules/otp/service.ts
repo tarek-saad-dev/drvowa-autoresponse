@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normalizeUuid } from "@/lib/ids/uuid";
 
 import { query, sql, withTransaction } from "@/lib/db";
 import { RateLimitError } from "@/lib/security/rate-limit";
@@ -188,7 +189,7 @@ export async function sendExternalOtp(params: {
       throw new OtpApiError("OTP_REQUEST_ALREADY_USED", 409, "Request is no longer active");
     }
     return {
-      challengeId: existing.ChallengeID,
+      challengeId: normalizeUuid(existing.ChallengeID),
       status: existing.Status,
       expiresAtUtc: existing.ExpiresAtUtc.toISOString(),
       resendAfterSec: OTP_RESEND_SECONDS,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeUuid } from "@/lib/ids/uuid";
 
 import { handleApiError, jsonError, jsonOk, parseJsonBody } from "@/lib/api/http";
 import { ForbiddenError } from "@/lib/tenancy/errors";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     const body = schema.parse(await parseJsonBody(request));
     if (!allowsOtpPurpose(integration.type, body.purpose)) throw new ForbiddenError("OTP purpose not permitted");
     const result = await verifyExternalOtp({ integration, ...body });
-    return jsonOk(body.purpose === OWNER_CONTACT_OTP_PURPOSE ? { ...result, challengeId: body.challengeId } : result);
+    return jsonOk(body.purpose === OWNER_CONTACT_OTP_PURPOSE ? { ...result, challengeId: normalizeUuid(body.challengeId) } : result);
   } catch (error) {
     if (error instanceof OtpApiError) return jsonError(error.message, error.status, { code: error.code });
     return handleApiError(error);

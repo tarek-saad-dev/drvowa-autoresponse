@@ -4,7 +4,7 @@
  * Restrict matching to the exact application-generated outbound format.
  */
 export const OTP_INBOX_MARKER = "🔐 تم إرسال رمز تحقق (OTP). تم إخفاء الرمز لحماية العميل.";
-const OTP_OUTBOUND_PREFIX = /^رمز التحقق الخاص بك في (?:CUT CLUB|حسابك): \*\d{6}\*\nصالح لمدة 5 دقائق\./u;
+const OTP_OUTBOUND_PREFIX = /^رمز التحقق الخاص بك في (?:CUT CLUB|حسابك|توثيق حساب المالك في DRVO): \*\d{6}\*\nصالح لمدة 5 دقائق\./u;
 
 export function redactMirroredOtp(params: {
   direction: "INBOUND" | "OUTBOUND";

@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { normalizeUuid } from "@/lib/ids/uuid";
 
 /** Required server-side secret; independent of integration bearer keys. */
 function getOtpSecret(): string {
@@ -30,7 +31,7 @@ export function hashOtpCode(input: {
   code: string;
 }): string {
   return createHmac("sha256", getOtpSecret())
-    .update([input.businessId, input.challengeId, input.phone, input.purpose, input.code].join(":"))
+    .update([normalizeUuid(input.businessId), normalizeUuid(input.challengeId), input.phone, input.purpose, input.code].join(":"))
     .digest("hex");
 }
 

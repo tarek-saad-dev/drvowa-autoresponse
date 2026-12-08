@@ -9,6 +9,11 @@ describe("OTP mirror redaction", () => {
     expect(result).not.toContain("123456");
     expect(result).toContain("تم إخفاء الرمز");
   });
+  it("redacts the dedicated owner enrollment format without altering inbound text", () => {
+    const ownerText = text.replace("CUT CLUB", "توثيق حساب المالك في DRVO");
+    expect(redactMirroredOtp({direction:"OUTBOUND",text:ownerText})).not.toContain("123456");
+    expect(redactMirroredOtp({direction:"INBOUND",text:ownerText})).toBe(ownerText);
+  });
   it("does not alter customer inbound or unrelated outbound messages", () => {
     expect(redactMirroredOtp({ direction: "INBOUND", text })).toBe(text);
     expect(redactMirroredOtp({ direction: "OUTBOUND", text: "موعدك الساعة 5" })).toBe("موعدك الساعة 5");
