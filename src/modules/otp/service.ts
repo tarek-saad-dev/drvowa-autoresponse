@@ -8,7 +8,7 @@ import { USAGE_EVENT_WHATSAPP_OUTBOUND } from "@/modules/billing/period";
 import { findWhatsAppConnection } from "@/modules/channels/repository";
 import { sendAccountMessage } from "@/modules/channels/runtime-client";
 import type { Integration } from "@/types/domain";
-import { PLATFORM_SIGNUP_OTP_TYPE, PLATFORM_OWNER_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE, allowsOtpPurpose } from "@/modules/integrations/otp-scope";
+import { PLATFORM_SIGNUP_OTP_TYPE, PLATFORM_OWNER_OTP_TYPE, PLATFORM_OWNER_RECOVERY_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE, OWNER_RESET_OTP_PURPOSE, allowsOtpPurpose } from "@/modules/integrations/otp-scope";
 
 import {
   createOtpCode,
@@ -20,7 +20,7 @@ import {
   OTP_TTL_SECONDS,
 } from "./crypto";
 
-export type OtpPurpose = "CUT_CLUB_SIGNUP" | "SIGNUP" | "LOGIN" | "PHONE_CHANGE" | typeof OWNER_CONTACT_OTP_PURPOSE;
+export type OtpPurpose = "CUT_CLUB_SIGNUP" | "SIGNUP" | "LOGIN" | "PHONE_CHANGE" | typeof OWNER_CONTACT_OTP_PURPOSE | typeof OWNER_RESET_OTP_PURPOSE;
 
 export class OtpApiError extends Error {
   constructor(readonly code: string, readonly status: number, message: string) {
@@ -47,7 +47,7 @@ function phoneOrError(raw: string): string {
 }
 
 function otpMessage(purpose: OtpPurpose, code: string): string {
-  const service = purpose === "CUT_CLUB_SIGNUP" ? "CUT CLUB" : purpose === OWNER_CONTACT_OTP_PURPOSE ? "توثيق حساب المالك في DRVO" : "حسابك";
+  const service = purpose === "CUT_CLUB_SIGNUP" ? "CUT CLUB" : purpose === OWNER_CONTACT_OTP_PURPOSE ? "توثيق حساب المالك في DRVO" : purpose === OWNER_RESET_OTP_PURPOSE ? "استرجاع كلمة مرور المالك في DRVO" : "حسابك";
   return `رمز التحقق الخاص بك في ${service}: *${code}*\nصالح لمدة 5 دقائق. لا تشارك الرمز مع أي شخص.\nإذا لم تطلب الرمز، تجاهل هذه الرسالة.`;
 }
 
@@ -319,7 +319,7 @@ export async function verifyExternalOtp(params: {
     if (!challenge || challenge.Status === "FAILED" || challenge.Status === "VERIFIED" || challenge.Status === "LOCKED") {
       return "INVALID" as const;
     }
-    if (challenge.Status !== "SENT" && (challenge.Status !== "UNKNOWN" || (params.integration.type === PLATFORM_SIGNUP_OTP_TYPE || params.integration.type === PLATFORM_OWNER_OTP_TYPE))) return "NOT_READY" as const;
+    if (challenge.Status !== "SENT" && (challenge.Status !== "UNKNOWN" || (params.integration.type === PLATFORM_SIGNUP_OTP_TYPE || params.integration.type === PLATFORM_OWNER_OTP_TYPE || params.integration.type === PLATFORM_OWNER_RECOVERY_OTP_TYPE))) return "NOT_READY" as const;
     if (challenge.ExpiresAtUtc.getTime() <= Date.now()) return "EXPIRED" as const;
     if (challenge.AttemptCount >= OTP_MAX_ATTEMPTS) return "INVALID" as const;
 

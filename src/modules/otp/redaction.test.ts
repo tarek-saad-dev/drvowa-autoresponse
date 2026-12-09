@@ -14,6 +14,11 @@ describe("OTP mirror redaction", () => {
     expect(redactMirroredOtp({direction:"OUTBOUND",text:ownerText})).not.toContain("123456");
     expect(redactMirroredOtp({direction:"INBOUND",text:ownerText})).toBe(ownerText);
   });
+  it("redacts the dedicated recovery message",()=>{
+    const recovery=text.replace("CUT CLUB","استرجاع كلمة مرور المالك في DRVO");
+    expect(redactMirroredOtp({direction:"OUTBOUND",text:recovery})).not.toContain("123456");
+    expect(redactMirroredOtp({direction:"INBOUND",text:recovery})).toBe(recovery);
+  });
   it("does not alter customer inbound or unrelated outbound messages", () => {
     expect(redactMirroredOtp({ direction: "INBOUND", text })).toBe(text);
     expect(redactMirroredOtp({ direction: "OUTBOUND", text: "موعدك الساعة 5" })).toBe("موعدك الساعة 5");
