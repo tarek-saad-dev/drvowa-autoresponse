@@ -75,3 +75,7 @@ The reviewed #214 backup/recovery files are included in the unified draft candid
 ## Isolated release preparation
 
 See docs/DRVO_ISOLATED_RELEASE.md for the build-only staging command and tested pointer transaction foundation. Neither changes the live deployment path. The existing /api/health?ready=1 can return HTTP 200 with database down; positive JSON readiness is required. Host topology, externalized durable state, recovery proof and actual service rollback still require operator verification.
+
+## Receipt HTTP acceptance
+
+The existing isolated CRM HTTP workflow also runs a receipt contract spec against the actual Next route and disposable SQL database, using a synthetic bearer token and three synthetic tenants sharing a provider ID. It tests missing/wrong bearer, strict body schema and byte/batch limits, partial exact acceptedIds, replay preserving first evidence, inbound exclusion and removed-contact/tenant isolation. Reuses the existing Next server and SQL container, no new service or dependency. A synthetic sender implements the documented wire shape; the companion runtime's actual reporter is tested separately over a local HTTP fixture. These complementary tests do not constitute a direct two-repository live integration or real WhatsApp delivery proof.
