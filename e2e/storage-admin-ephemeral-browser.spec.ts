@@ -48,6 +48,12 @@ test("storage admin browser acceptance on disposable SQL and actual Next routes"
   await page.setViewportSize({width:1280,height:800});
   await page.goto(storage);
   await expect(page.getByRole("heading",{name:"مركز إدارة التخزين"})).toBeVisible();
+  // Verify an actual local font face for both scripts, not only a CSS fallback.
+  const fontEvidence=await page.evaluate(async()=>{
+   const loaded=await document.fonts.load('400 16px "Cairo Variable"',"مرحبا DRVO");
+   return {faces:loaded.length,loaded:loaded.every(face=>face.status==="loaded"),family:getComputedStyle(document.body).fontFamily};
+  });
+  expect(fontEvidence.faces).toBeGreaterThan(0);expect(fontEvidence.loaded).toBe(true);expect(fontEvidence.family).toContain("Cairo Variable");
   await expect(page.getByRole("link",{name:"إدارة التخزين",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.getByRole("button",{name:new RegExp(target)})).toBeVisible();
   await expect(page.getByRole("button",{name:new RegExp(neighbor)})).toBeVisible();
