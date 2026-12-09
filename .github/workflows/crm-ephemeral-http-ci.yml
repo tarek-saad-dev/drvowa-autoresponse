@@ -102,7 +102,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: tarek-saad-dev/casher
-          ref: 351ec2f1552ad627cdd2703d754575b808e520c7
+          ref: fa09c619d51f66f61f7304d57bce9b3c8ead306f
           path: .owner-otp-casher-qa
           persist-credentials: false
           sparse-checkout: |

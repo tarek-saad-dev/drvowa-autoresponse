@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closePool, query, sql } from "@/lib/db";
 import { hashIntegrationApiKey } from "@/lib/security/integration-secrets";
 import { createChannelConnectionShell } from "@/modules/channels/repository";
-import { PLATFORM_OWNER_OTP_TYPE, PLATFORM_SIGNUP_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE } from "@/modules/integrations/otp-scope";
+import { PLATFORM_OWNER_OTP_TYPE, PLATFORM_SIGNUP_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE, PLATFORM_OWNER_RECOVERY_OTP_TYPE, OWNER_RESET_OTP_PURPOSE } from "@/modules/integrations/otp-scope";
 import { POST as send } from "@/app/api/external/v1/otp/send/route";
 import { POST as verify } from "@/app/api/external/v1/otp/verify/route";
 import { hashOtpCode } from "@/modules/otp/crypto";
@@ -32,7 +32,7 @@ vi.mock("@/modules/billing/entitlements",async(importOriginal)=>{
 const enabled=process.env.DRVO_OWNER_OTP_SQL_FIXTURE==="1";
 describe.runIf(enabled)("owner OTP real provider SQL and route integration (no external transport)",()=>{
   const a=randomUUID(),b=randomUUID();
-  const keys={ownerA:randomBytes(32).toString("hex"),ownerB:randomBytes(32).toString("hex"),signup:randomBytes(32).toString("hex"),erp:randomBytes(32).toString("hex")};
+  const keys={recovery:randomBytes(32).toString("hex"),ownerA:randomBytes(32).toString("hex"),ownerB:randomBytes(32).toString("hex"),signup:randomBytes(32).toString("hex"),erp:randomBytes(32).toString("hex")};
   const phone="201012345678";
   let checkedIdentity=false;
   const uid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
@@ -49,6 +49,7 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
     expect(identity.recordset).toEqual([{db:"crm_ephemeral_ci",login:"sa"}]);
     checkedIdentity=true;
     vi.stubEnv("DRVO_OWNER_OTP_ISOLATED_QA","1");
+    vi.stubEnv("DRVO_OWNER_RECOVERY_OTP_QA","1");
     vi.stubEnv("OTP_HMAC_SECRET",randomBytes(32).toString("hex"));
     for(const business of [a,b]){
       await query(`INSERT INTO dbo.TblBusiness(BusinessID,Name,Slug,Category,CountryCode,Locale,Timezone,Status)
@@ -56,7 +57,7 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
         [uid("id",business),{name:"slug",type:sql.NVarChar(100),value:"owner-otp-"+business}]);
       await createChannelConnectionShell({businessId:business,status:"ACTIVE",isActive:true,externalAccountKey:"fixture-"+business});
     }
-    for(const [business,type,key] of [[a,PLATFORM_OWNER_OTP_TYPE,keys.ownerA],[b,PLATFORM_OWNER_OTP_TYPE,keys.ownerB],[a,PLATFORM_SIGNUP_OTP_TYPE,keys.signup],[a,"DRVO_ERP",keys.erp]] as const){
+    for(const [business,type,key] of [[a,PLATFORM_OWNER_RECOVERY_OTP_TYPE,keys.recovery],[a,PLATFORM_OWNER_OTP_TYPE,keys.ownerA],[b,PLATFORM_OWNER_OTP_TYPE,keys.ownerB],[a,PLATFORM_SIGNUP_OTP_TYPE,keys.signup],[a,"DRVO_ERP",keys.erp]] as const){
       await query(`INSERT dbo.TblIntegration(IntegrationID,BusinessID,Type,Status,InboundApiKeyHash)
         VALUES(@id,@business,@type,N'ACTIVE',@hash)`,[uid("id",randomUUID()),uid("business",business),
           {name:"type",type:sql.NVarChar(64),value:type},{name:"hash",type:sql.NVarChar(128),value:hashIntegrationApiKey(key)}]);
@@ -131,7 +132,7 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
     // No copy of the client logic, no remote host, no production settings.
     const source=resolve(".owner-otp-casher-qa/src/lib/auth/staffOwnerOtpQaClient.ts");
     if(!existsSync(source))throw new Error("CASher_OTP_PINNED_SOURCE_REQUIRED");
-    const {createOwnerOtpQaClient}=await import(/* @vite-ignore */ source);
+    const {createOwnerOtpQaClient,createOwnerRecoveryOtpQaClient}=await import(/* @vite-ignore */ source);
     vi.stubEnv("STAFF_EPOCH_DISPOSABLE_SQL","1");
     state.unknown=false;
     const bridge=createServer(async(req,res)=>{
@@ -169,6 +170,24 @@ describe.runIf(enabled)("owner OTP real provider SQL and route integration (no e
       const rows=await query<{Status:string;AttemptCount:number}>("SELECT Status,AttemptCount FROM dbo.TblOtpChallenge WHERE ChallengeID=@id",[uid("id",sent.challengeId)]);
       expect(rows.recordset).toEqual([{Status:"VERIFIED",AttemptCount:1}]);
       console.log("PASS cross-repo loopback HTTP: pinned Casher client + actual DRVOWA handlers + real provider SQL");
+      const recovery=createOwnerRecoveryOtpQaClient({baseUrl:url,apiKey:keys.recovery});
+      const wrongRecovery=createOwnerRecoveryOtpQaClient({baseUrl:url,apiKey:keys.ownerA});
+      const wrongEnrollment=createOwnerOtpQaClient({baseUrl:url,apiKey:keys.recovery});
+      await expect(wrongRecovery.send(p,randomUUID())).rejects.toThrow("OWNER_OTP_UNAVAILABLE");
+      await expect(wrongEnrollment.send(p,randomUUID())).rejects.toThrow("OWNER_OTP_UNAVAILABLE");
+      const reset=await recovery.send(p,randomUUID()),resetCode=state.code;
+      expect(reset.purpose).toBe(OWNER_RESET_OTP_PURPOSE);
+      await expect(client.verify(p,reset.challengeId,resetCode)).rejects.toThrow("OWNER_OTP_INVALID");
+      const resetChecked=await recovery.verify(p,reset.challengeId,resetCode);
+      expect(resetChecked).toMatchObject({verified:true,purpose:OWNER_RESET_OTP_PURPOSE,challengeId:reset.challengeId});
+      await expect(recovery.verify(p,reset.challengeId,resetCode)).rejects.toThrow("OWNER_OTP_INVALID");
+      state.unknown=true;
+      const unknown=await send(request("send",keys.recovery,{...sendBody("201012345685"),purpose:OWNER_RESET_OTP_PURPOSE}));
+      expect(unknown.status).toBe(202);
+      const unknownId=(await unknown.json()).challengeId;
+      expect((await verify(request("verify",keys.recovery,{...verifyBody("201012345685",unknownId,state.code),purpose:OWNER_RESET_OTP_PURPOSE}))).status).toBe(409);
+      state.unknown=false;
+      console.log("PASS cross-repo recovery OTP: separate key/purpose, no enrollment fallback, replay and uncertain delivery denied");
     }finally{
       await new Promise<void>((ok,fail)=>{bridge.close(err=>err?fail(err):ok());bridge.closeAllConnections();});
     }

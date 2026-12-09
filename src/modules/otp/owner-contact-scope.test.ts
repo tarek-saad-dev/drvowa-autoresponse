@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { allowsExternalIntegration, allowsOtpPurpose, PLATFORM_OWNER_OTP_TYPE, PLATFORM_SIGNUP_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE } from "../integrations/otp-scope";
+import { allowsExternalIntegration, allowsOtpPurpose, PLATFORM_OWNER_OTP_TYPE, PLATFORM_SIGNUP_OTP_TYPE, OWNER_CONTACT_OTP_PURPOSE, PLATFORM_OWNER_RECOVERY_OTP_TYPE, OWNER_RESET_OTP_PURPOSE } from "../integrations/otp-scope";
 const state = vi.hoisted(()=>({auth:vi.fn(),send:vi.fn(),verify:vi.fn()}));
 vi.mock("@/modules/integrations/service",()=>({authenticateExternalIntegration:state.auth}));
 vi.mock("@/modules/otp/service",()=>({
@@ -51,6 +51,26 @@ describe("owner OTP isolated route contract",()=>{
     expect(await checked.json()).toEqual({verified:true,phoneNormalized:phone,purpose:OWNER_CONTACT_OTP_PURPOSE,challengeId:id});
     expect(state.auth).toHaveBeenCalledWith("Bearer fixture-only","otp");
     expect(state.verify).toHaveBeenCalledWith(expect.objectContaining({challengeId:id,purpose:OWNER_CONTACT_OTP_PURPOSE}));
+  });
+  it("separates recovery scope from enrollment and requires explicit test flag",async()=>{
+    const recovery={...sendBody,purpose:OWNER_RESET_OTP_PURPOSE};
+    const check={...verifyBody,purpose:OWNER_RESET_OTP_PURPOSE};
+    vi.stubEnv("DRVO_OWNER_RECOVERY_OTP_QA","1");
+    for(const type of [PLATFORM_OWNER_OTP_TYPE,PLATFORM_SIGNUP_OTP_TYPE,"DRVO_ERP"]){
+      state.auth.mockResolvedValue({type});
+      expect((await send(request("send",recovery))).status).toBe(403);
+      expect((await verify(request("verify",check))).status).toBe(403);
+    }
+    state.auth.mockResolvedValue({type:PLATFORM_OWNER_RECOVERY_OTP_TYPE});
+    expect((await send(request("send",sendBody))).status).toBe(403);
+    expect(allowsExternalIntegration(PLATFORM_OWNER_RECOVERY_OTP_TYPE,"erp")).toBe(false);
+    expect((await send(request("send",recovery))).status).toBe(200);
+    state.verify.mockResolvedValue({verified:true,phoneNormalized:phone,purpose:OWNER_RESET_OTP_PURPOSE});
+    expect(await (await verify(request("verify",check))).json()).toMatchObject({purpose:OWNER_RESET_OTP_PURPOSE,challengeId:id});
+    vi.stubEnv("DRVO_OWNER_RECOVERY_OTP_QA","0");
+    expect((await send(request("send",recovery))).status).toBe(403);
+    vi.stubEnv("DRVO_OWNER_RECOVERY_OTP_QA","1");vi.stubEnv("NODE_ENV","production");
+    expect((await verify(request("verify",check))).status).toBe(403);
   });
   it("keeps uncertain delivery non-success and existing signup response unchanged",async()=>{
     state.send.mockResolvedValue({challengeId:id,status:"UNKNOWN"});
