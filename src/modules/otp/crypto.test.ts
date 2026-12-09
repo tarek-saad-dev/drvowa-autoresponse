@@ -35,6 +35,14 @@ describe("WhatsApp OTP primitives", () => {
     for (let i = 0; i < 50; i += 1) expect(createOtpCode()).toMatch(/^\d{6}$/);
   });
 
+  it("preserves existing lowercase HMAC and accepts SQL/HTTP UUID casing without changing the binding", () => {
+    const hash = hashOtpCode(params);
+    expect(hashOtpCode({...params,businessId:params.businessId.toUpperCase(),challengeId:params.challengeId.toUpperCase()})).toBe(hash);
+    expect(matchesOtpCode(hash,{...params,challengeId:params.challengeId.toUpperCase()})).toBe(true);
+    expect(matchesOtpCode(hash,{...params,businessId:"00000000-0000-4000-8000-000000000000"})).toBe(false);
+    expect(matchesOtpCode(hash,{...params,purpose:"OWNER_CONTACT_ENROLLMENT"})).toBe(false);
+  });
+
   it("binds a code to its business, challenge, phone and purpose", () => {
     const hash = hashOtpCode(params);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
