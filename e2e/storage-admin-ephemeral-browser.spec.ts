@@ -60,8 +60,8 @@ test("storage admin browser acceptance on disposable SQL and actual Next routes"
   await page.getByRole("button",{name:"حساب الاستخدام"}).click();
   const usage=await usageResponse;expect(usage.status()).toBe(200);expect(usage.headers()["cache-control"]).toContain("no-store");
   expect(await usage.json()).toMatchObject({budgetGiB:null,knownBytes:0,messageRows:0,enforced:false});
-  const select=page.getByLabel("الميزانية",{exact:true});
-  const reason=page.getByLabel("سبب التعديل");
+  const select=page.getByRole("combobox",{name:"الميزانية",exact:true});
+  const reason=page.getByRole("textbox",{name:"سبب التعديل",exact:true});
   const save=page.getByRole("button",{name:"حفظ الميزانية"});
   await expect(select).toHaveValue("none");
   await expect(save).toBeDisabled();

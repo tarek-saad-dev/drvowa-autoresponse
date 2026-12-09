@@ -1,5 +1,5 @@
 "use client";
-import {useState,useRef} from "react";
+import {useState,useRef,useId} from "react";
 import type {StorageDirectoryItem} from "@/modules/platform-admin/storage-directory";
 import type {getTenantStorageUsage} from "@/modules/messaging/tenant-storage-usage";
 import {STORAGE_BUDGET_GIB,evaluateStorageBudget,projectStorageWithUploads} from "@/modules/messaging/storage-budget-policy";
@@ -30,6 +30,7 @@ export function AdminStorageCenter({items}:{items:StorageDirectoryItem[]}){
 function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:number|null)=>void}){
  const [usage,setUsage]=useState<Usage|null>(null),[budget,setBudget]=useState("none"),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[measured,setMeasured]=useState("");
  const pending=useRef(false);
+ const budgetId=useId(),reasonId=useId();
  const url="/api/admin/subscriptions/"+encodeURIComponent(item.businessId)+"/storage-budget";
  async function load(){
   if(pending.current)return;pending.current=true;setBusy(true);setError("");setNotice("");
@@ -84,8 +85,8 @@ function StorageDetails({item,onBudget}:{item:StorageDirectoryItem;onBudget:(n:n
    <p className="text-xs leading-6 text-muted-foreground">القياس يشمل محتوى واتساب المخفي المحتفظ به، وقد تتكرر مراجع الملفات. الأحجام المجهولة والملفات المعلقة ليست مساحة متاحة. البصمة المسجلة ليست تحققًا مباشرًا من الملف. لا يشمل القياس الفهارس أو النسخ الاحتياطية.</p>
    <div className="space-y-3 border-t border-border pt-4">
     <h3 className="font-bold">ميزانية استرشادية</h3>
-    <label className="block text-sm">الميزانية<select className={control+" mt-1 block w-full"} value={budget} disabled={busy} onChange={e=>setBudget(e.target.value)}><option value="none">غير محددة</option>{STORAGE_BUDGET_GIB.map(n=><option key={n} value={n}>{n} GiB</option>)}</select></label>
-    <label className="block text-sm">سبب التعديل<textarea rows={2} maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} className={control+" mt-1 w-full py-2"} placeholder="يتم حفظ السبب في سجل التدقيق"/></label>
+    <div><label htmlFor={budgetId} className="block text-sm">الميزانية</label><select id={budgetId} className={control+" mt-1 block w-full"} value={budget} disabled={busy} onChange={e=>setBudget(e.target.value)}><option value="none">غير محددة</option>{STORAGE_BUDGET_GIB.map(n=><option key={n} value={n}>{n} GiB</option>)}</select></div>
+    <div><label htmlFor={reasonId} className="block text-sm">سبب التعديل</label><textarea id={reasonId} rows={2} maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} className={control+" mt-1 w-full py-2"} placeholder="يتم حفظ السبب في سجل التدقيق"/></div>
     <button type="button" className={button} onClick={()=>void save()} disabled={busy||!dirty||!reason.trim()}>حفظ الميزانية</button>
    </div>
   </>}
