@@ -11,7 +11,8 @@ test("storage admin browser acceptance on disposable SQL and actual Next routes"
  expect(process.env.DRVO_TEST_ISOLATED_DB).toBe("1");
  expect(process.env.DB_NAME).toBe("crm_ephemeral_ci");
  expect(process.env.DB_SERVER).toBe("localhost");
- expect(baseURL).toBe("http://localhost:3000");
+ // Runtime check also narrows Playwright's optional baseURL for TypeScript.
+ if(baseURL!=="http://localhost:3000")throw Error("UNSAFE_BROWSER_TEST_TARGET");
  expect(process.env.DRVO_MEDIA_STORAGE_DIR??"").toBe("");
  test.setTimeout(180_000);
  try{

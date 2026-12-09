@@ -35,7 +35,9 @@ concurrency:
 jobs:
   synthetic-erp-http:
     name: Next HTTP + isolated SQL + synthetic ERP emulator
-    runs-on: ubuntu-latest
+    # Keep the locked Playwright browser on a supported runner OS.
+    # ubuntu-latest moved to 26.04; Chromium installation failed there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       sqlserver:

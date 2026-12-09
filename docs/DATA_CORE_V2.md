@@ -83,3 +83,20 @@ The existing isolated CRM HTTP workflow also runs a receipt contract spec agains
 ## Storage administration browser acceptance
 
 The existing ephemeral CRM/receipt workflow installs Chromium on its disposable runner and exercises the actual Next admin UI against `crm_ephemeral_ci`. The test checks normal and billing-admin denial at the API, real synthetic SUPER_ADMIN session, no storage queries initiated by page opening/selection, real budget change and stale CAS rejection, isolation of a second synthetic tenant, explicit integrity unavailable state, and containment of the storage sections at a 390px viewport. No production role grants, browser mocks, cloud credentials, new resident service or customer records. The prior workflow's unnecessary VPS SSH secret expression is removed; isolation depends on the hard-coded local disposable SQL target and CI guards, not on presence of production credentials. Browser assertions are automated functional/layout checks, not human visual approval or a production rollout. The existing runner limit increases from 20 to 25 minutes to accommodate a single ephemeral Chromium installation; test/browser/SQL state expires with the runner.
+
+## Final review — browser runner correction
+
+The first browser CI run at 7d57f30 failed before browser execution: ubuntu-latest resolved to Ubuntu 26.04, unsupported by the locked Playwright Chromium installer. Validate PR and Group Finance also stopped at two TypeScript errors where the optional baseURL was used as a required Origin header. Pin only the browser/HTTP job to ubuntu-24.04 and use an explicit fail-closed loopback baseURL guard that narrows the type. No browser version bump, dependency expansion, TLS bypass or production change. Re-run all five workflows on the corrected exact head; neither prior passing checks nor the corrected source alone constitutes browser acceptance.
+
+### Release closure checklist
+
+| Gate | Review scope |
+| --- | --- |
+| Exact source | App #217 and runtime #25 each all required checks passing on their current immutable heads; compare current main before any merge. Superseded #205/#210/#212/#214 and runtime #23 are not separate releases. |
+| Browser | Real Chromium acceptance on disposable SQL; verify role denial, budget CAS, no implicit storage scans and mobile containment. Human visual approval remains separate. |
+| Local-compatible release | Migrations 117–124, local media manifest, advisory budget/retention, on-demand scans. Keep hard quota, independent expiration execution, remote publication/migration/deletion and automatic orphan cleanup inactive. |
+| Runtime compatibility | App endpoint/schema first; opt-in V7 receipt reporter only after designated account verification. No real handset delivery proof from CI. |
+| Production | Confirm actual recoverable rollback and recovery evidence before schema change, externalize durable media path without moving data blindly, prove staged build and service cutover, health JSON database up, existing jobs and tenant isolation. |
+| Cleanup | Verify dependencies, rollback and health before removing any obsolete artifact. Never remove active files or data. Measure actual disk delta, do not count planned savings as achieved. |
+
+The PRs stay draft and unmerged while these gates are incomplete. Development/CI may continue independently of the operator recovery decision. No production release authorization is inferred from CI.
