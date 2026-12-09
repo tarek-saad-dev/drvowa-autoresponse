@@ -26,7 +26,8 @@ html[data-theme="light"] {
   --brand-teal-strong: var(--primary-hover);
   --brand-teal-deep: var(--brand-deep-green);
 
-  /* Cairo is the unified font for Arabic, Latin, headings and numeric UI. */
+  /* Self-host the locked variable Cairo font; no Google font fetch at build/runtime. */
+  --font-cairo: "Cairo Variable";
   --font-ui-arabic: var(--font-cairo), "Segoe UI", Tahoma, sans-serif;
   --font-display-arabic: var(--font-ui-arabic);
   --font-display-latin: var(--font-cairo), Arial, sans-serif;

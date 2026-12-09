@@ -80,16 +80,18 @@ describe.runIf(isolated)("WhatsApp privacy SQL",()=>{
   const prior=process.env.DRVO_PRIVACY_OFFLINE_MAINTENANCE;
   try{
    await writeFile(file,"synthetic attachment");
-   await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaFileName=N'synthetic.png' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message),{name:"key",type:sql.NVarChar(128),value:key}]);
+   await query("UPDATE dbo.TblMessage SET MediaStorageKey=@key,MediaFileName=N'synthetic.png',MediaSha256=HASHBYTES('SHA2_256',N'synthetic attachment'),MediaStoredAtUtc=SYSUTCDATETIME() WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message),{name:"key",type:sql.NVarChar(128),value:key}]);
    await resetWhatsAppWorkspace(d.business);
    expect(await getResetCleanupStatus(d.business)).toMatchObject({pendingMessages:1,status:"PENDING"});
    await query("INSERT INTO dbo.TblMessage(MessageID,BusinessID,ConversationID,ChannelConnectionID,ContactID,Direction,Provider,ProviderMessageID,ContentType,TextContent,ReceivedAtUtc,ProviderTimestampUtc) VALUES(@new,@business,@conversation,@channel,@contact,N'INBOUND',N'baileys',@provider,N'TEXT',N'new message',SYSUTCDATETIME(),DATEADD(second,1,SYSUTCDATETIME()))",[...Object.entries(d).map(([name,value])=>uuid(name,value)),uuid("new",randomUUID()),{name:"provider",type:sql.NVarChar(256),value:"new-"+d.message}]);
    process.env.DRVO_PRIVACY_OFFLINE_MAINTENANCE="true";
    const result=await drainResetCleanup(d.business,root,3);
    expect(result).toMatchObject({purged:1,deletedFiles:1,remaining:{pendingMessages:0,pendingFiles:0,status:"CONTENT_CLEANED"}});
+   const queued=await query<{StorageBackend:string;DeletedAtUtc:Date|null}>("SELECT StorageBackend,DeletedAtUtc FROM dbo.TblWhatsAppMediaPurge WHERE BusinessID=@business AND StorageKey=@key",[uuid("business",d.business),{name:"key",type:sql.VarChar(64),value:key}]);
+   expect(queued.recordset[0].StorageBackend).toBe("LOCAL");expect(queued.recordset[0].DeletedAtUtc).toBeTruthy();
    await expect(readFile(file)).rejects.toMatchObject({code:"ENOENT"});
-   const old=await query<{TextContent:string|null;MediaStorageKey:string|null;PrivacyPurgedAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
-   expect(old.recordset[0]).toMatchObject({TextContent:null,MediaStorageKey:null});expect(old.recordset[0].PrivacyPurgedAtUtc).toBeTruthy();
+   const old=await query<{TextContent:string|null;MediaStorageKey:string|null;PrivacyPurgedAtUtc:Date|null;MediaSha256:Buffer|null;MediaStoredAtUtc:Date|null}>("SELECT TextContent,MediaStorageKey,PrivacyPurgedAtUtc,MediaSha256,MediaStoredAtUtc FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
+   expect(old.recordset[0]).toMatchObject({TextContent:null,MediaStorageKey:null,MediaSha256:null,MediaStoredAtUtc:null});expect(old.recordset[0].PrivacyPurgedAtUtc).toBeTruthy();
    expect(await drainResetCleanup(d.business,root,1)).toMatchObject({purged:0,deletedFiles:0});
    expect(await listMessagesForConversation({businessId:b.business,conversationId:b.conversation})).toHaveLength(1);
    expect((await listMessagesForConversation({businessId:d.business,conversationId:d.conversation})).map(m=>m.textContent)).toEqual(["new message"]);
@@ -168,4 +170,11 @@ describe.runIf(isolated)("WhatsApp privacy SQL",()=>{
   await query("UPDATE dbo.TblMessage SET ProviderTimestampUtc=NULL,MediaSizeBytes=NULL WHERE BusinessID=@business AND MessageID=@message",[uuid("business",d.business),uuid("message",d.message)]);
   expect(await previewIndependentRetention(d.business,30,30)).toMatchObject({historicalFallbackRows:1,mediaUnknownSizeRows:1,expiredTextRows:0,expiredMediaRows:0});
  },30000);
+
+ it("keeps legacy manifest evidence unknown without fabricating a checksum or expiry",async()=>{
+  const f=fixture();await seed(f);
+  const result=await query<{MediaSha256:Buffer|null;MediaStoredAtUtc:Date|null;MediaExpiredAtUtc:Date|null;MediaStorageBackend:string|null}>("SELECT MediaSha256,MediaStoredAtUtc,MediaExpiredAtUtc,MediaStorageBackend FROM dbo.TblMessage WHERE BusinessID=@business AND MessageID=@message",[uuid("business",f.business),uuid("message",f.message)]);
+  expect(result.recordset[0]).toEqual({MediaSha256:null,MediaStoredAtUtc:null,MediaExpiredAtUtc:null,MediaStorageBackend:null});
+  await expect(query("UPDATE dbo.TblMessage SET MediaStorageBackend=N'S3' WHERE BusinessID=@business AND MessageID=@message",[uuid("business",f.business),uuid("message",f.message)])).rejects.toThrow();
+ });
 });

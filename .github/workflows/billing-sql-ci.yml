@@ -84,6 +84,8 @@ jobs:
         run: npx vitest run tests/integration/whatsapp-privacy.test.ts
       - name: Workspace ownership transfer SQL integration (synthetic tenants only)
         run: npx vitest run tests/integration/ownership-transfer.test.ts
+      - name: Independent retention plan SQL (synthetic tenants only)
+        run: npx vitest run tests/integration/independent-retention-plan.test.ts
       - name: Verify refund safety and amount unit tests
         run: npx vitest run tests/refund-policy.test.ts
       - name: Exercise payment, receipt, annual, grace, downgrade and refund transactions

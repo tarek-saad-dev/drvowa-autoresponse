@@ -10,6 +10,18 @@ on:
       - "src/app/api/auth/**"
       - "db/migrations/**"
       - "e2e/crm-ephemeral-http.spec.ts"
+      - "e2e/outbound-receipts-ephemeral-http.spec.ts"
+      - "e2e/storage-admin-ephemeral-browser.spec.ts"
+      - "src/app/admin/storage/**"
+      - "src/app/api/admin/storage/**"
+      - "src/app/api/admin/subscriptions/**/storage-budget/**"
+      - "src/components/admin/admin-*storage*.tsx"
+      - "src/components/admin/admin-infrastructure-health.tsx"
+      - "src/modules/platform-admin/**"
+      - "src/modules/messaging/tenant-storage-usage.ts"
+      - "src/app/api/runtime/whatsapp/outbound-receipts/**"
+      - "src/modules/messaging/outbound-receipts.ts"
+      - "src/lib/api/runtime-auth.ts"
       - ".github/workflows/crm-ephemeral-http-ci.yml"
   workflow_dispatch:
 
@@ -23,8 +35,10 @@ concurrency:
 jobs:
   synthetic-erp-http:
     name: Next HTTP + isolated SQL + synthetic ERP emulator
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Keep the locked Playwright browser on a supported runner OS.
+    # ubuntu-latest moved to 26.04; Chromium installation failed there.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -47,6 +61,8 @@ jobs:
       MANUAL_INSTAPAY_ENABLED: "1"
       DRVO_SAAS_FINANCIAL_CAPTURE_ENABLED: "0"
       BILLING_EMAIL_NOTICES_ENABLED: "0"
+      DRVOWA_RUNTIME_TOKEN: "ci-synthetic-receipts-token-not-production"
+      DRVO_MEDIA_STORAGE_DIR: "" # exercise explicit unavailable state, never inspect runner files
       E2E_PORT: "3000"
       E2E_START_SERVER: "1"
       E2E_USE_DEV: "1"
@@ -63,7 +79,6 @@ jobs:
           set -euo pipefail
           [[ "$DRVO_TEST_ISOLATED_DB" == "1" && "$DB_NAME" == "crm_ephemeral_ci" && "$DB_SERVER" == "localhost" ]]
           [[ "$DB_USER" == "sa" ]]
-          [[ -z "${{ secrets.VPS_SSH_KEY }}" || "$DB_NAME" != "last132" ]]
           for f in .env .env.local .env.production .env.production.local; do
             [[ ! -f "$f" ]] || { echo "Refusing checked-in environment file: $f" >&2; exit 10; }
           done
@@ -73,6 +88,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Install ephemeral Chromium only
+        run: npx playwright install --with-deps chromium
       - name: Initialize throwaway SQL Server database
         run: |
           node --input-type=module <<'JS'
@@ -97,7 +114,7 @@ jobs:
       - name: Apply AutoRespond migrations (including CRM 104)
         run: npm run db:migrate
       - name: Run isolated real Next HTTP + synthetic ERP integration
-        run: npx playwright test e2e/crm-ephemeral-http.spec.ts --project=chromium --retries=0
+        run: npx playwright test e2e/crm-ephemeral-http.spec.ts e2e/outbound-receipts-ephemeral-http.spec.ts e2e/storage-admin-ephemeral-browser.spec.ts --project=chromium --retries=0
       - name: Record scope in Actions summary
         if: always()
         run: |
@@ -108,6 +125,8 @@ jobs:
             echo "- App: actual Next dev HTTP routes, PR checkout"
             echo "- ERP: synthetic Cashier contract HTTP emulator, NOT the live Cashier app"
             echo "- Coverage: encrypted pairing, ERP sync, Customer 360, channel-specific eligibility, freeze/revalidate, one-number persisted WhatsApp draft without send"
-            echo "- Not covered: real Cashier HTTP runtime, Gemini inference, browser UI confirmation, WhatsApp delivery"
+            echo "- Receipt HTTP coverage: bearer, bounded body, exact partial ACK, retry and tenant/visibility isolation; synthetic sender only"
+            echo "- Storage browser coverage: actual admin page, role gates, explicit usage checks, advisory budget edit and stale conflict, unavailable integrity state, mobile containment"
+            echo "- Not covered: real Cashier HTTP runtime, Gemini inference, human visual approval, production WhatsApp delivery"
             echo "- No production connections, no bulk sends, no merge/deploy"
           } >> "$GITHUB_STEP_SUMMARY"
