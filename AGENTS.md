@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - No backup artifacts without a purpose, expiration policy and verified recovery destination; do not remove prior backups before a recoverable offsite copy and restore-chain check.
 - Keep capacity checks bounded and aggregate-only; no credentials, phone numbers, message content or tenant identifiers in shared diagnostics. Prefer the existing workers and SQL pool conventions; no new persistent daemon merely for monitoring.
 - Never treat a recorded backup or a green deployment as restore proof. See docs/BACKUP_RESTORE.md; verify health and actual recovery evidence before claiming completion.
+
+## DRVO central infrastructure reference
+
+- Authorized operators consult the private `tarek-saad-dev/drvo-infrastructure` repository, its `AGENTS.md`, `DATABASE_ACCESS.md` and `projects/registry.json` for verified project mapping and approved operations. Stop if access or mapping is missing.
+- This reference is not authorization or a deployment trigger. Preserve all stricter local control-plane, review, migration, production-access and owner-approval requirements. Never give untrusted agents or public workflows production credentials.
+- Do not copy passwords, connection strings, host credentials, private registry contents or production data into this repository, issues or logs. Use approved private operations and bounded project-scoped diagnostics; prefer read-only database grants. Require explicit approval and verified recovery for destructive data actions and schema migrations.
