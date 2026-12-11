@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    # Agent policy updates do not change the deployed runtime.
+    paths-ignore:
+      - 'AGENTS.md'
+      - '.github/workflows/deploy-production.yml'
   workflow_dispatch:
 
 concurrency:
