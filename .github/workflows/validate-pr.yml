@@ -19,12 +19,18 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Isolated release staging guards (synthetic only)
+        run: |
+          bash -n scripts/run-resource-bounded-stage.sh
+          bash tests/ops/isolated-release-stage.sh
       - name: Install dependencies
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
       - name: Migration file order
         run: npm run test:migration-gate -- --files-only
+      - name: Object storage HTTPS wire contract (synthetic only)
+        run: bash tests/ops/object-storage-wire.sh
       - name: Production build
         run: npm run build
       - name: Resume catch-up unit tests

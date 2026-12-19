@@ -23,3 +23,21 @@ export function evaluateStorageBudget(input:StorageBudgetInput,budgetGiB:number)
  return {budgetBytes,current:classify(knownBytes,input.mediaUnknownSizeRows),
   hypothetical:classify(projectedKnownBytes,input.mediaUnknownSizeRows-input.expiredMediaUnknownSizeRows)};
 }
+
+
+// Non-atomic advisory projection; in-flight media can already be reflected
+// in the SQL sample. Never turn this into admission or guaranteed headroom.
+export function projectStorageWithUploads(input:{knownBytes:number;reservedBytes:number;mediaUnknownSizeRows:number;pendingPurgeRows:number;budgetGiB:number|null}){
+ const {knownBytes,reservedBytes,mediaUnknownSizeRows,pendingPurgeRows,budgetGiB}=input;
+ for(const n of [knownBytes,reservedBytes,mediaUnknownSizeRows,pendingPurgeRows])if(!Number.isSafeInteger(n)||n<0)throw Error("INVALID_STORAGE_MEASUREMENT");
+ if(budgetGiB!==null&&!STORAGE_BUDGET_GIB.some(n=>n===budgetGiB))throw Error("INVALID_STORAGE_BUDGET");
+ const projectedKnownBytes=knownBytes+reservedBytes;
+ if(!Number.isSafeInteger(projectedKnownBytes))throw Error("INVALID_STORAGE_MEASUREMENT");
+ const budgetBytes=budgetGiB===null?null:budgetGiB*GiB;
+ const remainingKnownBytes=budgetBytes===null?null:Math.max(0,budgetBytes-projectedKnownBytes);
+ const unknown=mediaUnknownSizeRows>0||pendingPurgeRows>0;
+ return {projectedKnownBytes,budgetBytes,estimatedHeadroomBytes:unknown?null:remainingKnownBytes,
+  ratio:budgetBytes===null?null:projectedKnownBytes/budgetBytes,
+  state:budgetBytes===null?"UNCONFIGURED" as const:projectedKnownBytes>=budgetBytes?"AT_OR_ABOVE_LIMIT" as const:unknown?"UNKNOWN" as const:projectedKnownBytes>=budgetBytes*.95?"CRITICAL" as const:projectedKnownBytes>=budgetBytes*.8?"WARNING" as const:"BELOW_WARNING" as const,
+  scope:"NON_ATOMIC_LOGICAL_PLUS_CURRENT_PROCESS" as const,guaranteedHeadroom:false as const,enforced:false as const};
+}

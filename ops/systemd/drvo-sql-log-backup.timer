@@ -1,0 +1,9 @@
+[Unit]
+Description=DRVO SQL log backup every 10 minutes (operator-installed only)
+[Timer]
+OnCalendar=*-*-* *:00/10:00 UTC
+AccuracySec=1s
+Persistent=true
+Unit=drvo-sql-log-backup.service
+[Install]
+WantedBy=timers.target

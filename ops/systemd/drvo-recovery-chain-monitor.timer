@@ -1,0 +1,9 @@
+[Unit]
+Description=DRVO recovery chain check every five minutes
+[Timer]
+OnCalendar=*-*-* *:00/5:00 UTC
+AccuracySec=5s
+Persistent=true
+Unit=drvo-recovery-chain-monitor.service
+[Install]
+WantedBy=timers.target

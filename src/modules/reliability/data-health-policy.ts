@@ -39,5 +39,6 @@ export function evaluateDataHealth(input:DataHealthInput) {
     if(!input.retention.workerEnabled||!input.retention.mediaConfigured)add("AUTOMATIC_RETENTION_UNAVAILABLE","WARNING");
     if(input.retention.automatic<input.retention.businesses)add("RETENTION_NOT_CONFIGURED_FOR_ALL","WARNING");
   }
-  return {expressLimitMiB,capacityRatio,issues,status:issues.some(i=>i.severity==="CRITICAL")?"CRITICAL":issues.some(i=>i.severity==="UNKNOWN")?"UNKNOWN":issues.length?"WARNING":"METADATA_OK"};
+  const status:"CRITICAL"|"UNKNOWN"|"WARNING"|"METADATA_OK"=issues.some(i=>i.severity==="CRITICAL")?"CRITICAL":issues.some(i=>i.severity==="UNKNOWN")?"UNKNOWN":issues.length?"WARNING":"METADATA_OK";
+  return {expressLimitMiB,capacityRatio,issues,status};
 }

@@ -21,6 +21,7 @@ import { scanWhatsAppIncidentAlerts } from "../src/modules/reliability/whatsapp-
 import { scanPulseBatch } from "../src/modules/pulse/scanner";
 import { runPulseShadowBatch } from "../src/modules/pulse/shadow-worker";
 import { runNextResetCleanup,runNextRetentionCleanup } from "../src/modules/messaging/privacy-purge-service";
+import { createIndependentExpirationShadow } from "../src/modules/messaging/independent-expiration-shadow";
 import { processNextCampaignDelivery } from "../src/modules/messaging/campaign-delivery-worker";
 import {
   resolveHeartbeatMs,
@@ -222,8 +223,17 @@ async function main(): Promise<void> {
 
   let stoppingRetention=false;
   let retentionTask:Promise<void>|null=null;
+  let shadowTask:Promise<void>|null=null;
+  const independentShadow=createIndependentExpirationShadow();
   const retentionTick=()=>{
-    if(stoppingRetention||retentionTask||process.env.DRVO_PRIVACY_RETENTION_ENABLED!=="true")return;
+    if(stoppingRetention||retentionTask||shadowTask)return;
+    // Legacy cleanup keeps priority. Shadow is read-only and opt-in, and
+    // reuses this timer; do not compete with the existing cleanup tasks.
+    if(process.env.DRVO_PRIVACY_RETENTION_ENABLED!=="true"){
+      if(resetCleanupTask||process.env.DRVO_INDEPENDENT_EXPIRATION_SHADOW!=="true")return;
+      shadowTask=independentShadow.tick().then(report=>{if(report)console.info("[independent-expiry-shadow]",report);}).catch(()=>console.warn("[independent-expiry-shadow] CHECK_UNAVAILABLE")).finally(()=>{shadowTask=null;});
+      return;
+    }
     retentionTask=runNextRetentionCleanup().then(result=>{if(result&&(result.purged||result.deletedFiles))console.info("[privacy-retention] batch",result);}).catch(error=>{console.warn("[privacy-retention] batch_failed",{code:error instanceof Error?error.name:"UNKNOWN"});}).finally(()=>{retentionTask=null;});
   };
   const retentionTimer=setInterval(retentionTick,30_000);retentionTick();
@@ -251,7 +261,7 @@ async function main(): Promise<void> {
   const result = await runner.loop();
   stoppingResetCleanup=true;clearInterval(resetCleanupTimer);
   stoppingRetention=true;clearInterval(retentionTimer);
-  if(result.reason!=="deadline_exceeded")await Promise.all([resetCleanupTask,retentionTask]);
+  if(result.reason!=="deadline_exceeded")await Promise.all([resetCleanupTask,retentionTask,shadowTask]);
   stoppingNotifications = true;
   clearInterval(notificationTimer);
   stoppingCustomerHold = true;

@@ -6,10 +6,9 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
-export const MAX_MEDIA_BYTES = 24 * 1024 * 1024;
+import { MAX_MEDIA_BYTES, reserveMediaStage } from "./media-stage-reservations";
+export { MAX_MEDIA_BYTES } from "./media-stage-reservations";
 const CHUNK_BYTES = 64 * 1024;
-const MAX_STAGED_UPLOADS = 8;
-let stagedUploads = 0;
 
 export class MediaStorageError extends Error {
   constructor(public readonly code: string, public readonly status: number) { super(code); }
@@ -51,11 +50,11 @@ export type StagedMedia = {
 // Stage before opening a SQL transaction. Bound in-flight staging per process;
 // never accumulate complete attachments in RAM. Only this upload's temp file
 // may be removed by its disposal handler.
-export async function stageMedia(body: ReadableStream<Uint8Array>, expectedBytes: number, signal?: AbortSignal, root = mediaRoot()): Promise<StagedMedia> {
+export async function stageMedia(body: ReadableStream<Uint8Array>, expectedBytes: number, signal?: AbortSignal, root = mediaRoot(), businessId?: string): Promise<StagedMedia> {
   if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 1 || expectedBytes > MAX_MEDIA_BYTES)
     throw new MediaStorageError("INVALID_MEDIA_SIZE",413);
-  if (stagedUploads >= MAX_STAGED_UPLOADS) throw new MediaStorageError("MEDIA_UPLOAD_BUSY",503);
-  stagedUploads++;
+  const reservation=reserveMediaStage(expectedBytes,businessId);
+  if(!reservation)throw new MediaStorageError("MEDIA_UPLOAD_BUSY",503);
   let directory: string | undefined, temp: string | undefined, disposed = false, published = false;
   const dispose = async () => {
     if(disposed)return;
@@ -64,7 +63,7 @@ export async function stageMedia(body: ReadableStream<Uint8Array>, expectedBytes
       if(temp)await rm(temp,{force:true});
       if(directory)await rmdir(directory);
     }catch{console.warn("[media-storage] stage_cleanup_pending");}
-    finally{stagedUploads--;}
+    finally{reservation.release();}
   };
   try {
     await mkdir(root,{recursive:true,mode:0o700});

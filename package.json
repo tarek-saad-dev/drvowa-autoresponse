@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:status": "tsx scripts/db-status.ts",
+    "data:chain": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local scripts/recovery-status.mjs --chain",
+    "data:recovery": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local scripts/recovery-status.mjs",
     "data:health": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/data-health.ts",
     "privacy:maintain": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/privacy-maintenance.ts",
     "data:media-audit": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/media-inventory.ts",
@@ -28,6 +30,7 @@
   },
   "dependencies": {
     "@dawod/thmanyah-font-web": "^1.2.0",
+    "@fontsource-variable/cairo": "5.3.0",
     "@google/genai": "^2.23.0",
     "bcryptjs": "^3.0.3",
     "mssql": "^12.7.0",

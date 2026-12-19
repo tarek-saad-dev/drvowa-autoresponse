@@ -196,6 +196,9 @@ export type Message = {
   mediaAvailable?: boolean;
   quotedProviderMessageId?: string | null;
   isHistorical?: boolean;
+  /** Positive provider receipt only; absence is not failure or delivery. */
+  deliveryEvidence?: "DELIVERED" | "UNCONFIRMED" | "UNKNOWN";
+  outboundDeliveredAtUtc?: Date;
   providerTimestampUtc: Date | null;
   receivedAtUtc: Date;
   createdAtUtc: Date;
