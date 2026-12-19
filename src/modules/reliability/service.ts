@@ -72,19 +72,19 @@ export async function getReliabilityOverview(businessId: string) {
     }>(
       `SELECT
        (SELECT COUNT(*) FROM dbo.TblRuntimeInboundReceipt r
-         WHERE r.BusinessID=@businessId AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())) AS captured,
+         WHERE r.IsLiveTest=0 AND r.BusinessID=@businessId AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())) AS captured,
        (SELECT COUNT(*) FROM dbo.TblRuntimeInboundReceipt r
          JOIN dbo.TblMessage m ON m.ChannelConnectionID=r.ChannelConnectionID AND m.ProviderMessageID=r.ProviderMessageID
-         WHERE r.BusinessID=@businessId AND m.Direction=N'INBOUND'
+         WHERE r.IsLiveTest=0 AND r.BusinessID=@businessId AND m.Direction=N'INBOUND'
            AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())) AS stored,
        (SELECT COUNT(*) FROM dbo.TblRuntimeInboundReceipt r
-         WHERE r.BusinessID=@businessId
+         WHERE r.IsLiveTest=0 AND r.BusinessID=@businessId
            AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())
            AND r.CapturedAtUtc < DATEADD(minute,-2,SYSUTCDATETIME())
            AND NOT EXISTS (SELECT 1 FROM dbo.TblMessage m
              WHERE m.ChannelConnectionID=r.ChannelConnectionID AND m.ProviderMessageID=r.ProviderMessageID)) AS missing,
        (SELECT COUNT(*) FROM dbo.TblRuntimeInboundReceipt r
-         WHERE r.BusinessID=@businessId AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())
+         WHERE r.IsLiveTest=0 AND r.BusinessID=@businessId AND r.CapturedAtUtc >= DATEADD(hour,-24,SYSUTCDATETIME())
            AND r.DeliveryStatus <> N'DELIVERED') AS unacknowledged,
        (SELECT COUNT(*) FROM dbo.TblReliabilityIncident i WHERE i.BusinessID=@businessId AND i.Status=N'OPEN') AS openIncidents,
        (SELECT COUNT(*) FROM dbo.TblAiReplyJob j
@@ -206,7 +206,7 @@ export async function runReliabilityAudit(): Promise<{
   const r = await query<{ BusinessID: string; ProviderMessageID: string; DeliveryStatus: string }>(
     `SELECT TOP (200) r.BusinessID, r.ProviderMessageID, r.DeliveryStatus
      FROM dbo.TblRuntimeInboundReceipt r
-     WHERE r.CapturedAtUtc < DATEADD(minute,-2,SYSUTCDATETIME())
+     WHERE r.IsLiveTest=0 AND r.CapturedAtUtc < DATEADD(minute,-2,SYSUTCDATETIME())
        AND r.CapturedAtUtc >= DATEADD(day,-7,SYSUTCDATETIME())
        AND NOT EXISTS (SELECT 1 FROM dbo.TblMessage m WHERE
          m.ChannelConnectionID=r.ChannelConnectionID
@@ -256,8 +256,8 @@ export async function runReliabilityAudit(): Promise<{
      INNER JOIN dbo.TblRuntimeInboundReceipt r
        ON r.BusinessID=i.BusinessID AND r.ProviderMessageID=i.ReferenceKey
      WHERE i.Status=N'OPEN' AND i.IncidentKind=N'RUNTIME_NOT_INGESTED'
-       AND EXISTS (SELECT 1 FROM dbo.TblMessage m WHERE
-         m.ChannelConnectionID=r.ChannelConnectionID AND m.ProviderMessageID=r.ProviderMessageID)`,
+       AND (r.IsLiveTest=1 OR EXISTS (SELECT 1 FROM dbo.TblMessage m WHERE
+         m.ChannelConnectionID=r.ChannelConnectionID AND m.ProviderMessageID=r.ProviderMessageID))`,
   );
   await query(
     `UPDATE i SET Status=N'RESOLVED', ResolvedAtUtc=SYSUTCDATETIME(), LastSeenAtUtc=SYSUTCDATETIME()

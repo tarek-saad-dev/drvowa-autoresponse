@@ -14,7 +14,9 @@ import { getPool } from "../src/lib/db";
 import { deliverNextEscalationNotification } from "../src/modules/escalations/notifier";
 import { deliverNextCustomerHoldMessage } from "../src/modules/escalations/customer-hold";
 import { createAiWorkerRunner } from "../src/modules/ai/worker-runner";
+import { processNextLiveTestGeneration } from "../src/modules/ai/live-test-generation-worker";
 import { resumeDueHumanConversations } from "../src/modules/ai/bulk-resume-service";
+import { pruneExpiredLiveTestAttempts } from "../src/modules/channels/live-test-attempt-repository";
 import { runReliabilityAudit } from "../src/modules/reliability/service";
 import { reportDataHealth } from "../src/modules/reliability/data-health";
 import { scanWhatsAppIncidentAlerts } from "../src/modules/reliability/whatsapp-alert-service";
@@ -79,6 +81,7 @@ async function main(): Promise<void> {
 
   const runner = createAiWorkerRunner({
     concurrency: getConcurrency(),
+    processIdleDiagnostic: process.env.DRVO_LIVE_TEST_TRANSPORT_PILOT === "true" && process.env.DRVO_LIVE_TEST_AI_PILOT === "true" ? processNextLiveTestGeneration : undefined,
     pollMs: getPollMs(),
     leaseSeconds: resolveLeaseSeconds(),
     heartbeatMs: resolveHeartbeatMs(),
@@ -144,6 +147,7 @@ async function main(): Promise<void> {
   let stoppingAudit = false;
   let auditBusy = false;
   let dataHealthBusy=false,nextDataHealthAt=0;
+  let nextLiveTestPruneAt=0;
   const auditTick = async () => {
     if (stoppingAudit || auditBusy) return;
     auditBusy = true;
@@ -154,6 +158,11 @@ async function main(): Promise<void> {
       void reportDataHealth().catch(()=>console.warn("[data-health] CHECK_UNAVAILABLE")).finally(()=>{dataHealthBusy=false;});
     }
     try {
+      if(Date.now()>=nextLiveTestPruneAt){
+        nextLiveTestPruneAt=Date.now()+60*60_000;
+        try{const removed=await pruneExpiredLiveTestAttempts();if(removed)console.info("[live-test] expired_attempts_pruned",{removed});}
+        catch{console.warn("[live-test] retention_unavailable");}
+      }
       const result = await runReliabilityAudit();
       if (result.receiptIncidents || result.aiIncidents) console.info("[reliability] incidents_detected", result);
     } catch (error) {

@@ -23,6 +23,7 @@ export type GeminiUsageMetadata = {
 export type MeteredResponse = { usageMetadata?: GeminiUsageMetadata | null };
 export type AiCostPurpose =
   | "WHATSAPP_REPLY"
+  | "WHATSAPP_LIVE_TEST"
   | "ONBOARDING_PREVIEW"
   | "ONBOARDING_DISCOVERY"
   | "KNOWLEDGE_EXTRACT"

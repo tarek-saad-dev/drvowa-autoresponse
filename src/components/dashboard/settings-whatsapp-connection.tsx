@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
+import { WhatsAppLiveTest } from "./whatsapp-live-test";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
@@ -195,7 +196,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           </div>
         </div>
         {!loading && ready ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>فك الربط</Button>
+          <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>فك الربط</Button></div>
         ) : !loading && !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
           <Button type="button" size="sm" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
         ) : !loading && hasError && view?.uiState !== "RUNTIME_DISABLED" ? (
@@ -204,6 +205,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>إعادة التحقق</Button>
         ) : null}
       </div>
+      <div className={ready?"mt-3 flex flex-wrap gap-2":""}><WhatsAppLiveTest state={view?.uiState??null} /></div>
       {!loading && !ready && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
         <WhatsAppHistoryConsent enabled={historyImportEnabled} onChange={setHistoryImportEnabled} disabled={busy} />
       ) : null}

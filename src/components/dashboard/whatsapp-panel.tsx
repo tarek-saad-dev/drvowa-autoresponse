@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
+import { WhatsAppLiveTest } from "./whatsapp-live-test";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -114,7 +115,7 @@ function stateExplanation(
     case "CONNECTING":
       return "تم مسح الرمز وجارٍ تأكيد الاتصال.";
     case "READY":
-      return "واتساب متصل وجاهز لاستقبال وإرسال الرسائل.";
+      return "واتساب متصل. نجاح الإرسال والاستقبال يحتاج دليلًا من الرسائل الفعلية.";
     case "DISCONNECTED":
       return "انقطع الاتصال. يمكنك إعادة الربط بأمان.";
     case "LOGGED_OUT":
@@ -567,6 +568,7 @@ export function WhatsAppConnectionPanel({
         </Card>
       ) : null}
 
+      <div className={state==="READY"?"flex flex-wrap gap-2":""}><WhatsAppLiveTest state={state} /></div>
       {state === "READY" ? (
         <div className="grid gap-4 lg:grid-cols-[1fr_.7fr]">
           <Card>
