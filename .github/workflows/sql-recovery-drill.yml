@@ -1,0 +1,198 @@
+name: SQL disaster recovery drill (synthetic only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/drvo-sql-full-backup.sh'
+      - 'scripts/recovery-receipt.mjs'
+      - 'scripts/drvo-media-snapshot-backup.sh'
+      - 'tests/unit/sql-backup-operator.test.ts'
+      - '.github/workflows/sql-recovery-drill.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sql-recovery-drill-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  restore-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: SyntheticDrillOnly-7aF!42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install CI-only restic
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends restic
+      - name: Backup, encrypt, read back and restore real synthetic SQL data
+        shell: bash
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test -n "$SQL_CONTAINER"
+          [[ "$SQL_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          work=$(mktemp -d "$RUNNER_TEMP/drvo-recovery.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          sql() {
+            docker exec "$SQL_CONTAINER" bash -c '
+              export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+              tool=/opt/mssql-tools18/bin/sqlcmd
+              if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -Q "$1"
+            ' _ "$1"
+          }
+          ready=0
+          for attempt in $(seq 1 45); do
+            if sql "SELECT 1;" >/dev/null 2>&1; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          started=$SECONDS
+          sql "CREATE DATABASE drvo_source_ci;"
+          sql "USE drvo_source_ci; CREATE TABLE dbo.RecoveryProbe (ID int PRIMARY KEY, Value nvarchar(100) NOT NULL); INSERT dbo.RecoveryProbe VALUES (1,N'alpha'),(2,N'beta');"
+          sql "BACKUP DATABASE drvo_source_ci TO DISK=N'/var/opt/mssql/data/drvo-ci-full.bak' WITH COPY_ONLY, CHECKSUM;"
+          sql "RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/drvo-ci-full.bak' WITH CHECKSUM;"
+          docker cp "$SQL_CONTAINER:/var/opt/mssql/data/drvo-ci-full.bak" "$work/full.bak"
+          source_hash=$(sha256sum "$work/full.bak" | cut -d ' ' -f1)
+          export RESTIC_REPOSITORY="$work/repository"
+          export RESTIC_PASSWORD_FILE="$work/password"
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          restic --no-cache init >/dev/null
+          snapshot=$(restic --no-cache backup --json --tag synthetic-drill "$work/full.bak" | jq -er 'select(.message_type=="summary") | .snapshot_id')
+          [[ "$snapshot" =~ ^[a-f0-9]{8,64}$ ]]
+          restic --no-cache dump "$snapshot" "$work/full.bak" > "$work/restored.bak"
+          test "$(sha256sum "$work/restored.bak" | cut -d ' ' -f1)" = "$source_hash"
+          docker cp "$work/restored.bak" "$SQL_CONTAINER:/var/opt/mssql/data/drvo-ci-restore.bak"
+          docker exec -u 0 "$SQL_CONTAINER" bash -c 'chown mssql /var/opt/mssql/data/drvo-ci-restore.bak; chmod 600 /var/opt/mssql/data/drvo-ci-restore.bak'
+          # Explicitly distinct DB and file paths, no REPLACE, no production connectivity.
+          sql "IF DB_ID(N'drvo_restored_ci') IS NOT NULL THROW 51000,'Restore target exists',1; RESTORE DATABASE drvo_restored_ci FROM DISK=N'/var/opt/mssql/data/drvo-ci-restore.bak' WITH CHECKSUM, RECOVERY, MOVE N'drvo_source_ci' TO N'/var/opt/mssql/data/drvo-restored-ci.mdf', MOVE N'drvo_source_ci_log' TO N'/var/opt/mssql/data/drvo-restored-ci.ldf';"
+          sql "DBCC CHECKDB(N'drvo_restored_ci') WITH NO_INFOMSGS, ALL_ERRORMSGS;"
+          sql "USE drvo_restored_ci; IF (SELECT COUNT(*) FROM dbo.RecoveryProbe) <> 2 OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=1 AND Value=N'alpha') OR NOT EXISTS (SELECT 1 FROM dbo.RecoveryProbe WHERE ID=2 AND Value=N'beta') THROW 51001,'Restored data mismatch',1;"
+          printf 'PASS: real SQL synthetic restore, CHECKDB and row verification; drill elapsed=%ss\n' "$((SECONDS-started))"
+          echo "Synthetic SQL backup + local encrypted restic readback + actual restore passed. No production/offsite recovery evidence." >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise media runner against synthetic read-only mount and local encrypted repository
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          w=$(mktemp -d "$RUNNER_TEMP/drvo-media-drill.XXXXXXXX")
+          cleanup() { if mountpoint -q "$w/snapshot"; then sudo umount "$w/snapshot"; fi; rm -rf -- "$w"; }
+          trap cleanup EXIT
+          mkdir -m 700 "$w"/{source,snapshot,live,work,bin}
+          key=$(printf '%064d' 1)
+          printf 'synthetic attachment' > "$w/source/$key"
+          mkdir "$w/source/.upload-ABC123"
+          printf 'excluded partial data' > "$w/source/.upload-ABC123/payload"
+          sudo mount --bind "$w/source" "$w/snapshot"
+          sudo mount -o remount,bind,ro "$w/snapshot"
+          export DRVO_MEDIA_SNAPSHOT_ROOT="$w/snapshot" DRVO_MEDIA_LIVE_ROOT="$w/live" DRVO_MEDIA_BACKUP_WORK_DIR="$w/work"
+          export RESTIC_PASSWORD_FILE="$w/password" CI_LOCAL_REPOSITORY="$w/repo" CI_REAL_RESTIC
+          CI_REAL_RESTIC=$(command -v restic)
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          RESTIC_REPOSITORY="$CI_LOCAL_REPOSITORY" "$CI_REAL_RESTIC" --no-cache init >/dev/null
+          # Test-only adapter: exercises the real runner with synthetic local storage.
+          # Production runner itself never accepts a local repository.
+          printf '%s\n' '#!/usr/bin/env bash' 'export RESTIC_REPOSITORY="$CI_LOCAL_REPOSITORY"' 'exec "$CI_REAL_RESTIC" "$@"' > "$w/bin/restic"
+          chmod 700 "$w/bin/restic"
+          export PATH="$w/bin:$PATH" RESTIC_REPOSITORY=s3:synthetic-only
+          report=$(bash scripts/drvo-media-snapshot-backup.sh)
+          grep -q 'PASS: media snapshot offsite byte readback; files=1 bytes=20 ' <<< "$report"
+          snapshot=$(sed -n 's/.* snapshot=\([a-f0-9]\{64\}\) sha256=.*/\1/p' <<< "$report")
+          test -n "$snapshot"
+          restic --no-cache dump "$snapshot" /media.tar > "$w/recovered.tar"
+          test "$(tar -tf "$w/recovered.tar")" = "$key"
+          test "$(tar -xOf "$w/recovered.tar" "$key")" = 'synthetic attachment'
+          test -z "$(find "$w/work" -mindepth 1 -print -quit)"
+          # Reject an unexpected file; never copy it or delete from source.
+          printf 'synthetic unexpected' > "$w/source/unexpected"
+          if bash scripts/drvo-media-snapshot-backup.sh >/dev/null 2>&1; then
+            echo 'ERROR: unexpected entry was accepted'; exit 1
+          fi
+          test -f "$w/source/unexpected"
+          test -z "$(find "$w/work" -mindepth 1 -print -quit)"
+          echo 'PASS: synthetic media roundtrip, staging exclusion, fail-closed unexpected entry and transient list cleanup.'
+
+      - name: Point-in-time restore through two transaction log backups
+        shell: bash
+        env:
+          SQL_CONTAINER: ${{ job.services.sqlserver.id }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$SQL_CONTAINER" =~ ^[a-f0-9]{64}$ ]]
+          w=$(mktemp -d "$RUNNER_TEMP/drvo-pitr.XXXXXXXX")
+          trap 'rm -rf -- "$w"' EXIT
+          sql() {
+            docker exec "$SQL_CONTAINER" bash -c '
+              export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+              tool=/opt/mssql-tools18/bin/sqlcmd
+              if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+              exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -h -1 -W -d "$2" -Q "$1"
+            ' _ "$1" "${2:-master}"
+          }
+          started=$SECONDS
+          sql "CREATE DATABASE drvo_pitr_ci;"
+          sql "ALTER DATABASE drvo_pitr_ci SET RECOVERY FULL;"
+          sql "USE drvo_pitr_ci; CREATE TABLE dbo.RecoveryProbe(ID int PRIMARY KEY); INSERT dbo.RecoveryProbe VALUES(1);"
+          sql "BACKUP DATABASE drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-full.bak' WITH CHECKSUM;"
+          baseline="$(sql "SET NOCOUNT ON; SELECT CONVERT(varchar(36),backup_set_uuid) FROM msdb.dbo.backupset WHERE database_name=N'drvo_pitr_ci' AND type='D';" | tr -d '[:space:]')"
+          [[ "$baseline" =~ ^[a-fA-F0-9-]{36}$ ]]
+          chain="$(sql "SET NOCOUNT ON; SELECT CASE WHEN s.recovery_model_desc = N'FULL' AND EXISTS(SELECT 1 FROM msdb.dbo.backupset b WHERE b.database_name=DB_NAME() AND b.backup_set_uuid=CONVERT(uniqueidentifier,N'$baseline') AND b.type='D' AND b.is_copy_only=0 AND b.is_damaged=0 AND b.has_backup_checksums=1 AND b.backup_finish_date IS NOT NULL AND b.backup_size>0 AND b.last_recovery_fork_guid=d.recovery_fork_guid) THEN 1 ELSE 0 END FROM sys.database_recovery_status d JOIN sys.databases s ON s.database_id=d.database_id WHERE d.database_id=DB_ID();" drvo_pitr_ci | tr -d '[:space:]')"
+          test "$chain" = 1
+          sql "USE drvo_pitr_ci; INSERT dbo.RecoveryProbe VALUES(2);"
+          sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log1.trn' WITH CHECKSUM;"
+          sql "USE drvo_pitr_ci; INSERT dbo.RecoveryProbe VALUES(3);"
+          stopat="$(sql "SET NOCOUNT ON; WAITFOR DELAY '00:00:02'; SELECT CONVERT(varchar(23),GETDATE(),126);" | tr -d '[:space:]')"
+          [[ "$stopat" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$ ]]
+          sql "USE drvo_pitr_ci; WAITFOR DELAY '00:00:02'; INSERT dbo.RecoveryProbe VALUES(4);"
+          sql "BACKUP LOG drvo_pitr_ci TO DISK=N'/var/opt/mssql/data/pitr-log2.trn' WITH CHECKSUM;"
+          # Exercise the actual sqlcmd header format, not a synthetic text fixture.
+          fork="$(sql "SET NOCOUNT ON; SELECT LOWER(CONVERT(varchar(36),recovery_fork_guid)) FROM sys.database_recovery_status WHERE database_id=DB_ID();" drvo_pitr_ci | tr -d '[:space:]')"
+          docker exec "$SQL_CONTAINER" bash -c '
+            export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
+            tool=/opt/mssql-tools18/bin/sqlcmd
+            if [[ ! -x "$tool" ]]; then tool=/opt/mssql-tools/bin/sqlcmd; fi
+            exec "$tool" -S localhost -U sa -C -b -V 11 -l 5 -t 120 -d drvo_pitr_ci -h 1000 -W -s "|" -w 65535 -Q "$1"
+          ' _ "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'/var/opt/mssql/data/pitr-log2.trn';" | node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {parseLogHeader} from "./scripts/recovery-receipt.mjs";
+            const raw=readFileSync(0,"utf8");
+            try { parseLogHeader(raw,"drvo_pitr_ci",process.argv[1]); }
+            catch(error) {
+              // Synthetic data only. Report shape, never actual values.
+              const lines=raw.trim().split(/\r?\n/).filter(l=>l.trim());
+              console.error("Synthetic header shape",JSON.stringify({lines:lines.length,fields:lines[0]?.split("|").map(x=>x.trim()),fieldCounts:lines.map(l=>l.split("|").length)}));
+              throw error;
+            }
+            console.log("PASS: real SQL transaction log header validated");
+          ' "$fork"
+          export RESTIC_REPOSITORY="$w/repo" RESTIC_PASSWORD_FILE="$w/password"
+          openssl rand -hex 32 > "$RESTIC_PASSWORD_FILE"
+          restic --no-cache init >/dev/null
+          for file in pitr-full.bak pitr-log1.trn pitr-log2.trn; do
+            sql "RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/$file' WITH CHECKSUM;"
+            docker cp "$SQL_CONTAINER:/var/opt/mssql/data/$file" "$w/$file"
+            digest=$(sha256sum "$w/$file" | cut -d ' ' -f1)
+            snapshot=$(restic --no-cache backup --json --tag synthetic-pitr "$w/$file" | jq -er 'select(.message_type=="summary") | .snapshot_id')
+            restic --no-cache dump "$snapshot" "$w/$file" > "$w/recovered"
+            test "$(sha256sum "$w/recovered" | cut -d ' ' -f1)" = "$digest"
+            docker cp "$w/recovered" "$SQL_CONTAINER:/var/opt/mssql/data/restored-$file"
+            docker exec -u 0 "$SQL_CONTAINER" chown mssql "/var/opt/mssql/data/restored-$file"
+            rm -- "$w/$file" "$w/recovered"
+          done
+          sql "IF DB_ID(N'drvo_pitr_restored_ci') IS NOT NULL THROW 51001,'Restore target exists',1; RESTORE DATABASE drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-full.bak' WITH NORECOVERY,CHECKSUM,MOVE N'drvo_pitr_ci' TO N'/var/opt/mssql/data/pitr-recovered.mdf',MOVE N'drvo_pitr_ci_log' TO N'/var/opt/mssql/data/pitr-recovered.ldf';"
+          sql "RESTORE LOG drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-log1.trn' WITH NORECOVERY,CHECKSUM;"
+          sql "RESTORE LOG drvo_pitr_restored_ci FROM DISK=N'/var/opt/mssql/data/restored-pitr-log2.trn' WITH RECOVERY,CHECKSUM,STOPAT=N'$stopat';"
+          sql "DBCC CHECKDB(N'drvo_pitr_restored_ci') WITH NO_INFOMSGS,ALL_ERRORMSGS;"
+          sql "USE drvo_pitr_restored_ci; IF (SELECT COUNT(*) FROM dbo.RecoveryProbe) <> 3 OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=1) OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=2) OR NOT EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=3) OR EXISTS(SELECT 1 FROM dbo.RecoveryProbe WHERE ID=4) THROW 51002,'Point-in-time data mismatch',1;"
+          echo "PASS: synthetic full plus two log backups, encrypted readback, STOPAT and CHECKDB; drill elapsed=$((SECONDS-started))s."

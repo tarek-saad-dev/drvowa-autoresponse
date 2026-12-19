@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily DRVO SQL backup (operator-installed only)
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+Unit=drvo-sql-full-backup.service
+[Install]
+WantedBy=timers.target
