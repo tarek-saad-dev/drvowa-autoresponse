@@ -113,20 +113,20 @@ export function KnowledgePageClient({
             </p>
           </div>
 
-          <div className="grid min-w-44 grid-cols-2 gap-2 rounded-2xl border border-border bg-card/90 p-2 shadow-sm">
+          <div className="grid min-w-44 grid-cols-2 gap-1.5 rounded-2xl border border-border bg-card p-1.5 shadow-sm">
             <button
               type="button"
               onClick={() => setMode("ai")}
-              className={`min-h-11 rounded-xl px-3 py-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${mode === "ai" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
+              className={`min-h-11 rounded-xl px-3 py-2.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 ${mode === "ai" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
             >
-              ✦ علّمه بالذكاء
+              علّمه بالذكاء
             </button>
             <button
               type="button"
               onClick={() => setMode("manual")}
-              className={`min-h-11 rounded-xl px-3 py-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${mode === "manual" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
+              className={`min-h-11 rounded-xl px-3 py-2.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 ${mode === "manual" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
             >
-              ✎ إدارة المعرفة
+              إدارة المعرفة
             </button>
           </div>
         </div>

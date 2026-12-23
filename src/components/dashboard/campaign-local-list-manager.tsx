@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type LocalList = {
   id: string; name: string | null; observedContacts: number;
@@ -34,6 +35,7 @@ export function CampaignLocalListManager({
   labels: LocalList[];
   onChanged: () => Promise<void>;
 }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -121,9 +123,13 @@ export function CampaignLocalListManager({
   }
   async function deleteList() {
     if (!selected || !selectedList || busy) return;
-    if (!window.confirm("تحذف قائمة " + selectedList.name + " من DRVO؟ ده هيمنع إرسال أي رسائل جديدة لها.")) {
-      return;
-    }
+    const ok = await confirm({
+      title: "حذف القائمة",
+      message: "تحذف قائمة " + selectedList.name + " من DRVO؟ ده هيمنع إرسال أي رسائل جديدة لها.",
+      confirmLabel: "حذف القائمة",
+      tone: "destructive",
+    });
+    if (!ok) return;
     setBusy(true);setError(null);setNotice(null);
     try {
       await requestJson(
@@ -301,6 +307,7 @@ export function CampaignLocalListManager({
       <p className="text-[11px] leading-5 text-muted-foreground">
         القوائم دي داخل DRVO فقط ومش بتظهر في تطبيق واتساب. إضافة الأرقام لا تمنح موافقة تلقائية على العروض.
       </p>
+      {confirmDialog}
     </div>
   );
 }

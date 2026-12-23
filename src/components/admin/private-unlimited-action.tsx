@@ -3,16 +3,24 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export function PrivateUnlimitedAction({ businessId, businessName, assigned }: { businessId: string; businessName: string; assigned: boolean }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState(false);
   async function apply() {
     if (!reason.trim() || busy) return;
-    if (!window.confirm(assigned ? `إلغاء الباقة الخاصة والعودة للمجاني: ${businessName}؟` : `تفعيل DRVO Unlimited فوراً للنشاط: ${businessName}؟ سيتم استبدال الباقة الحالية دون تغيير الفواتير السابقة أو إجراء استرداد تلقائي.`)) return;
+    const ok = await confirm({
+      title: assigned ? "إلغاء الباقة الخاصة" : "تفعيل DRVO Unlimited",
+      message: assigned ? `إلغاء الباقة الخاصة والعودة للمجاني: ${businessName}؟` : `تفعيل DRVO Unlimited فوراً للنشاط: ${businessName}؟ سيتم استبدال الباقة الحالية دون تغيير الفواتير السابقة أو إجراء استرداد تلقائي.`,
+      confirmLabel: assigned ? "إلغاء الباقة" : "تفعيل Unlimited",
+      tone: assigned ? "destructive" : "default",
+    });
+    if (!ok) return;
     setBusy(true);
     setMessage("");
     try {
@@ -39,5 +47,6 @@ export function PrivateUnlimitedAction({ businessId, businessName, assigned }: {
       <Button disabled={busy || !reason.trim()} onClick={apply}>{busy ? "جارٍ التنفيذ" : "تأكيد"}</Button>
     </div> : null}
     {message ? <p role="status">{message}</p> : null}
+    {confirmDialog}
   </div>;
 }

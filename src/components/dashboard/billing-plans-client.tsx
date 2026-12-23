@@ -661,9 +661,9 @@ export function BillingPlansClient({
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6" dir="rtl">
           <button type="button" aria-label="إغلاق نافذة الدفع"
             disabled={creating || submitting || quoting}
-            className="absolute inset-0 bg-black/60 backdrop-blur-[3px]" onClick={() => setDialogOpen(false)} />
+            className="ui-backdrop-enter absolute inset-0 bg-black/60 backdrop-blur-[3px]" onClick={() => setDialogOpen(false)} />
           <section role="dialog" aria-modal="true" aria-labelledby="billing-modal-title"
-            className={"relative z-10 w-full overflow-y-auto rounded-[24px] border border-border bg-card p-4 shadow-2xl sm:p-6 " +
+            className={"ui-modal-enter relative z-10 w-full overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-md sm:p-6 " +
               (step === "plans" ? "max-w-5xl" : "max-w-3xl")}
             style={{ maxHeight: "calc(100dvh - 2rem)" }}>
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">

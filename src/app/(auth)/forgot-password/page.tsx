@@ -5,13 +5,6 @@ import { FormEvent, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -51,53 +44,63 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl sm:text-2xl">استعادة كلمة المرور</CardTitle>
-        <CardDescription className="leading-6">
+    <div>
+      <div className="mb-8">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          استعادة كلمة المرور
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
           أدخل بريدك وسنرسل رابط إعادة التعيين إن وُجد حساب مرتبط به.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {done ? (
-          <div className="space-y-4">
-            <Alert variant={deliveryConfigured ? "success" : "warning"}>
-              {deliveryConfigured
-                ? "إن وُجد حساب بهذا البريد، ستصل تعليمات إعادة التعيين قريباً."
-                : "إن وُجد حساب بهذا البريد، تم تسجيل طلب الاستعادة. إرسال البريد غير مفعّل حالياً — تواصل مع الدعم إن احتجت مساعدة لتسجيل الدخول."}
-            </Alert>
-            <p className="text-center text-sm">
-              <Link href="/login" className="font-medium text-primary">
-                العودة لتسجيل الدخول
-              </Link>
-            </p>
+        </p>
+      </div>
+
+      {done ? (
+        <div className="space-y-5">
+          <Alert variant={deliveryConfigured ? "success" : "warning"}>
+            {deliveryConfigured
+              ? "إن وُجد حساب بهذا البريد، ستصل تعليمات إعادة التعيين قريباً."
+              : "إن وُجد حساب بهذا البريد، تم تسجيل طلب الاستعادة. إرسال البريد غير مفعّل حالياً — تواصل مع الدعم إن احتجت مساعدة لتسجيل الدخول."}
+          </Alert>
+          <p className="text-sm">
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              العودة لتسجيل الدخول
+            </Link>
+          </p>
+        </div>
+      ) : (
+        <form className="space-y-5" onSubmit={onSubmit}>
+          {error ? <Alert variant="error">{error}</Alert> : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="email" className="text-sm font-semibold text-foreground">
+              البريد الإلكتروني
+            </Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="name@company.com"
+              required
+              dir="ltr"
+              className="min-h-12 rounded-xl bg-card px-4 text-start text-sm"
+            />
           </div>
-        ) : (
-          <form className="space-y-4" onSubmit={onSubmit}>
-            {error ? <Alert variant="error">{error}</Alert> : null}
-            <div>
-              <Label htmlFor="email">البريد الإلكتروني</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                dir="ltr"
-                className="text-start"
-              />
-            </div>
-            <Button type="submit" className="w-full text-base" disabled={pending} loading={pending}>
-              {pending ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              <Link href="/login" className="font-medium text-primary">
-                العودة لتسجيل الدخول
-              </Link>
-            </p>
-          </form>
-        )}
-      </CardContent>
-    </Card>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full rounded-xl text-base"
+            disabled={pending}
+            loading={pending}
+          >
+            {pending ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}
+          </Button>
+          <p className="pt-2 text-sm text-muted-foreground">
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              العودة لتسجيل الدخول
+            </Link>
+          </p>
+        </form>
+      )}
+    </div>
   );
 }

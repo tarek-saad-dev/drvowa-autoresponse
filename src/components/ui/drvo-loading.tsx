@@ -28,25 +28,30 @@ export function DrvoLoading({
       aria-live="polite"
       aria-busy="true"
       className={cn(
-        "flex w-full items-center justify-center text-center text-foreground",
+        "relative isolate flex w-full items-center justify-center overflow-hidden text-center text-foreground",
         isPage ? "min-h-[min(65vh,36rem)] px-6 py-12" : "min-h-28 px-4 py-5",
         className,
       )}
     >
-      <div className={cn("flex flex-col items-center", styles.appear)}>
+      {isPage ? (
+        <>
+          <div aria-hidden="true" className="drvo-drafting-grid opacity-70" />
+          <div aria-hidden="true" className="drvo-focus-rings opacity-80" />
+        </>
+      ) : null}
+      <div className={cn("relative z-10 flex flex-col items-center", styles.appear)}>
         <div
           className={cn(
-            "relative grid shrink-0 place-items-center rounded-[22px] border border-primary/20 bg-card text-primary shadow-md",
-            isPage ? "h-[72px] w-[72px]" : "h-14 w-14 rounded-[18px]",
+            "relative grid shrink-0 place-items-center rounded-2xl border border-border bg-card text-primary shadow-sm",
+            isPage ? "h-[68px] w-[68px]" : "h-14 w-14",
             styles.mark,
           )}
           aria-hidden="true"
         >
-          <span className="absolute -inset-2 -z-10 rounded-[28px] bg-primary/10 blur-xl" />
           <svg
             viewBox="0 0 48 48"
             fill="none"
-            className={isPage ? "h-11 w-11" : "h-9 w-9"}
+            className={isPage ? "h-10 w-10" : "h-8 w-8"}
             stroke="currentColor"
             strokeWidth="2.3"
             strokeLinecap="round"
@@ -63,12 +68,9 @@ export function DrvoLoading({
               />
             ))}
           </span>
-          <span className="absolute -end-1 -top-1 grid h-6 w-6 place-items-center rounded-full bg-primary text-xs text-primary-foreground shadow-sm">
-            ✦
-          </span>
         </div>
 
-        <p className={cn("font-bold", isPage ? "mt-6 text-base" : "mt-4 text-sm")}>
+        <p className={cn("font-bold", isPage ? "mt-5 text-base" : "mt-3.5 text-sm")}>
           {label}
         </p>
         {hint ? (
@@ -76,7 +78,7 @@ export function DrvoLoading({
             {hint}
           </p>
         ) : null}
-        <div className="mt-4 h-1 w-24 overflow-hidden rounded-full bg-primary/10" aria-hidden="true">
+        <div className="mt-4 h-1 w-24 overflow-hidden rounded-full bg-primary/15" aria-hidden="true">
           <span className={cn("block h-full w-[42%] rounded-full bg-primary", styles.progress)} />
         </div>
       </div>

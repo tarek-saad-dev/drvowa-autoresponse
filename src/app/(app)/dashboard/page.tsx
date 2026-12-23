@@ -93,14 +93,13 @@ export default async function DashboardOverviewPage({searchParams}:{
    <div className={panel+" flex flex-col"}>
     <div className="flex items-center justify-between gap-2">
      <h2 className="font-display text-lg font-bold">الموظف الذكي</h2>
-     <span aria-hidden className="rounded-full bg-primary/10 p-2 text-primary">✦</span>
     </div>
     <p className="mt-5 text-base font-bold">{activeAgent?.name||"موظفك الذكي"}</p>
     <p className="mt-1 text-xs text-muted-foreground">{activeAgent?.roleTitle||"مساعد العملاء"} • {activeKnowledge.toLocaleString("en-US")} معلومة نشطة</p>
     <p className="mt-4 text-xs leading-6 text-muted-foreground">{billingAlert && ["subscription_inactive","paid_expired","free_trial_ended","quota_exhausted"].includes(billingAlert.kind)
       ?"الردود التلقائية الجديدة قد تتعطل بسبب الاشتراك أو حدود الاستخدام. راجع الباقة من التنبيه أعلى الصفحة."
       :status.kind==="working"?"جاهز للرد على العملاء بالمعلومات اللي اتعلمها.":status.detail}</p>
-    <Link href="/dashboard/agent" className="mt-auto flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 py-3 text-center text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">إدارة الموظف ←</Link>
+    <Link href="/dashboard/agent" className="mt-auto flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 py-3 text-center text-xs font-bold text-primary-foreground transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100">إدارة الموظف</Link>
    </div>
   </section>
  </div>;

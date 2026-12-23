@@ -16,17 +16,20 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-dashed border-border bg-surface/50 px-5 py-8",
+        "relative isolate flex min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-dashed border-border bg-surface/40 px-5 py-8",
         className,
       )}
     >
-      <h3 className="text-base font-bold leading-6 tracking-tight">{title}</h3>
-      {description ? (
-        <p className="max-w-md text-sm leading-6 text-muted-foreground">
-          {description}
-        </p>
-      ) : null}
-      {action ? <div className="pt-1">{action}</div> : null}
+      <div aria-hidden="true" className="drvo-drafting-grid opacity-70" />
+      <div className="relative z-10 flex min-w-0 flex-col items-start gap-2.5">
+        <h3 className="text-base font-bold leading-6 tracking-tight">{title}</h3>
+        {description ? (
+          <p className="max-w-md text-sm leading-6 text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+        {action ? <div className="pt-1.5">{action}</div> : null}
+      </div>
     </div>
   );
 }

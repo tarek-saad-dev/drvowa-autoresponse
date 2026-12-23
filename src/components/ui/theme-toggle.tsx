@@ -45,13 +45,13 @@ export function ThemeToggle() {
       type="button"
       onClick={toggleTheme}
       aria-pressed={dark}
-      className="group grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-sm text-muted-foreground shadow-sm transition motion-reduce:transition-none hover:border-primary/35 hover:bg-surface hover:text-primary"
+      className="group grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-sm text-muted-foreground shadow-sm transition-[border-color,background-color,color] duration-150 motion-reduce:transition-none hover:border-primary/35 hover:bg-surface hover:text-primary"
       aria-label={dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
       title={dark ? "الوضع الفاتح" : "الوضع الداكن"}
     >
       <AppIcon
         name={dark ? "sun" : "moon"}
-        className="h-[18px] w-[18px] transition-transform duration-200 group-active:scale-90 motion-reduce:transition-none"
+        className="h-[18px] w-[18px] transition-transform duration-150 [transition-timing-function:var(--ease-out)] group-active:scale-90 motion-reduce:transition-none motion-reduce:group-active:scale-100"
       />
     </button>
   );

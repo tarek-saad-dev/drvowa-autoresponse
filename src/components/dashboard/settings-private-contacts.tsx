@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 const endpoint = "/api/channels/whatsapp/privacy/contacts";
 export function SettingsPrivateContacts() {
   const [phones, setPhones] = useState<string[] | null>(null);
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   useEffect(() => {
     let active = true;
     fetch(endpoint, { cache: "no-store" }).then(async res => {
@@ -43,10 +45,18 @@ export function SettingsPrivateContacts() {
         {phones.length === 0 && <p className="text-xs text-muted-foreground">لا توجد أرقام مستثناة.</p>}
         {phones.map(value => <div key={value} className="flex items-center justify-between border-t border-border py-2">
           <span dir="ltr" className="text-sm">+{value}</span>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (window.confirm("إلغاء الاستثناء يسمح بمعالجة رسائل هذا الرقم من جديد.")) void change(value, false); }}>إلغاء الاستثناء</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+            const ok = await confirm({
+              title: "إلغاء استثناء الرقم",
+              message: "إلغاء الاستثناء يسمح بمعالجة رسائل هذا الرقم من جديد.",
+              confirmLabel: "إلغاء الاستثناء",
+            });
+            if (ok) void change(value, false);
+          }}>إلغاء الاستثناء</Button>
         </div>)}
       </>}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {confirmDialog}
     </section>
   );
 }

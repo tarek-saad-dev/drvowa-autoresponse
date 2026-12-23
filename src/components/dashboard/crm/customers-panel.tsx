@@ -81,13 +81,13 @@ function CustomerDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center" dir="rtl">
+    <div className="ui-backdrop-enter fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center" dir="rtl">
       <button type="button" className="absolute inset-0" aria-label="إغلاق" onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="crm-customer-dialog-title"
-        className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl sm:p-6"
+        className="ui-modal-enter relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-md sm:p-6"
       >
         <h2 id="crm-customer-dialog-title" className="text-lg font-black">
           {title}

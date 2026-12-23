@@ -1,36 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import {
+  ControlCenterpiece,
+  StepsCenterpiece,
+} from "./landing-centerpieces";
 import { LandingMotion } from "./landing-motion";
 import { LandingPricing } from "./pricing";
 import s from "./landing.module.css";
 
-const steps = [
-  {
-    n: "01",
-    title: "عرّفه على شغلك",
-    text: "ضيف خدماتك وأسعارك ومواعيدك وسياساتك. رتّب المعلومات اللي المساعد يرجع لها في ردوده.",
-    tag: "المعرفة",
-    example:
-      "مواعيدنا من ١٠ صباحًا لـ١٠ مساءً. الاستبدال خلال ١٤ يوم بالفاتورة.",
-  },
-  {
-    n: "02",
-    title: "خلّي له أسلوبك",
-    text: "حدّد نبرة الكلام وتعليمات الرد، وإمتى يحتاج يرجع لفريقك. وراجع ردوده قبل التشغيل.",
-    tag: "الشخصية والصلاحيات",
-    example:
-      "اتكلم بالمصري وباختصار. لو العميل طلب خصم خاص، حوّل المحادثة للموظف.",
-  },
-  {
-    n: "03",
-    title: "اربط واتساب وتابع",
-    text: "اربط حساب واتساب من لوحة التحكم. تابع المحادثات وتدخّل لما العميل يحتاجك.",
-    tag: "التشغيل والمتابعة",
-    example:
-      "محادثات العملاء في مكان واحد. تقدر توقف ردود المساعد وتكمّل بنفسك.",
-  },
-];
 const faqs = [
   [
     "أقدر أجرّبه قبل ما أشترك؟",
@@ -57,6 +35,7 @@ const faqs = [
     "ردود الذكاء الاصطناعي هي الردود اللي المساعد بيولّدها. ورسائل واتساب الصادرة هي الرسائل اللي بتتبعت من حسابك. كل عدّاد له حد منفصل حسب الباقة.",
   ],
 ];
+
 function TrialLink({
   secondary = false,
   children = "ابدأ تجربة مجانية",
@@ -71,6 +50,7 @@ function TrialLink({
     </Link>
   );
 }
+
 function HeroScene() {
   return (
     <figure
@@ -164,6 +144,7 @@ function HeroScene() {
     </figure>
   );
 }
+
 export function MarketingPage() {
   return (
     <LandingMotion>
@@ -190,6 +171,7 @@ export function MarketingPage() {
               <summary aria-label="فتح قائمة التنقل">☰</summary>
               <nav aria-label="تنقل الموبايل">
                 <a href="#how-it-works">طريقة الاستخدام</a>
+                <a href="#control">إنت المتحكّم</a>
                 <a href="#pricing">الأسعار</a>
                 <a href="#faq">الأسئلة الشائعة</a>
                 <Link href="/login">تسجيل الدخول</Link>
@@ -199,37 +181,41 @@ export function MarketingPage() {
         </div>
       </header>
       <main id="main">
-        <section className={`${s.container} ${s.hero}`}>
-          <div className={s.heroCopy}>
-            <span className={s.pill}>
-              <i /> مساعد واتساب يعرف شغلك
-            </span>
-            <h1>
-              عميلك بيسأل.
-              <br />
-              <span>خليك حاضر،</span>
-              <br />
-              حتى وإنت مشغول.
-            </h1>
-            <p>
-              مش لازم تفضل ماسك الموبايل عشان تتابع كل رسالة. علّم DRVO تفاصيل
-              نشاطك، يردّ على عملائك بطريقتك، ويرجع لك لما المحادثة تحتاج
-              تدخّلك.
-            </p>
-            <div className={s.actions}>
-              <TrialLink />
-              <a className={s.textLink} href="#how-it-works">
-                شوف بيشتغل إزاي <span aria-hidden="true">↙</span>
-              </a>
+        <section className={s.draftingSection}>
+          <div aria-hidden="true" className="drvo-drafting-grid" />
+          <div className={`${s.container} ${s.hero} ${s.draftingContent}`}>
+            <div className={s.heroCopy}>
+              <span className={s.pill}>
+                <i /> مساعد واتساب يعرف شغلك
+              </span>
+              <h1>
+                عميلك بيسأل.
+                <br />
+                <span>خليك حاضر،</span>
+                <br />
+                حتى وإنت مشغول.
+              </h1>
+              <p>
+                مش لازم تفضل ماسك الموبايل عشان تتابع كل رسالة. علّم DRVO تفاصيل
+                نشاطك، يردّ على عملائك بطريقتك، ويرجع لك لما المحادثة تحتاج
+                تدخّلك.
+              </p>
+              <div className={s.actions}>
+                <TrialLink />
+                <a className={s.textLink} href="#how-it-works">
+                  شوف بيشتغل إزاي <span aria-hidden="true">↙</span>
+                </a>
+              </div>
+              <div className={s.heroBenefits}>
+                <span>✓ يبدأ بخطة مجانية</span>
+                <span>✓ معلوماتك وأسلوبك</span>
+                <span>✓ التدخّل في إيدك</span>
+              </div>
             </div>
-            <div className={s.heroBenefits}>
-              <span>✓ يبدأ بخطة مجانية</span>
-              <span>✓ معلوماتك وأسلوبك</span>
-              <span>✓ التدخّل في إيدك</span>
-            </div>
+            <HeroScene />
           </div>
-          <HeroScene />
         </section>
+
         <div className={s.promiseStrip}>
           <div className={s.container}>
             <p>
@@ -254,96 +240,47 @@ export function MarketingPage() {
             </span>
           </div>
         </div>
-        <section id="how-it-works" className={`${s.container} ${s.section}`}>
-          <div className={s.sectionHeading}>
-            <div>
-              <span className={s.eyebrow}>من أول معلومة لأول محادثة</span>
+
+        <section id="how-it-works" className={s.draftingSection}>
+          <div aria-hidden="true" className="drvo-drafting-grid" />
+          <div aria-hidden="true" className={s.sectionRings} />
+          <div className={`${s.container} ${s.section} ${s.draftingContent}`}>
+            <div className={s.centerHeading}>
               <h2>
-                تبدأ إزاي؟
-                <br />
-                <span>٣ خطوات واضحة.</span>
+                تبدأ إزاي؟ <span>٣ خطوات واضحة.</span>
               </h2>
-            </div>
-            <p>
-              إنت عارف شغلك أحسن من أي حد.
-              <br />
-              انقل المعرفة دي لمساعدك، وحدّد له طريقة التعامل.
-            </p>
-          </div>
-          <div className={s.steps}>
-            {steps.map((step) => (
-              <article className={s.step} key={step.n}>
-                <div className={s.stepTop}>
-                  <span>{step.n}</span>
-                  <small>{step.tag}</small>
-                </div>
-                <h3>{step.title}</h3>
-                <p>{step.text}</p>
-                <div className={s.example}>
-                  <span>مثال توضيحي</span>
-                  <p>{step.example}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className={s.inlineCta}>
-            <span>ابدأ بالمعلومات الأساسية، وطوّر مساعدك مع الاستخدام.</span>
-            <TrialLink />
-          </div>
-        </section>
-        <section id="control" className={s.controlSection}>
-          <div className={`${s.container} ${s.controlGrid}`}>
-            <div>
-              <span className={s.eyebrow}>المساعد يردّ. وإنت تدير.</span>
-              <h2>
-                شغلك ماشي.
-                <br />
-                <span>والقرار لسه في إيدك.</span>
-              </h2>
-              <p className={s.lead}>
-                مش كل سؤال محتاج وقتك، لكن فيه مواقف محتاجة قرارك. خلّي للمساعد
-                حدود واضحة، وخليك موجود في اللحظة المناسبة.
+              <p>
+                انقل معرفة شغلك لمساعدك، حدّد أسلوبه وحدوده، واربط واتساب في دقائق.
               </p>
-              <a className={s.textLink} href="#pricing">
-                اختار البداية المناسبة ليك ←
-              </a>
             </div>
-            <div className={s.controlCards}>
-              {[
-                [
-                  "01",
-                  "المعرفة من عندك",
-                  "خدماتك وأسعارك وسياساتك هي مرجع الرد. راجعها وحدّثها من لوحة التحكم.",
-                ],
-                [
-                  "02",
-                  "صلاحيات تحدّدها إنت",
-                  "حدّد تعليمات المساعد والحالات اللي تستدعي تدخل بشري. وراجع ردوده قبل الاعتماد عليه.",
-                ],
-                [
-                  "03",
-                  "المتابعة توصلك",
-                  "اضبط رقم المسؤول لتنبيهات التدخل البشري، مع رابط واتساب العميل ورابط محادثته داخل DRVO.",
-                ],
-              ].map(([n, title, text]) => (
-                <article key={n}>
-                  <span>{n}</span>
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{text}</p>
-                  </div>
-                </article>
-              ))}
+            <StepsCenterpiece />
+            <div className={s.centeredCtaRow}>
+              <TrialLink />
             </div>
           </div>
         </section>
+
+        <section id="control" className={`${s.controlSection} ${s.draftingSection}`}>
+          <div aria-hidden="true" className="drvo-drafting-grid" />
+          <div aria-hidden="true" className={s.sectionRings} />
+          <div className={`${s.container} ${s.draftingContent}`}>
+            <div className={s.centerHeading}>
+              <h2>
+                شغلك ماشي. <span>والقرار لسه في إيدك.</span>
+              </h2>
+              <p>
+                جرّب تبديل التحكم بنفسك — المساعد يرد على الأسئلة المتكررة، ويسلّمك
+                المحادثة أول ما تحتاج قرارك.
+              </p>
+            </div>
+            <ControlCenterpiece />
+          </div>
+        </section>
+
         <section id="pricing" className={`${s.container} ${s.section}`}>
           <div className={s.centerHeading}>
-            <span className={s.eyebrow}>باقات واضحة. حسب حجم شغلك.</span>
             <h2>
-              جرّبه مجانًا.
-              <br />
-              <span>وكبّر مع احتياجك.</span>
+              جرّبه مجانًا. <span>وكبّر مع احتياجك.</span>
             </h2>
             <p>قارن السعر وحدود الاستخدام، واختار الباقة المناسبة لنشاطك.</p>
           </div>
@@ -361,16 +298,14 @@ export function MarketingPage() {
             وبيتجدد حد الردود شهريًا. راجع التفاصيل داخل حسابك قبل الدفع.
           </p>
         </section>
-        <section id="faq" className={`${s.container} ${s.faqSection}`}>
-          <div>
-            <span className={s.eyebrow}>قبل ما تبدأ</span>
+
+        <section id="faq" className={`${s.container} ${s.faqSectionCentered}`}>
+          <div className={s.centerHeading}>
             <h2>
-              أسئلة في بالك؟
-              <br />
-              <span>خلّينا نوضح.</span>
+              أسئلة في بالك؟ <span>خلّينا نوضح.</span>
             </h2>
           </div>
-          <div className={s.faqs}>
+          <div className={s.faqsCentered}>
             {faqs.map(([q, a]) => (
               <details key={q}>
                 <summary>
@@ -382,19 +317,21 @@ export function MarketingPage() {
             ))}
           </div>
         </section>
+
         <section className={s.container}>
-          <div className={s.finalCta}>
-            <span className={s.eyebrow}>
-              وقت أقل في تكرار الردود. مساحة أكبر لشغلك.
-            </span>
-            <h2>
-              خلّي أول محادثة
-              <br />
-              <span>بداية لشغل أهدى.</span>
-            </h2>
-            <p>اعمل حسابك، عرّف مساعدك على نشاطك، وجرّبه بنفسك.</p>
-            <TrialLink />
-            <small>ابدأ على الخطة المجانية.</small>
+          <div className={`${s.finalCta} ${s.draftingSection}`}>
+            <div aria-hidden="true" className="drvo-drafting-grid" />
+            <div aria-hidden="true" className={s.sectionRings} />
+            <div className={s.draftingContent}>
+              <h2>
+                خلّي أول محادثة
+                <br />
+                <span>بداية لشغل أهدى.</span>
+              </h2>
+              <p>اعمل حسابك، عرّف مساعدك على نشاطك، وجرّبه بنفسك.</p>
+              <TrialLink />
+              <small>ابدأ على الخطة المجانية.</small>
+            </div>
           </div>
         </section>
       </main>

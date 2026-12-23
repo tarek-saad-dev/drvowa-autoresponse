@@ -15,6 +15,7 @@ type PromoProps={
 
 const egp=(amount:number)=>new Intl.NumberFormat("en-EG",{maximumFractionDigits:2}).format(amount);
 export function PromoLanding({code,kind,value,partnerName,planCode,billingInterval,expiresAtUtc,remaining,offers}:PromoProps){
+ const [copied,setCopied]=useState(false);
  const [interval,setInterval]=useState<"MONTHLY"|"ANNUAL">(billingInterval??"MONTHLY");
  const canMonthly=billingInterval!=="ANNUAL"&&offers.some(p=>p.monthlyAfter!==null);
  const canAnnual=billingInterval!=="MONTHLY"&&offers.some(p=>p.annualAfter!==null);
@@ -22,19 +23,26 @@ export function PromoLanding({code,kind,value,partnerName,planCode,billingInterv
  const applicable=offers.filter(p=>activeInterval==="ANNUAL"?p.annualAfter!==null:p.monthlyAfter!==null);
  const subtitle=partnerName?`دعوة خاصة من ${partnerName}`:"عرض خاص للي وصلوا من الرابط ده";
  const hint=kind==="PERCENT"?`${egp(value)}%`:`${egp(value)} ج`;
+ function copyCode(){
+  void navigator.clipboard?.writeText(code);
+  setCopied(true);
+  window.setTimeout(()=>setCopied(false),2000);
+ }
  return <main dir="rtl" className={styles.page}>
    <header className={styles.header}>
      <Link className={styles.wordmark} href="/" aria-label="DRVO AutoRespond الرئيسية">DRVO<span>AutoRespond</span></Link>
-     <span className={styles.headerLabel}>INVITATION ONLY <span aria-hidden="true">✦</span></span>
+     <span className={styles.headerLabel}>عرض خاص</span>
    </header>
-   <section className={styles.hero}>
-     <div className={styles.heroCopy}>
+   <section className={`${styles.hero} relative isolate overflow-hidden`}>
+     <div aria-hidden="true" className="drvo-drafting-grid" />
+     <div aria-hidden="true" className="drvo-focus-rings" />
+     <div className={`${styles.heroCopy} relative z-10`}>
        <div className={styles.kicker}><span className={styles.liveDot}/> {subtitle}</div>
        <h1>خلي شغلك يرد.<br/><span>حتى وإنت مشغول.</span></h1>
        <p className={styles.lead}>مساعد واتساب ذكي يتعلم شغلك ويرد على عملائك بطريقتك. العرض ده معمول عشان تبدأ بتكلفة أقل من السعر المعتاد.</p>
        <div className={styles.codeBox}>
          <div><small>كود عرضك الخاص</small><strong dir="ltr">{code}</strong></div>
-         <button type="button" onClick={()=>void navigator.clipboard?.writeText(code)}>نسخ الكود</button>
+         <button type="button" onClick={copyCode}>{copied?"تم النسخ":"نسخ الكود"}</button>
        </div>
        <div className={styles.offerMeta}>
          <span>✓ خصم على أول اشتراك مدفوع</span>
@@ -43,9 +51,9 @@ export function PromoLanding({code,kind,value,partnerName,planCode,billingInterv
          {remaining!==null?<span>✓ متاح لـ {remaining.toLocaleString("en-US")} طلب جديد</span>:null}
        </div>
      </div>
-     <div className={styles.discountVisual}>
+     <div className={`${styles.discountVisual} relative z-10`}>
        <div className={styles.orbit} aria-hidden="true"/>
-       <p>YOUR PRIVATE OFFER</p>
+       <p>عرض مخصص لك</p>
        <div className={styles.discountNumber} dir="ltr">{hint}</div>
        <div className={styles.discountTitle}>خصم مخصوص ليك</div>
        <div className={styles.discountUnderline}/>
@@ -55,7 +63,7 @@ export function PromoLanding({code,kind,value,partnerName,planCode,billingInterv
 
    <section id="offers" className={styles.offers}>
      <div className={styles.offersHead}>
-       <div><span className={styles.eyebrow}>PICK YOUR PLAN</span><h2>نفس الخدمة. <em>بسعر مختلف.</em></h2>
+       <div><h2>نفس الخدمة. <em>بسعر مختلف.</em></h2>
          <p>الأرقام دي بعد تطبيق الكود، وليست أسعارًا دائمة للتجديد.</p>
        </div>
        {canMonthly&&canAnnual?<div className={styles.interval} role="group" aria-label="مدة الاشتراك">
@@ -76,7 +84,7 @@ export function PromoLanding({code,kind,value,partnerName,planCode,billingInterv
          <div className={styles.saving}>هتوفّر {egp(before-after)} جنيه على الاشتراك ده</div>
          <ul><li>رقم واتساب واحد</li><li>{egp(plan.replies)} رد ذكي شهريًا</li><li>{egp(plan.knowledge)} معلومة للنشاط</li></ul>
          <Link className={styles.cardCta} href={`/promo/${encodeURIComponent(code)}/activate?plan=${encodeURIComponent(plan.code)}&interval=${activeInterval}`}>
-           استفيد من العرض <span aria-hidden="true">←</span>
+           استفيد من العرض
          </Link>
        </article>;
       })}

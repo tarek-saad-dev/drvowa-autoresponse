@@ -33,10 +33,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                 <BrandLogo priority className="h-8 max-w-[170px] object-contain sm:h-9" />
               </Link>
               <div className="hidden border-r border-border pr-4 sm:block">
-                <p className="text-[10px] font-bold tracking-[0.18em] text-primary" dir="ltr">
-                  PLATFORM ADMIN
-                </p>
-                <p className="mt-0.5 text-xs font-bold">إدارة DRVO AutoRespond</p>
+                <p className="text-xs font-bold text-foreground">إدارة DRVO AutoRespond</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">لوحة مدير المنصة</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">

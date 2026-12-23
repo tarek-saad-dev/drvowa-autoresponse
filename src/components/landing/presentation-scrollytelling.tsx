@@ -417,7 +417,7 @@ export function PresentationScrollytelling() {
                     type="button"
                     key={step.step}
                     onClick={() => goToDesktopStep(index)}
-                    className={`h-1.5 rounded-full transition-all duration-500 ${
+                    className={`h-1.5 rounded-full transition-[width,background-color] duration-250 [transition-timing-function:var(--ease-out)] ${
                       index === activeIndex
                         ? "w-10 bg-primary"
                         : index < activeIndex
@@ -442,12 +442,12 @@ export function PresentationScrollytelling() {
               {steps.map((step, index) => (
                 <div
                   key={step.step}
-                  className={`absolute inset-0 transition-all duration-700 [transition-timing-function:cubic-bezier(.22,1,.36,1)] ${
+                  className={`absolute inset-0 transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease-out)] ${
                     index === activeIndex
                       ? "translate-y-0 scale-100 opacity-100"
                       : index < activeIndex
-                        ? "-translate-y-8 scale-[.965] opacity-0"
-                        : "translate-y-8 scale-[.965] opacity-0"
+                        ? "-translate-y-4 scale-[.97] opacity-0"
+                        : "translate-y-4 scale-[.97] opacity-0"
                   }`}
                   aria-hidden={index !== activeIndex}
                 >
@@ -467,7 +467,7 @@ export function PresentationScrollytelling() {
             </span>
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-border/70">
               <div
-                className="h-full rounded-full bg-primary transition-[width] duration-500"
+                className="h-full rounded-full bg-primary transition-[width] duration-250 [transition-timing-function:var(--ease-out)]"
                 style={{ width: `${((activeIndex + 1) / steps.length) * 100}%` }}
               />
             </div>
@@ -484,7 +484,7 @@ export function PresentationScrollytelling() {
               mobileTriggerRefs.current[index] = node;
             }}
             data-index={index}
-            className={`mobile-story-chapter border-b border-border/60 px-3 py-5 transition-opacity duration-500 ${
+            className={`mobile-story-chapter border-b border-border/60 px-3 py-5 transition-opacity duration-250 ${
               index === activeIndex ? "opacity-100" : "opacity-[0.72]"
             }`}
           >
@@ -508,7 +508,7 @@ export function PresentationScrollytelling() {
               </div>
 
               <div
-                className={`order-1 transition-all duration-700 [transition-timing-function:cubic-bezier(.22,1,.36,1)] ${
+                className={`order-1 transition-transform duration-300 [transition-timing-function:var(--ease-out)] ${
                   index === activeIndex
                     ? "translate-y-0 scale-100"
                     : "translate-y-2 scale-[.985]"

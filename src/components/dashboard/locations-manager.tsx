@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Card,
   CardContent,
@@ -24,6 +25,7 @@ function locationSummary(location: Location): string {
 
 export function LocationsManager({ locations }: { locations: Location[] }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [editing, setEditing] = useState<Location | null>(null);
@@ -100,9 +102,12 @@ export function LocationsManager({ locations }: { locations: Location[] }) {
   }
 
   async function remove(location: Location) {
-    const confirmed = window.confirm(
-      `متأكد إنك عايز تحذف "${location.name}"؟`,
-    );
+    const confirmed = await confirm({
+      title: "حذف الفرع",
+      message: `متأكد إنك عايز تحذف "${location.name}"؟`,
+      confirmLabel: "حذف",
+      tone: "destructive",
+    });
     if (!confirmed) return;
 
     setPending(true);
@@ -395,6 +400,7 @@ export function LocationsManager({ locations }: { locations: Location[] }) {
           )}
         </aside>
       </div>
+      {confirmDialog}
     </div>
   );
 }

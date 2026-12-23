@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { EmployeeKnowledgeChat } from "@/components/dashboard/employee-knowledge-chat";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,6 +64,7 @@ export function EmployeeStudio({
   initialTab?: "personality" | "knowledge";
 }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [tab, setTab] = useState<"personality" | "knowledge">(initialTab);
   const [agents, setAgents] = useState(initialAgents);
   const [setting, setSetting] = useState(initialSetting);
@@ -115,8 +117,16 @@ export function EmployeeStudio({
     setSuccess(null);
   }
 
-  function chooseProfile(agentId: string) {
-    if (dirty && !window.confirm("عندك تعديلات لسه متحفظتش. تحب تسيبها؟")) return;
+  async function chooseProfile(agentId: string) {
+    if (dirty) {
+      const ok = await confirm({
+        title: "تعديلات غير محفوظة",
+        message: "عندك تعديلات لسه متحفظتش. تحب تسيبها؟",
+        confirmLabel: "متابعة بدون حفظ",
+        tone: "destructive",
+      });
+      if (!ok) return;
+    }
     const nextAgent = agents.find((a) => a.agentId === agentId);
     setSelectedId(agentId);
     setDraft(draftFromAgent(nextAgent));
@@ -126,8 +136,16 @@ export function EmployeeStudio({
     setSuccess(null);
   }
 
-  function createNew() {
-    if (dirty && !window.confirm("التعديلات الحالية متحفظتش. تبدأ شخصية جديدة؟")) return;
+  async function createNew() {
+    if (dirty) {
+      const ok = await confirm({
+        title: "بدء شخصية جديدة",
+        message: "التعديلات الحالية متحفظتش. تبدأ شخصية جديدة؟",
+        confirmLabel: "بدء شخصية جديدة",
+        tone: "destructive",
+      });
+      if (!ok) return;
+    }
     setSelectedId("");
     setDraft(draftFromAgent());
     setLastFixedLanguage("ar");
@@ -251,13 +269,13 @@ export function EmployeeStudio({
         className="flex w-full shrink-0 items-center gap-1 overflow-x-auto border-b border-border sm:gap-3">
         <button type="button" role="tab" aria-selected={tab === "personality"} aria-controls="studio-personality"
           onClick={() => setTab("personality")}
-          className={"shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-5 " +
+          className={"drvo-pressable shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-5 " +
             (tab === "personality" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
           شخصية الموظف
         </button>
         <button type="button" role="tab" aria-selected={tab === "knowledge"} aria-controls="studio-knowledge"
           onClick={() => setTab("knowledge")}
-          className={"shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-5 " +
+          className={"drvo-pressable shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-5 " +
             (tab === "knowledge" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
           معلومات الموظف
         </button>
@@ -335,18 +353,18 @@ export function EmployeeStudio({
                   <div className="grid gap-2 sm:grid-cols-2">
                     <button type="button" aria-pressed={draft.identity === "ai"}
                       onClick={() => update({ identity: "ai" })}
-                      className={"rounded-2xl border p-4 text-start transition focus-visible:outline-2 focus-visible:outline-ring " +
+                      className={"rounded-2xl border p-4 text-start transition-[border-color,background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 " +
                         (draft.identity === "ai" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40")}>
-                      <span aria-hidden="true" className="text-base font-black text-primary">{draft.identity === "ai" ? "✓" : "✦"}</span>
-                      <p className="mt-2 text-sm font-black">مساعد ذكاء اصطناعي</p>
+                      <span aria-hidden="true" className={"grid h-6 w-6 place-items-center rounded-full border text-xs font-bold " + (draft.identity === "ai" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground")}>{draft.identity === "ai" ? "✓" : "1"}</span>
+                      <p className="mt-2.5 text-sm font-black">مساعد ذكاء اصطناعي</p>
                       <p className="mt-1 text-xs leading-6 text-muted-foreground">يعرّف نفسه كمساعد ذكي.</p>
                     </button>
                     <button type="button" aria-pressed={draft.identity === "natural"}
                       onClick={() => update({ identity: "natural" })}
-                      className={"rounded-2xl border p-4 text-start transition focus-visible:outline-2 focus-visible:outline-ring " +
+                      className={"rounded-2xl border p-4 text-start transition-[border-color,background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 " +
                         (draft.identity === "natural" ? "border-primary bg-primary/5" : "border-border hover:border-primary/40")}>
-                      <span aria-hidden="true" className="text-base font-black text-primary">{draft.identity === "natural" ? "✓" : "👤"}</span>
-                      <p className="mt-2 text-sm font-black">أسلوب بشري طبيعي</p>
+                      <span aria-hidden="true" className={"grid h-6 w-6 place-items-center rounded-full border text-xs font-bold " + (draft.identity === "natural" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground")}>{draft.identity === "natural" ? "✓" : "2"}</span>
+                      <p className="mt-2.5 text-sm font-black">أسلوب بشري طبيعي</p>
                       <p className="mt-1 text-xs leading-6 text-muted-foreground">يتكلم كموظف استقبال، ويكون واضح لو اتسأل عن طبيعته.</p>
                     </button>
                   </div>
@@ -524,6 +542,7 @@ export function EmployeeStudio({
         className="flex min-h-0 min-w-0 flex-1 flex-col [&[hidden]]:hidden">
         <EmployeeKnowledgeChat businessId={businessId} initialCount={knowledgeCount} />
       </div>
+      {confirmDialog}
     </div>
   );
 }

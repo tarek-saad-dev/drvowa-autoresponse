@@ -183,7 +183,7 @@ export function ConnectionHealthStrip({
             type="button"
             onClick={() => void refresh(true)}
             disabled={refreshing}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground transition hover:text-foreground disabled:opacity-50"
+            className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground transition-[color,background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:text-foreground active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100"
             aria-label="تحديث حالة الاتصال"
           >
             {refreshing ? "جاري التحديث…" : "تحديث ↻"}
@@ -191,9 +191,9 @@ export function ConnectionHealthStrip({
           {needsAttention && primaryAction ? (
             <Link
               href={primaryAction.href}
-              className="rounded-xl bg-primary px-3 py-2 text-xs font-black text-primary-foreground transition hover:bg-primary-hover"
+              className="rounded-xl bg-primary px-3 py-2 text-xs font-black text-primary-foreground transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-primary-hover active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
             >
-              {primaryAction.label} ←
+              {primaryAction.label}
             </Link>
           ) : null}
         </div>

@@ -55,7 +55,7 @@ export function PulseOverview({data,businessName,businessId,selectedPeriod,allRe
      {totalTopics>0?<p className="mt-4 text-[10px] leading-5 text-muted-foreground">المحادثة ممكن تدخل في أكتر من موضوع، فمجموع الصفوف مش بالضرورة يساوي إجمالي المحادثات.</p>:null}
     </section>
     <section className={card+" p-4 sm:p-5"} aria-label="اقتراح تحسين">
-     <h2 className="flex items-center gap-2 font-display text-base font-bold"><span className="text-primary">✦</span> Discover</h2>
+     <h2 className="font-display text-base font-bold">Discover</h2>
      {maxTopic && maxTopic.conversations>=3?
       <>
        <p className="mt-3 text-sm leading-7">موضوع <strong>{maxTopic.label}</strong> ظهر في {maxTopic.conversations} محادثات مصنفة خلال الفترة.</p>

@@ -35,12 +35,12 @@ export function RecentConversations({
   whatsappConnected: boolean;
 }) {
   return (
-    <section aria-label="آخر المحادثات" className="min-w-0 rounded-[24px] border border-border bg-card p-4 shadow-[0_14px_42px_-34px_rgba(5,43,58,.46)] sm:p-5">
+    <section aria-label="آخر المحادثات" className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex items-end justify-between gap-3">
         <h2 className="text-base font-black sm:text-lg">آخر المحادثات</h2>
         <Link
           href="/dashboard/inbox"
-          className="text-xs font-black text-primary transition hover:text-primary-hover"
+          className="text-xs font-black text-primary transition-colors duration-150 hover:text-primary-hover"
         >
           عرض كل المحادثات
         </Link>
@@ -55,9 +55,9 @@ export function RecentConversations({
           {!whatsappConnected ? (
             <Link
               href="/dashboard/whatsapp"
-              className="mt-4 inline-block text-sm font-black text-primary"
+              className="mt-4 inline-block text-sm font-black text-primary hover:underline"
             >
-              اربط واتساب ←
+              اربط واتساب
             </Link>
           ) : null}
         </div>
@@ -67,7 +67,7 @@ export function RecentConversations({
             <li key={conversation.conversationId}>
               <Link
                 href={`/dashboard/inbox?conversationId=${encodeURIComponent(conversation.conversationId)}`}
-                className="flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-surface/65 focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3"
+                className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors duration-150 hover:bg-surface/65 focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3"
               >
                 <div className="relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-sm font-black text-primary">
                   <span dir="auto">{initial(conversation)}</span>

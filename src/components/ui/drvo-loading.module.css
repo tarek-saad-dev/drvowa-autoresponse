@@ -1,9 +1,9 @@
 .appear {
-  animation: drvo-loading-appear 340ms cubic-bezier(.22, 1, .36, 1) 120ms both;
+  animation: drvo-loading-appear 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) 100ms both;
 }
 
 .mark {
-  animation: drvo-loading-float 2.8s ease-in-out infinite;
+  opacity: 1;
 }
 
 .dot {
@@ -11,28 +11,18 @@
 }
 
 .progress {
-  animation: drvo-loading-progress 1.65s cubic-bezier(.45, 0, .2, 1) infinite;
+  animation: drvo-loading-progress 1.65s var(--ease-in-out, cubic-bezier(0.77, 0, 0.175, 1)) infinite;
 }
 
 @keyframes drvo-loading-appear {
   from {
     opacity: 0;
-    transform: translateY(7px);
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes drvo-loading-float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-4px);
   }
 }
 

@@ -11,15 +11,20 @@ export default function TermsPage() {
   return (
     <div className="flex min-h-full flex-col">
       <LandingHeader />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6">
-        <h1 className="text-3xl font-bold tracking-tight">شروط الاستخدام</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          شروط تشغيل منصة DRVO AutoRespond (الإصدار V1). مشغل الخدمة:{" "}
-          {OPERATOR_NAME}.
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          آخر تحديث: 22 سبتمبر 2026
-        </p>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 sm:py-12">
+        <header className="relative isolate overflow-hidden rounded-2xl border border-border bg-card px-6 py-8 sm:px-8">
+          <div aria-hidden="true" className="drvo-drafting-grid opacity-75" />
+          <div className="relative z-10">
+            <h1 className="font-display text-3xl font-bold tracking-tight">شروط الاستخدام</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              شروط تشغيل منصة DRVO AutoRespond (الإصدار V1). مشغل الخدمة:{" "}
+              {OPERATOR_NAME}.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              آخر تحديث: 22 سبتمبر 2026
+            </p>
+          </div>
+        </header>
 
         <div className="mt-8 space-y-6 text-sm leading-7 text-foreground">
           <section>

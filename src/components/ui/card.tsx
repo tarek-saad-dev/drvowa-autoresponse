@@ -26,7 +26,7 @@ export function CardHeader({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn("min-w-0 border-b border-border min-w-0 px-5 py-4", className)} {...props}>
+    <div className={cn("min-w-0 border-b border-border px-5 py-4", className)} {...props}>
       {children}
     </div>
   );

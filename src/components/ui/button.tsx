@@ -45,10 +45,10 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn(
         "inline-flex min-w-0 items-center justify-center gap-2 rounded-lg py-2 font-semibold",
-        "transition-[color,background-color,border-color,box-shadow] duration-150",
+        "transition-[color,background-color,border-color,transform] duration-150 [transition-timing-function:var(--ease-out)]",
+        "active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:transition-[color,background-color,border-color]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "motion-reduce:transition-none",
+        "disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
         variantClass[variant],
         sizeClass[size],
         className,

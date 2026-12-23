@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Card,
   CardContent,
@@ -36,6 +37,7 @@ export function KnowledgeManager({
   activeLimit: number | null;
 }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -115,9 +117,12 @@ export function KnowledgeManager({
 
   async function setActive(item: KnowledgeItem, nextActive: boolean) {
     if (item.isActive && !nextActive) {
-      const ok = window.confirm(
-        "تعطيل هذه المعلومة يمنع موظف الاستقبال من استخدامها في الردود. هل تريد المتابعة؟",
-      );
+      const ok = await confirm({
+        title: "تعطيل المعلومة",
+        message: "تعطيل هذه المعلومة يمنع موظف الاستقبال من استخدامها في الردود. هل تريد المتابعة؟",
+        confirmLabel: "تعطيل",
+        tone: "destructive",
+      });
       if (!ok) return;
     }
 
@@ -369,6 +374,7 @@ export function KnowledgeManager({
           )}
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 type Item={OrderID:string;BusinessID:string;AddonCode:string;Quantity:number;AmountEgp:number;PaymentReference:string|null;PayerName:string|null;TransferReference:string|null;Status:string};
 export function AdminAddonReviews() {
+ const { confirm, dialog: confirmDialog } = useConfirmDialog();
  const [items,setItems]=useState<Item[]>([]);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
@@ -17,7 +19,13 @@ export function AdminAddonReviews() {
   finally{setLoading(false);}
  }
  async function review(item:Item,decision:"APPROVED"|"REJECTED"){
-  if(!window.confirm(decision==="APPROVED"?"هل راجعت التحويل فعليًا؟ الموافقة تمنح رصيد الردود وتصدر فاتورة وإيصالًا داخليًا. تأكد من وصول التحويل أولًا.":"رفض طلب الإضافة؟"))return;
+  const ok = await confirm({
+   title: decision === "APPROVED" ? "اعتماد طلب الإضافة" : "رفض طلب الإضافة",
+   message: decision==="APPROVED"?"هل راجعت التحويل فعليًا؟ الموافقة تمنح رصيد الردود وتصدر فاتورة وإيصالًا داخليًا. تأكد من وصول التحويل أولًا.":"رفض طلب الإضافة؟",
+   confirmLabel: decision === "APPROVED" ? "اعتماد" : "رفض",
+   tone: decision === "REJECTED" ? "destructive" : "default",
+  });
+  if(!ok)return;
   setLoading(true);setError("");
   try{const r=await fetch("/api/admin/addons",{method:"POST",
    headers:{"Content-Type":"application/json"},
@@ -29,7 +37,7 @@ export function AdminAddonReviews() {
  }
  return <section className="space-y-4 rounded-xl border border-border bg-card p-5">
   <div><h2 className="font-bold">مراجعة إضافات الاستخدام</h2><p className="text-sm text-muted-foreground">راجع التحويل خارج النظام قبل الموافقة. الموافقة تنشئ فاتورة وإيصالًا داخليًا وتمنح الرصيد فورًا. الربط المالي الخارجي مع Hub منفصل؛ راجع التحويل قبل الاعتماد.</p></div>
-  <button className="rounded-lg border border-border px-4 py-2 text-sm" type="button" disabled={loading} onClick={()=>void load()}>تحميل الطلبات المعلقة</button>
+  <button className="drvo-pressable rounded-lg border border-border px-4 py-2 text-sm hover:bg-surface" type="button" disabled={loading} onClick={()=>void load()}>تحميل الطلبات المعلقة</button>
   {unsettled && unsettled.count>0 ? <p role="status" className="rounded-lg border border-border p-3 text-sm">
     {unsettled.count} طلب إضافة معتمد بقيمة {unsettled.amountEgp} ج — لها إيصالات داخلية، لكن لم تكتمل مطابقتها مع سجل التحويلات في Hub.
     لا تعتبر هذه الأرقام إيرادات محصلة.
@@ -41,9 +49,10 @@ export function AdminAddonReviews() {
    <p className="text-xs text-muted-foreground" dir="ltr">{x.PaymentReference} · {x.BusinessID}</p>
    <p className="text-sm">المحوّل: {x.PayerName??"—"} · المرجع: {x.TransferReference??"—"}</p>
    <div className="flex gap-2">
-    <button type="button" disabled={loading} className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={()=>void review(x,"APPROVED")}>اعتماد بعد التحقق</button>
-    <button type="button" disabled={loading} className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>void review(x,"REJECTED")}>رفض</button>
+    <button type="button" disabled={loading} className="drvo-pressable rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" onClick={()=>void review(x,"APPROVED")}>اعتماد بعد التحقق</button>
+    <button type="button" disabled={loading} className="drvo-pressable rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface" onClick={()=>void review(x,"REJECTED")}>رفض</button>
    </div>
   </article>)}</div>
+  {confirmDialog}
  </section>;
 }

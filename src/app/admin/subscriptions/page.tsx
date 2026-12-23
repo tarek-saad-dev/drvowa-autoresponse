@@ -86,17 +86,16 @@ export default async function AdminSubscriptionsPage({
 
   return (
     <div className="space-y-6 pb-8">
-      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-        <div className="pointer-events-none absolute -left-20 -top-28 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex flex-wrap items-start justify-between gap-5">
+      <section className="relative isolate overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+        <div aria-hidden="true" className="drvo-drafting-grid opacity-80" />
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-5">
           <div className="space-y-2">
-            <p className="text-xs font-bold tracking-wide text-primary">SUBSCRIPTION OPERATIONS</p>
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">العملاء والاشتراكات</h1>
             <p className="max-w-xl text-sm leading-7 text-muted-foreground">
               كل مساحات العمل وباقاتها وتواريخ تجديدها في مكان واحد. بيانات مباشرة للمتابعة، وإدارة الباقات الخاصة بصلاحية مدير المنصة.
             </p>
           </div>
-          <div className="rounded-2xl bg-surface p-4 text-center">
+          <div className="rounded-2xl border border-border bg-surface/80 p-4 text-center">
             <p className="text-xs text-muted-foreground">نتائج البحث والتصفية</p>
             <p className="mt-1 text-3xl font-bold tabular-nums">{fmt.format(result.total)}</p>
           </div>

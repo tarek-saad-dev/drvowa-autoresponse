@@ -13,7 +13,9 @@ import {
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { InboxCrmPanel } from "@/components/dashboard/crm/inbox-crm-panel";
 import { useInboxChrome } from "@/components/dashboard/inbox-chrome";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
+import { FluidDrawer } from "@/components/ui/fluid-sheet";
 import { messageBodyDisplay } from "@/lib/ui/labels";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type { AiReplyHealth, AiReplyHealthReason } from "@/types/domain";
@@ -400,6 +402,7 @@ export function InboxPanel({
   requestedConversationUnavailable?: boolean;
   initialFilter?: InboxFilter;
 }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [conversations, setConversations] = useState(initialConversations);
   const [privacySelection, setPrivacySelection] = useState<string[] | null>(null);
   const [privacyBusy, setPrivacyBusy] = useState(false);
@@ -435,6 +438,14 @@ export function InboxPanel({
   const [hasOlder, setHasOlder] = useState(false);
   const [olderCursor, setOlderCursor] = useState<MessageCursor | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
   const [escalation, setEscalation] = useState<{
     id: string; status: "OPEN" | "ACKNOWLEDGED"; phase: "NEEDS_ATTENTION" | "IN_PROGRESS" | "WAITING_CUSTOMER";
     reason: string; reasonCode: string; notificationStatus: string; notificationError?: string | null;
@@ -829,7 +840,15 @@ export function InboxPanel({
   const updateEscalation = useCallback(async (status: "ACKNOWLEDGED" | "RESOLVED") => {
     const id = selectedIdRef.current;
     if (!id) return;
-    if (status === "RESOLVED" && !window.confirm("هل اتأكدت إن مشكلة العميل اتحلت فعلًا؟\nالإغلاق اليدوي بيوقف المتابعة، ومش هيعتبر مجرد الرد على العميل دليل على الحل.")) return;
+    if (status === "RESOLVED") {
+      const ok = await confirm({
+        title: "تأكيد حل المشكلة",
+        message: "هل اتأكدت إن مشكلة العميل اتحلت فعلًا؟\nالإغلاق اليدوي بيوقف المتابعة، ومش هيعتبر مجرد الرد على العميل دليل على الحل.",
+        confirmLabel: "تأكيد الحل",
+        tone: "destructive",
+      });
+      if (!ok) return;
+    }
     setEscalating(true);
     try {
       const res = await fetch("/api/inbox/conversations/" + encodeURIComponent(id) + "/escalation", {
@@ -858,7 +877,7 @@ export function InboxPanel({
       void refreshAfterAction();
     } catch (err) { setError(err instanceof Error ? err.message : "تعذر تحديث التصعيد"); }
     finally { setEscalating(false); }
-  }, [refreshAfterAction, fetchEscalation]);
+  }, [confirm, refreshAfterAction, fetchEscalation]);
 
   const loadOlder = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -987,7 +1006,13 @@ export function InboxPanel({
     if (!ids.length || privacyBusy) return;
     const prompt = action === "remove" ? "إزالة المحادثات من DRVO ومنع ظهور رسائل هذه الأرقام مستقبلًا. السجل المخزن لا يُمحى نهائيًا ولا تتأثر محادثات واتساب. هل تريد المتابعة؟"
       : action === "private" ? "استثناء هذا الرقم وإخفاء محادثاته من الصندوق. يمكن إلغاء الاستثناء من الإعدادات." : "اعتماد الرقم للسماح بالموظف الذكي حسب وضع التشغيل الحالي؟";
-    if (!window.confirm(prompt)) return;
+    const ok = await confirm({
+      title: action === "remove" ? "إزالة المحادثة" : action === "private" ? "استثناء الرقم كشخصي" : "اعتماد الرقم",
+      message: prompt,
+      confirmLabel: action === "remove" ? "إزالة" : action === "private" ? "استثناء" : "اعتماد",
+      tone: action === "approve" ? "default" : "destructive",
+    });
+    if (!ok) return;
     setPrivacyBusy(true);
     try {
       const response = await fetch("/api/inbox/conversations/privacy", {method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
@@ -1007,7 +1032,7 @@ export function InboxPanel({
       void loadFirstPage(false);
     } catch(e){setError(e instanceof Error?e.message:"تعذر حفظ الخصوصية");}
     finally{setPrivacyBusy(false);}
-  }, [privacyBusy, conversations, loadFirstPage]);
+  }, [confirm, privacyBusy, conversations, loadFirstPage]);
 
   const sendManual = useCallback(async () => {
     const id = selectedIdRef.current;
@@ -1069,8 +1094,14 @@ export function InboxPanel({
     const id = selectedIdRef.current;
     if (!id || resuming) return;
     const c = conversations.find(item => item.conversationId === id);
-    if (c?.aiMode === "SAFETY_PAUSED" &&
-      !window.confirm("راجع الرسائل واتأكد إن مفيش رد مكرر قبل تشغيل الموظف الذكي.")) return;
+    if (c?.aiMode === "SAFETY_PAUSED") {
+      const ok = await confirm({
+        title: "تشغيل الموظف الذكي بعد إيقاف الأمان",
+        message: "راجع الرسائل واتأكد إن مفيش رد مكرر قبل تشغيل الموظف الذكي.",
+        confirmLabel: "تشغيل الموظف الذكي",
+      });
+      if (!ok) return;
+    }
     setResuming(true);
     setError(null);
     try {
@@ -1108,15 +1139,19 @@ export function InboxPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر تشغيل الموظف الذكي");
     } finally { setResuming(false); }
-  }, [conversations, resuming, refreshAfterAction]);
+  }, [confirm, conversations, resuming, refreshAfterAction]);
 
   const resumeAllAi = useCallback(async () => {
     if (resumingAll || !canResumeAll) return;
-    if (!window.confirm(
-      "ترجع كل المحادثات المستلمة بواسطة الفريق للبوت؟\\n" +
-      "الرد التلقائي هيشتغل على الرسائل الجديدة فقط، ومش هيعيد الرد على الرسائل القديمة.\\n" +
-      "المحادثات المتصعدة لتدخل بشري أو المتوقفة لأسباب أمان مش هتتغيّر.",
-    )) return;
+    const ok = await confirm({
+      title: "إرجاع كل المحادثات للبوت",
+      message:
+        "ترجع كل المحادثات المستلمة بواسطة الفريق للبوت؟\n" +
+        "الرد التلقائي هيشتغل على الرسائل الجديدة فقط، ومش هيعيد الرد على الرسائل القديمة.\n" +
+        "المحادثات المتصعدة لتدخل بشري أو المتوقفة لأسباب أمان مش هتتغيّر.",
+      confirmLabel: "إرجاع للبوت",
+    });
+    if (!ok) return;
     setResumingAll(true);
     setBulkFeedback(null);
     setError(null);
@@ -1136,7 +1171,7 @@ export function InboxPanel({
     } finally {
       setResumingAll(false);
     }
-  }, [canResumeAll, resumingAll, loadFirstPage]);
+  }, [confirm, canResumeAll, resumingAll, loadFirstPage]);
 
   const checkAiDelivery = useCallback(async (id: string, jobId?: string) => {
     const params = new URLSearchParams({ includeJob: "1" });
@@ -1624,7 +1659,7 @@ export function InboxPanel({
                 </div>
                 <button
                   type="button" onClick={() => void sendManual()} disabled={sending || !draft.trim() || whatsappSendReady !== true}
-                  className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground motion-reduce:transition-none"
+                  className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-primary-hover active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100"
                   title={whatsappSendReady === true ? "إرسال الرسالة" : "الإرسال غير متاح حتى اتصال واتساب"} aria-label="إرسال الرسالة"
                 ><Glyph name="send" size={20} /></button>
               </div>
@@ -1645,28 +1680,31 @@ export function InboxPanel({
             </footer>
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center sm:px-8">
-            {requestedConversationUnavailable ? (
-              <>
-                <h2 className="font-display text-xl font-bold">المحادثة المطلوبة مش متاحة</h2>
-                <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">المحادثة مش موجودة في النشاط الحالي أو اتنقلت. تقدر تفتح محادثة تانية من القائمة أو ترجع للمراجعات.</p>
-                <Link href="/dashboard" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">العودة للمراجعات</Link>
-              </>
-            ) : (
-              <>
-                <BrandLogo className="mb-6 h-8" />
-                <h2 className="font-display text-2xl font-bold">كل محادثاتك. في مكان واحد.</h2>
-                <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">افتح أي شات من القائمة، والـAI يتابع معاك أو ترد بنفسك في أي وقت.</p>
-              </>
-            )}
+          <div className="relative isolate flex h-full flex-col items-center justify-center overflow-hidden px-6 text-center sm:px-8">
+            <div aria-hidden="true" className="drvo-drafting-grid opacity-70" />
+            <div aria-hidden="true" className="drvo-focus-rings opacity-80" />
+            <div className="relative z-10 flex flex-col items-center">
+              {requestedConversationUnavailable ? (
+                <>
+                  <h2 className="font-display text-xl font-bold">المحادثة المطلوبة مش متاحة</h2>
+                  <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">المحادثة مش موجودة في النشاط الحالي أو اتنقلت. تقدر تفتح محادثة تانية من القائمة أو ترجع للمراجعات.</p>
+                  <Link href="/dashboard" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-foreground transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-primary-hover active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100">العودة للمراجعات</Link>
+                </>
+              ) : (
+                <>
+                  <BrandLogo className="mb-6 h-8" />
+                  <h2 className="font-display text-2xl font-bold">كل محادثاتك. في مكان واحد.</h2>
+                  <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">افتح أي شات من القائمة، والـAI يتابع معاك أو ترد بنفسك في أي وقت.</p>
+                </>
+              )}
+            </div>
           </div>
         )}
       </main>
 
-      {selected && detailsOpen && (
-        <div className="fixed inset-0 z-30 bg-black/40 lg:static lg:z-auto lg:flex lg:w-[300px] lg:shrink-0 lg:bg-transparent">
-          <button type="button" aria-label="إغلاق تفاصيل العميل" onClick={() => setDetailsOpen(false)} className="absolute inset-0 lg:hidden" />
-          <aside className="absolute bottom-0 left-0 top-0 z-10 flex w-[min(340px,90vw)] flex-col overflow-y-auto border-r border-border bg-card shadow-2xl lg:static lg:h-full lg:w-full lg:shadow-none" aria-label="تفاصيل العميل">
+      {selected && detailsOpen && (() => {
+        const detailsContent = (
+          <>
             <header className="flex h-[74px] shrink-0 items-center justify-between border-b border-border px-5">
               <h3 className="text-[15px] font-bold">تفاصيل العميل</h3>
               <ActionIcon name="close" title="إغلاق" onClick={() => setDetailsOpen(false)} />
@@ -1691,30 +1729,47 @@ export function InboxPanel({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void updateChatMetadata("pinned", !selected.isPinned)}
-                  className="min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  {selected.isPinned ? "إلغاء التثبيت" : "📌 تثبيت"}
+                  className="drvo-pressable min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  {selected.isPinned ? "إلغاء التثبيت" : "تثبيت"}
                 </button>
                 <button type="button" onClick={() => void updateChatMetadata("archived", !selected.isArchived)}
-                  className="min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  className="drvo-pressable min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   {selected.isArchived ? "إلغاء الأرشفة" : "أرشفة الشات"}
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => { setDetailsOpen(false); textArea.current?.focus(); }}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3 py-3 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="drvo-pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3 py-3 text-xs font-bold text-foreground hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               ><Glyph name="chat" size={17} />رد يدوي على العميل</button>
               {selected.aiMode !== "AUTO" && (
-                <button type="button" onClick={() => void resumeAi()} disabled={resuming} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"><Glyph name="spark" size={17} />رجّع الرد التلقائي</button>
+                <button type="button" onClick={() => void resumeAi()} disabled={resuming} className="drvo-pressable flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-xs font-bold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"><Glyph name="spark" size={17} />رجّع الرد التلقائي</button>
               )}
-              {canManagePrivacy && <div className="space-y-2 border-t border-border pt-4"><h4 className="text-xs font-bold">خصوصية المحادثة</h4><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold" onClick={()=>void changePrivacy("approve",[selected.conversationId])}>اعتماد الرقم للموظف الذكي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold" onClick={()=>void changePrivacy("private",[selected.conversationId])}>استثناء كرقم شخصي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold text-destructive" onClick={()=>void changePrivacy("remove",[selected.conversationId])}>إزالة ومنع إعادة الظهور</button><p className="text-[10px] text-muted-foreground">الإزالة لا تمحو السجل المخزن نهائيًا أو تحذف رسائل واتساب.</p></div>}
+              {canManagePrivacy && <div className="space-y-2 border-t border-border pt-4"><h4 className="text-xs font-bold">خصوصية المحادثة</h4><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="drvo-pressable w-full rounded-xl border border-border px-3 py-3 text-xs font-bold hover:bg-surface" onClick={()=>void changePrivacy("approve",[selected.conversationId])}>اعتماد الرقم للموظف الذكي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="drvo-pressable w-full rounded-xl border border-border px-3 py-3 text-xs font-bold hover:bg-surface" onClick={()=>void changePrivacy("private",[selected.conversationId])}>استثناء كرقم شخصي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="drvo-pressable w-full rounded-xl border border-border px-3 py-3 text-xs font-bold text-destructive hover:bg-destructive-soft/40" onClick={()=>void changePrivacy("remove",[selected.conversationId])}>إزالة ومنع إعادة الظهور</button><p className="text-[10px] text-muted-foreground">الإزالة لا تمحو السجل المخزن نهائيًا أو تحذف رسائل واتساب.</p></div>}
               <div className="border-t border-border pt-5">
                 <InboxCrmPanel conversationId={selected.conversationId} />
               </div>
             </div>
+          </>
+        );
+
+        return isDesktop ? (
+          <aside className="flex h-full w-[300px] shrink-0 flex-col overflow-y-auto border-r border-border bg-card" aria-label="تفاصيل العميل">
+            {detailsContent}
           </aside>
-        </div>
-      )}
+        ) : (
+          <FluidDrawer
+            open
+            side="left"
+            ariaLabel="تفاصيل العميل"
+            className="w-[min(340px,90vw)] overflow-y-auto"
+            onClose={() => setDetailsOpen(false)}
+          >
+            {detailsContent}
+          </FluidDrawer>
+        );
+      })()}
+      {confirmDialog}
     </div>
   );
 }

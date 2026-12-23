@@ -146,18 +146,18 @@ export function PulseReviewCenter({
       </div>:null}
       {manualCount>0 ? <span className="sr-only" aria-live="polite">تم تحديث {manualCount} متابعة</span>:null}
 
-      {open ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-6"
+      {open ? <div className="ui-backdrop-enter fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-6"
         onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
         <div ref={dialogRef} dir="rtl" role="dialog" aria-modal="true"
           aria-label="كل الطلبات اللي تحتاج مراجعة" onKeyDown={trapFocus}
-          className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[24px] bg-card shadow-2xl">
+          className="ui-modal-enter flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-md">
           <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-base font-black">كل الطلبات اللي تحتاج مراجعة</h2>
               <p className="mt-1 text-xs text-muted-foreground">{actionable.toLocaleString("ar-EG")} طلب خلال {periodLabel}</p>
             </div>
             <button ref={closeButtonRef} type="button" aria-label="إغلاق" onClick={()=>setOpen(false)}
-              className="grid h-9 w-9 place-items-center rounded-full bg-surface text-xl">×</button>
+              className="grid h-9 w-9 place-items-center rounded-full bg-surface text-xl text-muted-foreground transition-colors duration-150 hover:text-foreground">×</button>
           </header>
           <div className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
             {reviews.map(item=><ReviewItem key={reviewKey(item)} item={item} onOpen={openChat}/>)}

@@ -71,26 +71,29 @@ export function AdminFinancialDashboard({
 
   return (
     <div className="space-y-6 pb-8">
-      <section className="relative overflow-hidden rounded-2xl bg-sidebar p-6 text-sidebar-foreground shadow-md sm:p-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-24 h-80 w-80 rounded-full bg-primary/25 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-1/3 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
+      <section
+        className="relative isolate overflow-hidden rounded-2xl bg-sidebar p-6 text-sidebar-foreground shadow-md sm:p-8"
+        style={{
+          ["--drafting-line" as string]: "rgb(220 227 234 / 0.08)",
+          ["--drafting-ring" as string]: "rgb(220 227 234 / 0.075)",
+        }}
+      >
+        <div aria-hidden="true" className="drvo-drafting-grid" />
+        <div aria-hidden="true" className="drvo-focus-rings" />
+        <div className="relative z-10 flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <span className="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-white/80">
-              DRVO / PLATFORM OVERVIEW
-            </span>
-            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-4xl">
               {detail ? "المالية والاشتراكات" : "لوحة قيادة DRVO AutoRespond"}
             </h1>
-            <p className="mt-3 text-sm leading-7 text-white/70">
+            <p className="mt-3 text-sm leading-7 text-white/75">
               متابعة العملاء والاشتراكات والتحصيلات المعتمدة ومواعيد التجديد،
               بأرقام مباشرة من قاعدة بيانات المنصة.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              <Link href="/admin/payments?status=PENDING" className="inline-flex min-h-11 items-center rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                مراجعة المدفوعات ←
+              <Link href="/admin/payments?status=PENDING" className="inline-flex min-h-11 items-center rounded-xl bg-white px-4 py-2 text-sm font-bold text-slate-900 transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-white/90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none motion-reduce:active:scale-100">
+                مراجعة المدفوعات
               </Link>
-              <Link href="/admin/financials" className="inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Link href="/admin/financials" className="inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition-[background-color,transform] duration-150 [transition-timing-function:var(--ease-out)] hover:bg-white/20 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none motion-reduce:active:scale-100">
                 التقارير المالية
               </Link>
               <Link href="/admin/subscriptions" className="inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
@@ -170,7 +173,7 @@ export function AdminFinancialDashboard({
                 <div className="flex h-[78%] w-full items-end justify-center">
                   <div
                     title={entry.month + ": " + money(entry.amountEgp) + "، " + entry.approvals + " عمليات"}
-                    className={"w-full max-w-12 rounded-t-lg transition-all " + (entry.amountEgp > 0 ? "bg-primary/75 hover:bg-primary" : "bg-secondary")}
+                    className={"w-full max-w-12 rounded-t-lg transition-colors duration-150 " + (entry.amountEgp > 0 ? "bg-primary/75 hover:bg-primary" : "bg-secondary")}
                     style={{ height: entry.amountEgp > 0 ? Math.max(5, entry.amountEgp / max * 100) + "%" : "3px" }}
                   />
                 </div>
@@ -199,7 +202,7 @@ export function AdminFinancialDashboard({
                     <span className="font-bold tabular-nums">{number.format(plan.count)} <span className="text-xs font-normal text-muted-foreground">({percentage}%)</span></span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-secondary">
-                    <div className="h-full rounded-full bg-primary transition-all" style={{ width: percentage + "%" }} />
+                    <div className="h-full rounded-full bg-primary transition-[width] duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none" style={{ width: percentage + "%" }} />
                   </div>
                 </div>
               );

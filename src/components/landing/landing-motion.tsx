@@ -3,22 +3,15 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import s from "./landing.module.css";
 
-const revealSelector = [
-  `.${s.heroCopy} > *`,
-  `.${s.scene}`,
-  `.${s.promiseStrip} .${s.container} > *`,
-  `.${s.sectionHeading} > *`,
-  `.${s.step}`,
-  `.${s.inlineCta}`,
-  `.${s.controlGrid} > div:first-child`,
-  `.${s.controlCards} article`,
-  `.${s.centerHeading} > *`,
-  `.${s.plan}`,
-  `.${s.pricingNotice}`,
-  `.${s.faqSection} > div:first-child`,
-  `.${s.faqs} details`,
-  `.${s.finalCta} > *`,
-  `.${s.footer} > *`,
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+const sectionRevealSelector = [
+  `.${s.promiseStrip} > .${s.container}`,
+  `#how-it-works`,
+  `#control`,
+  `#pricing`,
+  `#faq`,
+  `.${s.finalCta}`,
 ].join(",");
 
 /** Enhancement only: server-rendered content stays visible without JavaScript. */
@@ -33,41 +26,100 @@ export function LandingMotion({ children }: { children: ReactNode }) {
     const animations = new Set<Animation>();
     const seen = new WeakSet<Element>();
     let frame = 0;
+
+    const runAnimation = (
+      element: HTMLElement,
+      keyframes: Keyframe[],
+      options: KeyframeAnimationOptions,
+    ) => {
+      const animation = element.animate(keyframes, options);
+      animations.add(animation);
+      animation.onfinish = () => animations.delete(animation);
+    };
+
+    // Hero entrance choreography: Lead -> Support -> Decoration (fade only).
+    const heroHeading = root.querySelector<HTMLElement>(`.${s.heroCopy} h1`);
+    const heroParagraph = root.querySelector<HTMLElement>(`.${s.heroCopy} > p`);
+    const heroActions = root.querySelector<HTMLElement>(`.${s.actions}`);
+    const heroScene = root.querySelector<HTMLElement>(`.${s.scene}`);
+    const heroBenefits = root.querySelector<HTMLElement>(`.${s.heroBenefits}`);
+
+    if (!preference.matches) {
+      if (heroHeading) {
+        runAnimation(
+          heroHeading,
+          [
+            { opacity: 0, transform: "translateY(14px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          { duration: 480, delay: 0, easing: EASE_OUT, fill: "backwards" },
+        );
+      }
+      for (const support of [heroParagraph, heroActions]) {
+        if (!support) continue;
+        runAnimation(
+          support,
+          [
+            { opacity: 0, transform: "translateY(10px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          { duration: 420, delay: 70, easing: EASE_OUT, fill: "backwards" },
+        );
+      }
+      if (heroScene) {
+        runAnimation(
+          heroScene,
+          [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          { duration: 460, delay: 120, easing: EASE_OUT, fill: "backwards" },
+        );
+      }
+      if (heroBenefits) {
+        runAnimation(
+          heroBenefits,
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 340, delay: 160, easing: EASE_OUT, fill: "backwards" },
+        );
+      }
+    }
+
+    // One clean entrance per section container (no uniform child-by-child queue).
     const observer = new IntersectionObserver(
       (entries) => {
-        let delay = 0;
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           observer.unobserve(entry.target);
-          if (preference.matches || !(entry.target instanceof HTMLElement))
+          if (!(entry.target instanceof HTMLElement)) continue;
+          if (preference.matches) {
+            runAnimation(
+              entry.target,
+              [{ opacity: 0 }, { opacity: 1 }],
+              { duration: 180, easing: "ease", fill: "backwards" },
+            );
             continue;
-          const animation = entry.target.animate(
+          }
+          runAnimation(
+            entry.target,
             [
-              { opacity: 0, transform: "translateY(24px)" },
+              { opacity: 0, transform: "translateY(14px)" },
               { opacity: 1, transform: "translateY(0)" },
             ],
-            {
-              duration: 650,
-              delay: Math.min(delay++ * 65, 260),
-              easing: "cubic-bezier(.22,1,.36,1)",
-              fill: "backwards",
-            },
+            { duration: 380, easing: EASE_OUT, fill: "backwards" },
           );
-          animations.add(animation);
-          animation.onfinish = () => animations.delete(animation);
         }
       },
-      { threshold: 0.12 },
+      { threshold: 0.08 },
     );
     const register = () =>
-      root.querySelectorAll(revealSelector).forEach((element) => {
+      root.querySelectorAll(sectionRevealSelector).forEach((element) => {
         if (!seen.has(element)) {
           seen.add(element);
           observer.observe(element);
         }
       });
     register();
-    // Pricing is streamed; register cards that arrive after hydration, too.
     const mutations = new MutationObserver(register);
     mutations.observe(root, { childList: true, subtree: true });
     const scene = root.querySelector(`.${s.scene}`);

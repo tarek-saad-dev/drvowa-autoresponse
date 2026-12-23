@@ -69,12 +69,17 @@ html[data-theme="light"] {
   --sidebar-muted: #bac5d0;
   --sidebar-active: #243728;
   --radius: 0.75rem;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 140ms;
+  --duration-ui: 180ms;
+  --duration-overlay: 240ms;
   --elevation-sm: 0 1px 2px rgb(11 15 20 / 0.06);
   --elevation-md: 0 12px 32px rgb(11 15 20 / 0.10);
-  --atmosphere:
-    radial-gradient(ellipse 76% 48% at 100% -10%, rgb(31 157 85 / 0.045), transparent 58%),
-    radial-gradient(ellipse 55% 34% at 0% 100%, rgb(123 243 106 / 0.04), transparent 55%),
-    linear-gradient(180deg, #f7f9fc 0%, #f2f5f7 100%);
+  --atmosphere: linear-gradient(180deg, #f7f9fc 0%, #f2f5f7 100%);
+  --drafting-line: rgb(11 15 20 / 0.065);
+  --drafting-ring: rgb(11 15 20 / 0.06);
 }
 
 html[data-theme="dark"],
@@ -117,10 +122,9 @@ html[data-theme="dark"],
   --sidebar-active: #243728;
   --elevation-sm: 0 1px 2px rgb(0 0 0 / 0.28);
   --elevation-md: 0 16px 44px rgb(0 0 0 / 0.34);
-  --atmosphere:
-    radial-gradient(ellipse 78% 48% at 100% -10%, rgb(123 243 106 / 0.07), transparent 58%),
-    radial-gradient(ellipse 55% 36% at 0% 100%, rgb(31 157 85 / 0.05), transparent 55%),
-    linear-gradient(180deg, #0b0f14 0%, #10171d 100%);
+  --atmosphere: linear-gradient(180deg, #0b0f14 0%, #10171d 100%);
+  --drafting-line: rgb(220 227 234 / 0.085);
+  --drafting-ring: rgb(220 227 234 / 0.08);
 }
 
 @theme inline {
@@ -199,11 +203,10 @@ html {
 
 body {
   background: var(--atmosphere);
-  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-ui-arabic);
   min-height: 100%;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition: background-color var(--duration-ui) ease, color var(--duration-ui) ease;
 }
 
 ::selection {
@@ -236,13 +239,128 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Landing presentation story */
+/* Signature architectural drafting lines: macro rule-of-thirds grid + concentric focus rings */
+.drvo-drafting-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(33.333% - 0.5px),
+      var(--drafting-line) calc(33.333% - 0.5px),
+      var(--drafting-line) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to right,
+      transparent calc(66.666% - 0.5px),
+      var(--drafting-line) calc(66.666% - 0.5px),
+      var(--drafting-line) calc(66.666% + 0.5px),
+      transparent calc(66.666% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(33.333% - 0.5px),
+      var(--drafting-line) calc(33.333% - 0.5px),
+      var(--drafting-line) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(66.666% - 0.5px),
+      var(--drafting-line) calc(66.666% - 0.5px),
+      var(--drafting-line) calc(66.666% + 0.5px),
+      transparent calc(66.666% + 0.5px)
+    );
+}
+
+.drvo-focus-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.drvo-focus-rings::before,
+.drvo-focus-rings::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  border: 1px solid var(--drafting-ring);
+}
+
+.drvo-focus-rings::before {
+  width: min(360px, 78vw);
+  height: min(360px, 78vw);
+}
+
+.drvo-focus-rings::after {
+  width: min(600px, 118vw);
+  height: min(600px, 118vw);
+}
+
+/* Shared overlay/popover entrances: anchored to trigger origin, never scale(0). */
+.ui-popover-enter {
+  animation: ui-popover-in var(--duration-ui) var(--ease-out) both;
+}
+
+.ui-backdrop-enter {
+  animation: ui-fade-in var(--duration-ui) var(--ease-out) both;
+}
+
+.ui-modal-enter {
+  animation: ui-modal-in var(--duration-overlay) var(--ease-out) both;
+}
+
+.ui-drawer-enter {
+  animation: ui-drawer-in var(--duration-overlay) var(--ease-drawer) both;
+}
+
+@keyframes ui-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Landing presentation story — compositor-only, no ambient float or shadow repaints. */
 .story-row {
   opacity: 0;
-  transform: translateY(28px);
+  transform: translateY(16px);
   transition:
-    opacity 700ms cubic-bezier(.22,1,.36,1),
-    transform 700ms cubic-bezier(.22,1,.36,1);
+    opacity 420ms var(--ease-out),
+    transform 420ms var(--ease-out);
 }
 
 [data-visible="true"] .story-row {
@@ -252,10 +370,10 @@ body {
 
 .story-copy {
   opacity: 0;
-  transform: translateY(14px);
+  transform: translateY(10px);
   transition:
-    opacity 620ms cubic-bezier(.22,1,.36,1) 80ms,
-    transform 620ms cubic-bezier(.22,1,.36,1) 80ms;
+    opacity 360ms var(--ease-out) 60ms,
+    transform 360ms var(--ease-out) 60ms;
 }
 
 [data-visible="true"] .story-copy {
@@ -264,199 +382,116 @@ body {
 }
 
 .story-3d-card {
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
-  --glow-x: 50%;
-  --glow-y: 50%;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
-  transition:
-    transform 160ms ease-out,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
-  will-change: transform;
+  transition: border-color var(--duration-ui) ease;
 }
 
-.story-3d-card:hover {
-  border-color: color-mix(in srgb, var(--primary) 38%, transparent);
-  box-shadow: 0 40px 110px color-mix(in srgb, var(--brand-ink) 32%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .story-3d-card:hover {
+    border-color: color-mix(in srgb, var(--primary) 38%, transparent);
+  }
 }
 
 .story-3d-glow {
-  background:
-    radial-gradient(
-      circle at var(--glow-x) var(--glow-y),
-      color-mix(in srgb, var(--primary) 18%, transparent),
-      transparent 28%
-    ),
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 52%);
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--primary) 10%, transparent),
+    transparent 56%
+  );
 }
 
 .story-3d-stage {
-  transform-style: preserve-3d;
-  transform: translateZ(28px);
+  position: relative;
 }
 
-.story-orb {
-  animation: story-orb-float 5.6s ease-in-out infinite;
-  transform-style: preserve-3d;
-}
-
-@keyframes story-orb-float {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) translateZ(34px) translateY(0);
-  }
-  50% {
-    transform: translate(-50%, -50%) translateZ(42px) translateY(-8px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .story-row,
-  .story-copy {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-
-  .story-3d-card {
-    transform: none !important;
-    transition: none;
-  }
-
-  .story-orb {
-    animation: none;
-  }
-}
-
-
-/* Cinematic landing scrollytelling */
 .cinema-copy-enter {
-  animation: cinema-copy-in 560ms cubic-bezier(.22,1,.36,1) both;
-}
-
-.cinema-orb {
-  animation:
-    cinema-orb-float 5.8s ease-in-out infinite,
-    cinema-orb-pulse 3.8s ease-in-out infinite;
-}
-
-.cinema-float {
-  animation: cinema-float 5.5s ease-in-out infinite;
-  will-change: transform;
-}
-
-.cinema-stack {
-  animation: cinema-stack 5.2s ease-in-out infinite;
-  will-change: transform;
-}
-
-.cinema-phone {
-  animation: cinema-phone 6.2s ease-in-out infinite;
-  transform-style: preserve-3d;
-}
-
-.cinema-node {
-  animation: cinema-node 4.8s ease-in-out infinite;
-}
-
-.cinema-shield {
-  animation: cinema-shield 5.4s ease-in-out infinite;
-  filter: drop-shadow(0 20px 60px color-mix(in srgb, var(--primary) 18%, transparent));
+  animation: cinema-copy-in 280ms var(--ease-out) both;
 }
 
 @keyframes cinema-copy-in {
   from {
     opacity: 0;
-    transform: translateY(18px);
-    filter: blur(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 
-@keyframes cinema-orb-float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-2deg);
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
   }
-  50% {
-    transform: translateY(-10px) rotate(2deg);
-  }
-}
-
-@keyframes cinema-orb-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 68px color-mix(in srgb, var(--primary) 52%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 108px color-mix(in srgb, var(--primary) 78%, transparent);
+  to {
+    opacity: 1;
   }
 }
 
-@keyframes cinema-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -9px, 0);
-  }
+/* Apple-design translucent chrome materials: content scrolls underneath, never stack two translucent layers. */
+.drvo-chrome-bar {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 
-@keyframes cinema-stack {
-  0%,
-  100% {
-    transform: translateY(0) rotateX(0deg);
-  }
-  50% {
-    transform: translateY(-8px) rotateX(4deg);
-  }
+.drvo-chrome-sheet {
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
 }
 
-@keyframes cinema-phone {
-  0%,
-  100% {
-    transform: translateY(-50%) rotateY(-7deg) rotateX(2deg);
-  }
-  50% {
-    transform: translateY(calc(-50% - 7px)) rotateY(4deg) rotateX(-1deg);
-  }
+/* Instant tactile feedback on pointer-down (kill latency). */
+.drvo-pressable {
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+  touch-action: manipulation;
 }
 
-@keyframes cinema-node {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-7px) scale(1.025);
-  }
-}
-
-@keyframes cinema-shield {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.035);
-  }
+.drvo-pressable:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cinema-copy-enter,
-  .cinema-orb,
-  .cinema-float,
-  .cinema-stack,
-  .cinema-phone,
-  .cinema-node,
-  .cinema-shield {
-    animation: none !important;
+  .ui-popover-enter,
+  .ui-modal-enter,
+  .ui-drawer-enter,
+  .ui-backdrop-enter,
+  .cinema-copy-enter {
+    animation-name: ui-fade-in;
+    animation-duration: 150ms;
+  }
+
+  .drvo-pressable:active:not(:disabled) {
+    transform: none;
+  }
+
+  .story-row,
+  .story-copy {
+    transform: none;
+    transition: opacity 180ms ease;
+  }
+
+  .story-3d-card {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .drvo-chrome-bar,
+  .drvo-chrome-sheet {
+    background: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .drvo-chrome-bar,
+  .drvo-chrome-sheet {
+    background: var(--card);
+    border-color: var(--foreground);
   }
 }

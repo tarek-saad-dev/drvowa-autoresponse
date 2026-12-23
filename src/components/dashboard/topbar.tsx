@@ -93,10 +93,10 @@ export function DashboardTopbar({
 
   return (
     <header ref={headerRef} dir="rtl"
-      className="sticky top-0 z-40 w-full shrink-0 border-b border-border bg-card/95 backdrop-blur-xl">
+      className="drvo-chrome-bar sticky top-0 z-40 w-full shrink-0 border-b border-border/80">
       <div className="flex h-16 min-w-0 items-center gap-3 px-3 sm:px-5 xl:gap-6 xl:px-7">
         <Link href="/dashboard" aria-label={APP_NAME} onClick={() => setOpenGroup(null)}
-          className="flex shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          className="drvo-pressable flex shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <BrandLogo navigation priority className="h-auto w-[150px] max-h-10 object-contain xl:w-[175px] 2xl:w-[190px]" />
         </Link>
 
@@ -115,7 +115,7 @@ export function DashboardTopbar({
                   <Link href={group.href} onClick={() => setOpenGroup(null)}
                     aria-current={isNavHrefActive(pathname, group.href) ? "page" : undefined}
                     className={cn(
-                      "relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary xl:px-3.5 xl:text-sm",
+                      "drvo-pressable relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary xl:px-3.5 xl:text-sm",
                       active && "after:absolute after:bottom-1 after:right-2.5 after:left-2.5 after:h-0.5 after:rounded-full after:bg-primary",
                     )}>
                     {group.label}
@@ -125,16 +125,16 @@ export function DashboardTopbar({
                       aria-label={"الصفحات الفرعية: " + group.label}
                       aria-expanded={expanded} aria-controls={"topnav-" + group.id}
                       onClick={() => setOpenGroup(current => current === group.id ? null : group.id)}
-                      className="grid min-h-10 w-6 place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      className="drvo-pressable grid min-h-10 w-6 place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      <AppIcon name="chevron" className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-90")} />
+                      <AppIcon name="chevron" className={cn("h-3.5 w-3.5 transition-transform duration-150 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none", expanded && "rotate-90")} />
                     </button>
                   ) : null}
                 </div>
 
                 {children.length > 0 && expanded ? (
                   <div id={"topnav-" + group.id}
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-2xl border border-border bg-card p-2 shadow-xl">
+                    className="ui-popover-enter drvo-chrome-sheet origin-top-right absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-2xl border border-border p-2 shadow-md">
                     <p className="px-3 pb-2 pt-1 text-[11px] font-semibold text-muted-foreground">{group.label}</p>
                     {children.map((child) => {
                       const current = isNavHrefActive(pathname, child.href);
@@ -142,7 +142,7 @@ export function DashboardTopbar({
                         <Link key={child.href + child.key} href={child.href}
                           aria-current={current ? "page" : undefined} onClick={() => setOpenGroup(null)}
                           className={cn(
-                            "flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                            "drvo-pressable flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                             current ? "bg-primary/10 text-primary" : "text-foreground hover:bg-surface",
                           )}>
                           {child.label}
@@ -161,12 +161,12 @@ export function DashboardTopbar({
           <button type="button" aria-label="خيارات إضافية" aria-expanded={openGroup === "mobile-options"}
             aria-controls="topnav-mobile-options"
             onClick={() => setOpenGroup(current => current === "mobile-options" ? null : "mobile-options")}
-            className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            className="drvo-pressable grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <AppIcon name="settings" className="h-5 w-5" />
           </button>
           {openGroup === "mobile-options" ? (
             <div id="topnav-mobile-options"
-              className="absolute left-0 top-[calc(100%+10px)] z-50 w-64 rounded-2xl border border-border bg-card p-2 shadow-xl">
+              className="ui-popover-enter drvo-chrome-sheet origin-top-left absolute left-0 top-[calc(100%+10px)] z-50 w-64 rounded-2xl border border-border p-2 shadow-md">
               <p className="px-3 py-2 text-xs font-bold">إعدادات سريعة</p>
               {optionControls}
             </div>

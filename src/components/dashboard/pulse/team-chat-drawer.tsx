@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type { HumanOwnedChat } from "@/modules/ai/human-ownership";
 
@@ -55,6 +56,7 @@ export function TeamChatDrawer({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusReady, setStatusReady] = useState(false);
@@ -144,11 +146,18 @@ export function TeamChatDrawer({
   }, [fetchMessages, fetchStatus]);
 
   const dismiss = useCallback(() => {
-    if ((draft.trim() || uncertain) && !window.confirm(
-      "فيه رسالة لسه مش متأكدين إنها اتبعت. تقفل الشات وتحتفظ بالمتابعة مع الفريق؟",
-    )) return;
+    if (draft.trim() || uncertain) {
+      void confirm({
+        title: "إغلاق الشات",
+        message: "فيه رسالة لسه مش متأكدين إنها اتبعت. تقفل الشات وتحتفظ بالمتابعة مع الفريق؟",
+        confirmLabel: "إغلاق الشات",
+      }).then((ok) => {
+        if (ok) onClose();
+      });
+      return;
+    }
     onClose();
-  }, [draft, uncertain, onClose]);
+  }, [draft, uncertain, confirm, onClose]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -266,10 +275,10 @@ export function TeamChatDrawer({
 
   return (
     <div className="fixed inset-0 z-[130] pointer-events-none" dir="rtl">
-      <div className="pointer-events-auto absolute inset-0 bg-black/45 sm:bg-black/20"
+      <div className="ui-backdrop-enter pointer-events-auto absolute inset-0 bg-black/45 sm:bg-black/20"
         aria-hidden="true" onClick={dismiss} />
       <section role="dialog" aria-modal="true" aria-label={"محادثة " + chat.name}
-        className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-[480px] flex-col overflow-hidden border-l border-border bg-card shadow-2xl sm:inset-y-auto sm:bottom-5 sm:right-5 sm:h-[min(760px,calc(100dvh-40px))] sm:rounded-[24px] sm:border">
+        className="ui-drawer-enter pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-[480px] flex-col overflow-hidden border-l border-border bg-card shadow-md sm:inset-y-auto sm:bottom-5 sm:right-5 sm:h-[min(760px,calc(100dvh-40px))] sm:rounded-2xl sm:border">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-base font-bold text-primary">
@@ -286,11 +295,11 @@ export function TeamChatDrawer({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Link href={fullChat} title="افتح الشات الكامل"
-              className="rounded-xl px-2 py-2 text-[11px] font-bold text-primary hover:bg-primary/10">
-              الشات الكامل ↗
+              className="rounded-xl px-2 py-2 text-[11px] font-bold text-primary transition-colors duration-150 hover:bg-primary/10">
+              الشات الكامل
             </Link>
             <button ref={closeRef} type="button" aria-label="إغلاق الشات"
-              onClick={dismiss} className="grid size-10 place-items-center rounded-full bg-surface text-xl text-muted-foreground hover:text-foreground">×</button>
+              onClick={dismiss} className="grid size-10 place-items-center rounded-full bg-surface text-xl text-muted-foreground transition-colors duration-150 hover:text-foreground">×</button>
           </div>
         </header>
         <div className="shrink-0 border-b border-border bg-surface/60 px-4 py-2.5 text-[11px] leading-5 text-muted-foreground">
@@ -363,9 +372,9 @@ export function TeamChatDrawer({
         </footer>
       </section>
       {showResolveConfirmation ? (
-        <div className="pointer-events-auto absolute inset-0 z-10 grid place-items-center bg-black/60 p-4">
+        <div className="ui-backdrop-enter pointer-events-auto absolute inset-0 z-10 grid place-items-center bg-black/60 p-4">
           <section role="alertdialog" aria-modal="true" aria-label="تأكيد حل المشكلة وإرجاع البوت"
-            className="w-full max-w-sm rounded-[24px] border border-border bg-card p-5 shadow-2xl">
+            className="ui-modal-enter w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-md">
             <h3 className="text-base font-bold">اتأكدت إن مشكلة العميل اتحلت؟</h3>
             <p className="mt-3 text-xs leading-7 text-muted-foreground">
               هنقفل حالة التدخل البشري لو مفتوحة، وبعدها نسلّم الشات للموظف الذكي.
@@ -382,6 +391,7 @@ export function TeamChatDrawer({
           </section>
         </div>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Variant = "primary-dark" | "primary-light" | "compact" | "stacked" | "icon" | "navigation" | "navigation-light" | "navigation-dark";
 type Asset = {
@@ -27,6 +28,7 @@ const SLOTS: { id: Variant; title: string; help: string; light: boolean }[] = [
 ];
 
 export function AdminBrandAssets() {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selected, setSelected] = useState<Partial<Record<Variant, File>>>({});
   const [loading, setLoading] = useState(true);
@@ -81,11 +83,25 @@ export function AdminBrandAssets() {
   }
 
   async function act(asset: Asset, action: "publish" | "delete") {
-    if (action === "publish" &&
-      !window.confirm(asset.variant.startsWith("navigation")
-        ? "هيتم تغيير صورة الـNav للوضع المحدد فقط، من غير تغيير أي شعار تاني. هل تعتمد النسخة دي؟"
-        : "هيتم استبدال الشعار المنشور فورًا في الموقع والتطبيق. هل تعتمد النسخة دي؟")) return;
-    if (action === "delete" && !window.confirm("حذف المسودة دي نهائيًا؟")) return;
+    if (action === "publish") {
+      const ok = await confirm({
+        title: "اعتماد ونشر الشعار",
+        message: asset.variant.startsWith("navigation")
+          ? "هيتم تغيير صورة الـNav للوضع المحدد فقط، من غير تغيير أي شعار تاني. هل تعتمد النسخة دي؟"
+          : "هيتم استبدال الشعار المنشور فورًا في الموقع والتطبيق. هل تعتمد النسخة دي؟",
+        confirmLabel: "اعتماد ونشر",
+      });
+      if (!ok) return;
+    }
+    if (action === "delete") {
+      const ok = await confirm({
+        title: "حذف المسودة",
+        message: "حذف المسودة دي نهائيًا؟",
+        confirmLabel: "حذف",
+        tone: "destructive",
+      });
+      if (!ok) return;
+    }
     setBusy(asset.id); setError(""); setNotice("");
     try {
       const response = await fetch("/api/admin/brand-assets/" + encodeURIComponent(asset.id), {
@@ -205,6 +221,7 @@ export function AdminBrandAssets() {
           );
         })}
       </div>
+      {confirmDialog}
     </div>
   );
 }

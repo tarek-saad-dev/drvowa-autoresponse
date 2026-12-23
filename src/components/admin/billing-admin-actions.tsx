@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export function BillingAdminActions({ paymentRequestId, status, onCompleted }: { paymentRequestId: string; status: string; onCompleted?: () => void }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
   const [percent, setPercent] = useState("0");
   const [reference, setReference] = useState("");
@@ -12,7 +14,13 @@ export function BillingAdminActions({ paymentRequestId, status, onCompleted }: {
   const [busy, setBusy] = useState(false);
   async function act(action: string) {
     if (!reason.trim()) { setMessage("اكتب سبب الإجراء أولاً"); return; }
-    if (!window.confirm("تأكيد الإجراء؟ سيُسجّل باسمك في سجل المراجعة.")) return;
+    const ok = await confirm({
+      title: "تأكيد إجراء الفوترة",
+      message: "تأكيد الإجراء؟ سيُسجّل باسمك في سجل المراجعة.",
+      confirmLabel: "تأكيد التنفيذ",
+      tone: action.includes("cancel") || action.includes("fail") ? "destructive" : "default",
+    });
+    if (!ok) return;
     setBusy(true); setMessage("");
     try {
       const response = await fetch(`/api/admin/payments/${paymentRequestId}`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -39,5 +47,6 @@ export function BillingAdminActions({ paymentRequestId, status, onCompleted }: {
       <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => act("confirm_refund")}>تأكيد التحويل والاسترداد</Button><Button variant="outline" disabled={busy} onClick={() => act("fail_refund")}>تسجيل فشل الاسترداد</Button></div>
     </div> : null}
     {message ? <p role="status">{message}</p> : null}
+    {confirmDialog}
   </section>;
 }

@@ -309,14 +309,14 @@ export function EmployeeKnowledgeChat({
     <section aria-label="محادثة تعليم الموظف" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xl text-primary">✦</span>
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border bg-surface text-xs font-extrabold text-primary">D</span>
           <div className="min-w-0">
             <h2 className="text-sm font-bold">علّم موظفك</h2>
             <p className="text-xs text-muted-foreground">اتكلم بطريقتك، وأنا هفهمك</p>
           </div>
         </div>
         <Link href="/dashboard/knowledge/manage"
-          className="shrink-0 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground transition hover:border-primary/30 hover:text-primary">
+          className="shrink-0 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground transition-colors duration-150 hover:border-primary/30 hover:text-primary">
           المعلومات المحفوظة <span className="ms-1 font-normal">({count})</span>
         </Link>
       </header>

@@ -7,6 +7,7 @@ import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import { reliabilityCopy, type ReliabilityView } from "@/modules/channels/reliability-view";
 
@@ -26,6 +27,7 @@ type ConnectionView = {
 type QrView = { qrImageDataUrl?: string | null; uiState?: RuntimeState; error?: string; code?: string };
 
 export function SettingsWhatsAppConnection({ openInitially = false }: { openInitially?: boolean }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [view, setView] = useState<ConnectionView | null>(null);
   const [expanded, setExpanded] = useState(openInitially);
   const [qr, setQr] = useState<string | null>(null);
@@ -155,7 +157,14 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   }
 
   async function disconnect() {
-    if (busy || !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة.")) return;
+    if (busy) return;
+    const confirmed = await confirm({
+      title: "فك ربط واتساب",
+      message: "عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة.",
+      confirmLabel: "فك الربط",
+      tone: "destructive",
+    });
+    if (!confirmed) return;
     setError(null); setBusy(true);
     try {
       const res = await fetch("/api/channels/whatsapp/disconnect", { method: "POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({unlink:true}) });
@@ -224,6 +233,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         </div>
       ) : null}
       {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => { void refresh().then(() => refreshQr()).catch(() => {}); }}>تحقق من حالة الاتصال</button></div> : null}
+      {confirmDialog}
     </section>
   );
 }

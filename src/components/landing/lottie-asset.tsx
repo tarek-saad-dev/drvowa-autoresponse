@@ -68,11 +68,11 @@ export function LottieAsset({
           aria-hidden="true"
         >
           <div className="relative h-44 w-44 sm:h-56 sm:w-56">
-            <div className="absolute inset-0 animate-pulse rounded-full bg-primary/10 blur-2xl" />
-            <div className="absolute inset-[14%] rounded-full border border-cyan-200/20" />
-            <div className="absolute inset-[28%] rounded-full border border-cyan-200/25" />
-            <div className="absolute inset-[40%] grid place-items-center rounded-full bg-primary/20 text-xs font-black text-cyan-100">
-              {failed ? "DRVO" : "LOADING"}
+            <div className="absolute inset-0 rounded-full border border-border/60" />
+            <div className="absolute inset-[14%] rounded-full border border-border/80" />
+            <div className="absolute inset-[28%] rounded-full border border-primary/25" />
+            <div className="absolute inset-[40%] grid place-items-center rounded-full border border-primary/30 bg-card text-[11px] font-bold text-primary">
+              {failed ? "DRVO" : "…"}
             </div>
           </div>
         </div>
@@ -87,7 +87,7 @@ export function LottieAsset({
             loop: loop ? "" : undefined,
             autoplay: autoplay ? "" : undefined,
             "aria-label": ariaLabel,
-            class: `h-full w-full transition-opacity duration-500 ${
+            class: `h-full w-full transition-opacity duration-200 motion-reduce:transition-none ${
               ready ? "opacity-100" : "opacity-0"
             }`,
             style: { width: "100%", height: "100%" },

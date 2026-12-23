@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Item = { paymentRequestId: string; paymentReference: string; businessName: string;
   planName: string; amount: number; currency: string; reviewedAt: string | null;
@@ -16,6 +17,7 @@ const labels: Record<string,string> = {
 };
 export function RefundsPanel({items, enabled}: {items: Item[]; enabled: boolean}) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("ALL");
   const [selected, setSelected] = useState<Item | null>(null);
@@ -36,7 +38,13 @@ export function RefundsPanel({items, enabled}: {items: Item[]; enabled: boolean}
       setError("اكتب سبب رفض الطلب بوضوح.");
       return;
     }
-    if (!window.confirm("رفض طلب استرداد العميل؟ لن يتم تحويل أو إلغاء أي مبلغ.")) return;
+    const ok = await confirm({
+      title: "رفض طلب الاسترداد",
+      message: "رفض طلب استرداد العميل؟ لن يتم تحويل أو إلغاء أي مبلغ.",
+      confirmLabel: "رفض الطلب",
+      tone: "destructive",
+    });
+    if (!ok) return;
     setBusy(true); setError("");
     try {
       const response = await fetch("/api/admin/refund-requests/" + selected.customerRequestId, {
@@ -60,7 +68,13 @@ export function RefundsPanel({items, enabled}: {items: Item[]; enabled: boolean}
       : action === "request_refund"
       ? `إنشاء طلب استرداد كامل بمبلغ ${selected.amount} ${selected.currency} إلى ${selected.businessName}؟ لن يتم تحويل أي مبلغ الآن.`
       : "تسجيل فشل الاسترداد؟";
-    if (!window.confirm(warning)) return;
+    const ok = await confirm({
+      title: action === "fail_refund" ? "تسجيل فشل الاسترداد" : "تأكيد إجراء الاسترداد",
+      message: warning,
+      confirmLabel: "تأكيد",
+      tone: action === "fail_refund" ? "destructive" : "default",
+    });
+    if (!ok) return;
     setBusy(true); setError("");
     try {
       const response = await fetch(`/api/admin/payments/${selected.paymentRequestId}`, {
@@ -103,8 +117,8 @@ export function RefundsPanel({items, enabled}: {items: Item[]; enabled: boolean}
       </tr>)}</tbody></table>
       {!visible.length ? <p className="p-8 text-center text-sm text-muted-foreground">لا توجد مدفوعات مطابقة للبحث.</p> : null}
     </div>
-    {selected ? <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="مراجعة طلب استرداد">
-      <div className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-xl sm:p-6">
+    {selected ? <div className="ui-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="مراجعة طلب استرداد">
+      <div className="ui-modal-enter max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-md sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><h2 className="text-xl font-bold">{selected.businessName}</h2><p className="text-xs text-muted-foreground">{selected.paymentReference} · {selected.planName}</p></div><Button variant="ghost" onClick={()=>setSelected(null)} disabled={busy}>إغلاق</Button></div>
         {selected.customerRequestId ? (
           <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm">
@@ -141,5 +155,6 @@ export function RefundsPanel({items, enabled}: {items: Item[]; enabled: boolean}
         </div>
       </div>
     </div> : null}
+    {confirmDialog}
   </div>;
 }

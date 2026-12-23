@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 
 import { BillingAdminActions } from "./billing-admin-actions";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 
 type PaymentItem = {
@@ -39,17 +40,20 @@ export function AdminPaymentsPanel({
   initialItems: PaymentItem[];
 }) {
   const router = useRouter();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [selected, setSelected] = useState<PaymentItem | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
 
-  function act(action: "approve" | "reject") {
+  async function act(action: "approve" | "reject") {
     if (!selected) return;
     if (action === "approve") {
-      const ok = window.confirm(
-        `تأكيد اعتماد الدفع ${selected.paymentReference} بمبلغ ${selected.amount} ${selected.currencyCode}؟`,
-      );
+      const ok = await confirm({
+        title: "تأكيد اعتماد الدفع",
+        message: `تأكيد اعتماد الدفع ${selected.paymentReference} بمبلغ ${selected.amount} ${selected.currencyCode}؟`,
+        confirmLabel: "اعتماد الدفع",
+      });
       if (!ok) return;
     }
     startBusy(async () => {
@@ -153,8 +157,8 @@ export function AdminPaymentsPanel({
       </div>
 
       {selected ? (
-        <div role="dialog" aria-modal="true" aria-label="مراجعة طلب دفع" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center sm:p-4">
-          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-xl sm:p-6">
+        <div role="dialog" aria-modal="true" aria-label="مراجعة طلب دفع" className="ui-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center sm:p-4">
+          <div className="ui-modal-enter max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-md sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-semibold">مراجعة الدفع</h3>
@@ -254,6 +258,7 @@ export function AdminPaymentsPanel({
           </div>
         </div>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }

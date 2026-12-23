@@ -37,7 +37,7 @@ function Chevron({ open }: { open: boolean }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={cn(
-        "mt-0.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none",
+        "mt-0.5 shrink-0 text-muted-foreground transition-transform duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none",
         open && "rotate-180",
       )}
       aria-hidden
@@ -90,7 +90,7 @@ export function Accordion({
                 aria-controls={panelId}
                 onClick={() => toggle(item.id)}
                 className={cn(
-                  "flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors",
+                  "flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors duration-150",
                   "hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   open && "bg-surface/35",
                 )}
@@ -111,7 +111,7 @@ export function Accordion({
               role="region"
               aria-labelledby={headerId}
               className={cn(
-                "grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none",
+                "grid transition-[grid-template-rows] duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none",
                 open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
               )}
             >
