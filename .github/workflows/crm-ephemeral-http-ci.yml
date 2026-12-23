@@ -6,6 +6,9 @@ on:
     paths:
       - "src/modules/crm/**"
       - "src/modules/integrations/**"
+      - "src/modules/otp/**"
+      - "src/app/api/external/v1/otp/**"
+      - "tests/integration/owner-otp-isolated.test.ts"
       - "src/app/api/crm/**"
       - "src/app/api/auth/**"
       - "db/migrations/**"
@@ -63,7 +66,6 @@ jobs:
           set -euo pipefail
           [[ "$DRVO_TEST_ISOLATED_DB" == "1" && "$DB_NAME" == "crm_ephemeral_ci" && "$DB_SERVER" == "localhost" ]]
           [[ "$DB_USER" == "sa" ]]
-          [[ -z "${{ secrets.VPS_SSH_KEY }}" || "$DB_NAME" != "last132" ]]
           for f in .env .env.local .env.production .env.production.local; do
             [[ ! -f "$f" ]] || { echo "Refusing checked-in environment file: $f" >&2; exit 10; }
           done
@@ -96,6 +98,24 @@ jobs:
           JS
       - name: Apply AutoRespond migrations (including CRM 104)
         run: npm run db:migrate
+      - name: Checkout exact public Casher QA client source (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: tarek-saad-dev/casher
+          ref: fa09c619d51f66f61f7304d57bce9b3c8ead306f
+          path: .owner-otp-casher-qa
+          persist-credentials: false
+          sparse-checkout: |
+            src/lib/auth
+            src/lib/session-types.ts
+          sparse-checkout-cone-mode: false
+      - name: Exercise actual owner OTP engine and routes against isolated SQL
+        env:
+          DRVO_OWNER_OTP_SQL_FIXTURE: "1"
+        run: npx vitest run tests/integration/owner-otp-isolated.test.ts
+      - name: Remove temporary pinned source checkout
+        if: always()
+        run: rm -rf -- "$GITHUB_WORKSPACE/.owner-otp-casher-qa"
       - name: Run isolated real Next HTTP + synthetic ERP integration
         run: npx playwright test e2e/crm-ephemeral-http.spec.ts --project=chromium --retries=0
       - name: Record scope in Actions summary
