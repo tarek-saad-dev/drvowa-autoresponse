@@ -74,6 +74,38 @@ function fakeDeps(options?: { ownerOtherMemberships?: number; purgeFails?: boole
 }
 
 describe("deleteWorkspacePermanently", () => {
+  it("deletes M1 conversation memory before its FK parents", () => {
+    const tables = WORKSPACE_DELETE_SPECS.map((s) => s.table);
+    const memory = tables.indexOf("TblConversationMemory");
+    expect(memory).toBeGreaterThanOrEqual(0);
+    expect(memory).toBeLessThan(tables.indexOf("TblConversation"));
+    expect(
+      WORKSPACE_DELETE_SPECS[memory].where,
+    ).toBe("BusinessID = @businessId");
+  });
+
+  it("deletes M4 customer facts before their FK parents, unlinking self-FK first", async () => {
+    const tables = WORKSPACE_DELETE_SPECS.map((s) => s.table);
+    for (const table of ["TblCustomerFact", "TblCustomerFactExtractionState"]) {
+      const index = tables.indexOf(table);
+      expect(index, table).toBeGreaterThanOrEqual(0);
+      expect(index).toBeLessThan(tables.indexOf("TblConversation"));
+      expect(index).toBeLessThan(tables.indexOf("TblContact"));
+      expect(WORKSPACE_DELETE_SPECS[index].where).toBe("BusinessID = @businessId");
+    }
+    const { deps, statements } = fakeDeps();
+    await deleteWorkspacePermanently(
+      { businessId: BUSINESS_ID, confirmSlug: "cut-salon", actorUserId: "admin" },
+      deps,
+    );
+    const unlink = statements.findIndex((s) =>
+      s.includes("UPDATE dbo.TblCustomerFact SET SupersededByID = NULL"));
+    const factDelete = statements.findIndex((s) =>
+      s.includes("DELETE TOP") && s.includes("FROM TblCustomerFact "));
+    expect(unlink).toBeGreaterThanOrEqual(0);
+    expect(factDelete).toBeGreaterThan(unlink);
+  });
+
   it("rejects a mismatched slug confirmation before touching runtime or DB", async () => {
     const { deps, purge, statements } = fakeDeps();
     await expect(

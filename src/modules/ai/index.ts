@@ -83,6 +83,22 @@ export {
   resumeInboxConversationAi,
   pauseInboxConversationAi,
 } from "./inbox-ai-service";
+export type {
+  ConversationMemoryContext,
+  ConversationSlots,
+  ConversationSummarizer,
+} from "./conversation-memory";
+export {
+  extractSlotsFromMessages,
+  formatConversationMemoryBlock,
+  MAX_MEMORY_BLOCK_CHARS,
+  redactNumericFacts,
+} from "./conversation-memory";
+export type { ConversationMemoryPort } from "./conversation-memory-service";
+export {
+  createConversationMemoryPort,
+  getDefaultConversationMemoryPort,
+} from "./conversation-memory-service";
 export {
   getReceptionistOperationalHealth,
   evaluateOperationalHealth,

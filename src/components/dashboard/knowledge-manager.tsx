@@ -26,6 +26,23 @@ import {
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type { KnowledgeItem } from "@/types/domain";
 
+/** validToUtc (Date from RSC or ISO string) -> yyyy-mm-dd for <input type="date">. */
+function validToDateValue(item: KnowledgeItem | null): string {
+  const value = item?.validToUtc;
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
+
+function isExpired(item: KnowledgeItem): boolean {
+  if (!item.validToUtc) return false;
+  const date =
+    item.validToUtc instanceof Date
+      ? item.validToUtc
+      : new Date(item.validToUtc);
+  return !Number.isNaN(date.getTime()) && date.getTime() < Date.now();
+}
+
 export function KnowledgeManager({
   items,
   activeCount,
@@ -55,7 +72,7 @@ export function KnowledgeManager({
         return false;
       }
       if (!q) return true;
-      const hay = `${item.title} ${item.content} ${knowledgeCategoryLabel(item.category)}`.toLowerCase();
+      const hay = `${item.title} ${item.content} ${(item.aliases ?? []).join(" ")} ${knowledgeCategoryLabel(item.category)}`.toLowerCase();
       return hay.includes(q);
     });
   }, [items, filter, categoryFilter]);
@@ -75,10 +92,18 @@ export function KnowledgeManager({
       setError(null);
       setSuccess(null);
       const form = new FormData(formEl);
+      const validToDate = String(form.get("validToDate") ?? "").trim();
       const payload = {
         category: String(form.get("category") ?? KNOWLEDGE_CATEGORIES.CUSTOM),
         title: String(form.get("title") ?? ""),
         content: String(form.get("content") ?? ""),
+        // Picked day is the last valid day (inclusive bound, end of day UTC).
+        validToUtc: validToDate ? `${validToDate}T23:59:59.999Z` : null,
+        aliases: String(form.get("aliases") ?? "")
+          .split(/[,،]/)
+          .map((alias) => alias.trim())
+          .filter(Boolean)
+          .slice(0, 20),
       };
 
       try {
@@ -236,6 +261,36 @@ export function KnowledgeManager({
                   placeholder="مثال: نعمل من السبت إلى الخميس ٩ صباحاً – ٩ مساءً."
                 />
               </div>
+              <div>
+                <Label htmlFor="validToDate">
+                  صالحة حتى (آخر يوم — اختياري)
+                </Label>
+                <Input
+                  id="validToDate"
+                  name="validToDate"
+                  type="date"
+                  defaultValue={validToDateValue(editing)}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  بعد هذا اليوم لن يستخدمها الموظف في الردود أبداً، وتبقى
+                  محفوظة هنا للمراجعة. اتركها فارغة لمعلومة دائمة.
+                </p>
+              </div>
+              <div>
+                <Label htmlFor="aliases">
+                  أسماء بديلة يبحث بها العميل (اختياري)
+                </Label>
+                <Input
+                  id="aliases"
+                  name="aliases"
+                  maxLength={500}
+                  defaultValue={(editing?.aliases ?? []).join("، ")}
+                  placeholder="مثال: حلاقة، haircut، قص"
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  افصل بينها بفاصلة — بالمصري أو الفرانكو كما يكتبها العملاء.
+                </p>
+              </div>
               <div className="flex gap-2">
                 <Button type="submit" disabled={pending}>
                   {pending ? "جارٍ الحفظ..." : editing ? "حفظ التعديل" : "إضافة"}
@@ -322,8 +377,22 @@ export function KnowledgeManager({
                         {knowledgeCategoryLabel(item.category)}
                       </CardDescription>
                     </div>
-                    <Badge variant={item.isActive ? "info" : "muted"}>
-                      {item.isActive ? "نشط" : "معطّل"}
+                    <Badge
+                      variant={
+                        isExpired(item) || item.status === "SUPERSEDED"
+                          ? "warning"
+                          : item.isActive
+                            ? "info"
+                            : "muted"
+                      }
+                    >
+                      {item.status === "SUPERSEDED"
+                        ? "مستبدَلة بنسخة أحدث"
+                        : isExpired(item)
+                          ? "منتهية الصلاحية"
+                          : item.isActive
+                            ? "نشط"
+                            : "معطّل"}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -331,6 +400,19 @@ export function KnowledgeManager({
                   <p className="line-clamp-4 text-sm text-muted-foreground">
                     {item.content}
                   </p>
+                  {item.validToUtc || (item.aliases?.length ?? 0) > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {item.validToUtc
+                        ? `صالحة حتى ${validToDateValue(item)}`
+                        : null}
+                      {item.validToUtc && (item.aliases?.length ?? 0) > 0
+                        ? " · "
+                        : null}
+                      {(item.aliases?.length ?? 0) > 0
+                        ? `أسماء بديلة: ${item.aliases!.join("، ")}`
+                        : null}
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       size="sm"

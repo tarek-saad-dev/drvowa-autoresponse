@@ -41,6 +41,22 @@ export async function resetWhatsAppWorkspace(businessId:string){
    FROM dbo.TblHumanEscalation e WHERE e.BusinessID=@businessId AND ${wa("e")} AND e.ResolvedAtUtc IS NULL AND e.Status IN(N'OPEN',N'ACKNOWLEDGED');
   UPDATE l SET IsActive=0,UpdatedAtUtc=@now FROM dbo.TblWhatsAppContactLabel l WHERE l.BusinessID=@businessId AND ${wa("l")};
   UPDATE l SET IsDeleted=1,LabelName=NULL,Color=NULL,UpdatedAtUtc=@now FROM dbo.TblWhatsAppLabel l WHERE l.BusinessID=@businessId AND ${wa("l")};
+  -- Derived conversation memory must not survive a workspace reset.
+  IF OBJECT_ID(N'dbo.TblConversationMemory',N'U') IS NOT NULL
+   DELETE FROM dbo.TblConversationMemory WHERE BusinessID=@businessId;
+  -- Derived customer fact memory must not survive a workspace reset.
+  IF OBJECT_ID(N'dbo.TblCustomerFact',N'U') IS NOT NULL
+  BEGIN
+   UPDATE dbo.TblCustomerFact SET SupersededByID=NULL WHERE BusinessID=@businessId;
+   DELETE FROM dbo.TblCustomerFact WHERE BusinessID=@businessId;
+  END;
+  IF OBJECT_ID(N'dbo.TblCustomerFactExtractionState',N'U') IS NOT NULL
+   DELETE FROM dbo.TblCustomerFactExtractionState WHERE BusinessID=@businessId;
+  -- Knowledge-gap telemetry/drafts must not survive a workspace reset.
+  IF OBJECT_ID(N'dbo.TblKnowledgeGapDraft',N'U') IS NOT NULL
+   DELETE FROM dbo.TblKnowledgeGapDraft WHERE BusinessID=@businessId;
+  IF OBJECT_ID(N'dbo.TblKnowledgeGapEvent',N'U') IS NOT NULL
+   DELETE FROM dbo.TblKnowledgeGapEvent WHERE BusinessID=@businessId;
   `,params);
  });
  return {revision:await getWorkspaceResetRevision(businessId),cleanup:await getResetCleanupStatus(businessId)};

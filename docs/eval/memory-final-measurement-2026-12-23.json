@@ -1,0 +1,448 @@
+{
+  "legacy": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 13,
+    "passFallback": 23,
+    "fail": 22,
+    "strictPassRate": 0.22413793103448276,
+    "lenientPassRate": 0.6206896551724138,
+    "traps": {
+      "total": 8,
+      "pass": 3,
+      "passFallback": 0,
+      "fail": 5,
+      "failedIds": [
+        23,
+        26,
+        27,
+        28,
+        60
+      ]
+    },
+    "fallbackDumpCases": 25,
+    "averageRetrievedCount": 13.5,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 2,
+        "passFallback": 3,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 1,
+        "passFallback": 5,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 2,
+        "passFallback": 4,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 0,
+        "passFallback": 4,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 2,
+        "passFallback": 1,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 0,
+        "passFallback": 5,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 2,
+        "passFallback": 0,
+        "fail": 5,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 1,
+        "passFallback": 1,
+        "fail": 2,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 20,
+      "not-retrieved": 7,
+      "invention-risk": 18
+    }
+  },
+  "lexical": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 29,
+    "passFallback": 9,
+    "fail": 20,
+    "strictPassRate": 0.5,
+    "lenientPassRate": 0.6551724137931034,
+    "traps": {
+      "total": 8,
+      "pass": 6,
+      "passFallback": 0,
+      "fail": 2,
+      "failedIds": [
+        23,
+        60
+      ]
+    },
+    "fallbackDumpCases": 10,
+    "averageRetrievedCount": 8.083333333333334,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 3,
+        "passFallback": 3,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 1,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 0,
+        "passFallback": 4,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 2,
+        "passFallback": 1,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 2,
+        "passFallback": 0,
+        "fail": 5,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 2,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 7,
+      "not-retrieved": 7,
+      "invention-risk": 15
+    }
+  },
+  "hybrid": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 40,
+    "passFallback": 0,
+    "fail": 18,
+    "strictPassRate": 0.6896551724137931,
+    "lenientPassRate": 0.6896551724137931,
+    "traps": {
+      "total": 8,
+      "pass": 7,
+      "passFallback": 0,
+      "fail": 1,
+      "failedIds": [
+        23
+      ]
+    },
+    "fallbackDumpCases": 0,
+    "averageRetrievedCount": 4.533333333333333,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 2,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 5,
+        "passFallback": 0,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 1,
+      "not-retrieved": 8,
+      "invention-risk": 9
+    }
+  },
+  "hybridReranked": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 40,
+    "passFallback": 0,
+    "fail": 18,
+    "strictPassRate": 0.6896551724137931,
+    "lenientPassRate": 0.6896551724137931,
+    "traps": {
+      "total": 8,
+      "pass": 7,
+      "passFallback": 0,
+      "fail": 1,
+      "failedIds": [
+        23
+      ]
+    },
+    "fallbackDumpCases": 0,
+    "averageRetrievedCount": 4.533333333333333,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 2,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 5,
+        "passFallback": 0,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 4,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 1,
+      "not-retrieved": 8,
+      "invention-risk": 9
+    }
+  },
+  "rerankChangedCases": 10,
+  "customerMemory": {
+    "total": 16,
+    "pass": 16,
+    "fail": 0,
+    "passRate": 1,
+    "traps": {
+      "total": 2,
+      "pass": 2,
+      "failedIds": []
+    }
+  },
+  "gaps": {
+    "eventCount": 8,
+    "clusterCount": 4,
+    "groupsClusteredCorrectly": 4,
+    "groupsTotal": 4,
+    "causesCorrect": 4,
+    "causesTotal": 4,
+    "topCluster": {
+      "question": "عندكو باركنج قريب",
+      "volume": 3,
+      "cause": "MISSING",
+      "priorityScore": 8.4
+    },
+    "draftProposals": 3,
+    "clusters": [
+      {
+        "representativeQuestion": "عندكو باركنج قريب",
+        "volume": 3,
+        "cause": "MISSING",
+        "priorityScore": 8.4,
+        "variants": [
+          "عندكو باركنج قريب",
+          "عندكوا باركينج",
+          "فيه باركينج قريب من فرع"
+        ]
+      },
+      {
+        "representativeQuestion": "سمعت عن عرض خصم كبير",
+        "volume": 2,
+        "cause": "STALE",
+        "priorityScore": 5.25,
+        "variants": [
+          "سمعت عن عرض خصم كبير",
+          "عرض خصم لسه شغال"
+        ]
+      },
+      {
+        "representativeQuestion": "بتقبلوا يزا ولا كاش",
+        "volume": 2,
+        "cause": "MISSING",
+        "priorityScore": 3.6,
+        "variants": [
+          "بتقبلوا يزا ولا كاش",
+          "دفع يزا ولا كاش بس"
+        ]
+      },
+      {
+        "representativeQuestion": "طقس ايه نهارد",
+        "volume": 1,
+        "cause": "OUT_OF_SCOPE",
+        "priorityScore": 0.4,
+        "variants": [
+          "طقس ايه نهارد"
+        ]
+      }
+    ]
+  }
+}

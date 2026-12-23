@@ -161,6 +161,28 @@ describe("workspace snapshot schema", () => {
     expect(workspaceSnapshotSchema.safeParse(withSecret).success).toBe(false);
   });
 
+  it("never carries conversation memory (M1 summaries/slots are not exported)", () => {
+    const withMemory = {
+      ...fakeSnapshot(),
+      conversationMemory: [{ summaryText: "طلب العميل قص شعر", slots: {} }],
+    };
+    expect(workspaceSnapshotSchema.safeParse(withMemory).success).toBe(false);
+    expect(
+      workspaceSnapshotSchema.safeParse({
+        ...fakeSnapshot(),
+        includes: { contacts: true, conversations: true, memory: true },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("never carries customer fact memory (M4 facts are not exported)", () => {
+    const withFacts = {
+      ...fakeSnapshot(),
+      customerFacts: [{ factType: "PREFERRED_BRANCH", value: "حي السلام" }],
+    };
+    expect(workspaceSnapshotSchema.safeParse(withFacts).success).toBe(false);
+  });
+
   it("strips secret-looking keys at any depth", () => {
     expect(
       sanitizeIntegrationConfig({

@@ -24,7 +24,10 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:migration-gate": "node --import tsx scripts/release-migration-gate.ts",
-    "billing:maintain": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/billing-maintenance.ts"
+    "billing:maintain": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/billing-maintenance.ts",
+    "eval:golden": "tsx scripts/eval-golden-retrieval.ts",
+    "eval:customer-memory": "tsx scripts/eval-customer-memory.ts",
+    "eval:final": "tsx scripts/eval-final-memory.ts"
   },
   "dependencies": {
     "@dawod/thmanyah-font-web": "^1.2.0",

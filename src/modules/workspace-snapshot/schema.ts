@@ -10,6 +10,15 @@ import { ALL_KNOWLEDGE_CATEGORIES } from "@/constants/knowledge";
  * Never contains credentials: no tokens, passwords, API keys, WhatsApp
  * session material, or verification hashes. Integration config is exported
  * only after secret-key sanitization (see service.ts).
+ *
+ * Conversation memory (M1 TblConversationMemory summaries/slots) and
+ * customer fact memory (M4 TblCustomerFact + extraction watermark) are
+ * derived per-customer data and are deliberately NOT exported: the strict
+ * schema has no memory/customer-fact field, so an import can never
+ * resurrect them. They are rebuilt lazily from new conversations after a
+ * restore. Knowledge-gap events/drafts (M5 TblKnowledgeGapEvent /
+ * TblKnowledgeGapDraft) are likewise NOT exported: gap history is
+ * operational telemetry, and unreviewed drafts must never travel.
  */
 
 export const SNAPSHOT_FORMAT = "drvo-workspace-snapshot";

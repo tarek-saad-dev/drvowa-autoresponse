@@ -108,6 +108,14 @@ export type KnowledgeBase = {
   updatedAtUtc: Date;
 };
 
+/**
+ * Lifecycle of a knowledge item (Milestone 2). Expiry is NOT a status:
+ * it is derived from validToUtc at retrieval time so an expired row keeps
+ * its history untouched. SUPERSEDED = replaced by a newer version;
+ * ARCHIVED = retired by the owner. Only ACTIVE rows can be retrieved.
+ */
+export type KnowledgeItemStatus = "ACTIVE" | "SUPERSEDED" | "ARCHIVED";
+
 export type KnowledgeItem = {
   knowledgeItemId: string;
   knowledgeBaseId: string;
@@ -118,6 +126,20 @@ export type KnowledgeItem = {
   topicKey?: string | null;
   topicTitle?: string | null;
   isActive: boolean;
+  /**
+   * Milestone 2 validity/versioning fields. Optional in the type for
+   * backward compatibility with pre-migration fixtures; the repository
+   * always populates them (defaults: ACTIVE / 1 / null / null / null /
+   * null / []). validFromUtc and validToUtc are inclusive bounds;
+   * null means unbounded on that side.
+   */
+  status?: KnowledgeItemStatus;
+  version?: number;
+  supersedesId?: string | null;
+  validFromUtc?: Date | null;
+  validToUtc?: Date | null;
+  reviewAtUtc?: Date | null;
+  aliases?: string[];
   createdAtUtc: Date;
   updatedAtUtc: Date;
 };

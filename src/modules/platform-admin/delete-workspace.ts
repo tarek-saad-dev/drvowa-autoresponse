@@ -85,6 +85,12 @@ export const WORKSPACE_DELETE_SPECS: DeleteSpec[] = [
   { table: "TblPricingAddonEntitlement", where: B },
   { table: "TblPricingAddonOrder", where: B },
   { table: "TblOtpChallenge", where: B },
+  // M5 knowledge-gap drafts/events (draft FK to TblKnowledgeItem, event
+  // FK to TblConversation + TblBusiness): before knowledge/conversation.
+  { table: "TblKnowledgeGapDraft", where: B },
+  { table: "TblKnowledgeGapEvent", where: B },
+  // M3 derived knowledge embeddings (FK to TblKnowledgeItem + TblBusiness).
+  { table: "TblKnowledgeEmbedding", where: B },
   { table: "TblKnowledgeItem", where: B },
   {
     table: "TblKnowledgeIngestProposal",
@@ -116,6 +122,15 @@ export const WORKSPACE_DELETE_SPECS: DeleteSpec[] = [
   { table: "TblCrmAudienceQueryAudit", where: B },
   { table: "TblCrmActivity", where: B },
   { table: "TblCrmCustomer", where: B },
+  // M4 derived customer facts + extraction watermark (FK to TblContact,
+  // TblConversation, TblBusiness; facts also self-reference via
+  // SupersededByID, nulled before the spec loop below): must go before
+  // TblConversation/TblContact/TblBusiness below.
+  { table: "TblCustomerFact", where: B },
+  { table: "TblCustomerFactExtractionState", where: B },
+  // M1 derived conversation memory (FK to TblConversation + TblBusiness):
+  // must go before TblConversation/TblBusiness below.
+  { table: "TblConversationMemory", where: B },
   { table: "TblConversationAiState", where: B },
   { table: "TblChannelAiSetting", where: B },
   { table: "TblBillingScheduledChange", where: B },
@@ -336,6 +351,16 @@ export async function deleteWorkspacePermanently(
     if (locked.recordset[0].Slug !== params.confirmSlug.trim()) {
       throw new ValidationError("تأكيد الحذف غير مطابق: اكتب رابط المساحة (slug) بالضبط");
     }
+
+    // M4 facts self-reference via SupersededByID: chunked DELETEs in
+    // arbitrary row order would hit that FK, so unlink first. Guarded so
+    // workspace deletion still runs before migration 120 lands.
+    await trx.execute(
+      `IF OBJECT_ID(N'dbo.TblCustomerFact', N'U') IS NOT NULL
+         UPDATE dbo.TblCustomerFact SET SupersededByID = NULL
+         WHERE BusinessID = @businessId`,
+      input(params.businessId),
+    );
 
     const deletedRows: Record<string, number> = {};
     for (const spec of WORKSPACE_DELETE_SPECS) {

@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import type { KnowledgeCategory } from "@/constants/knowledge";
 import { query, sql, type TransactionClient } from "@/lib/db";
 import { normalizeUuid } from "@/lib/ids/uuid";
-import type { KnowledgeBase, KnowledgeItem } from "@/types/domain";
+import type {
+  KnowledgeBase,
+  KnowledgeItem,
+  KnowledgeItemStatus,
+} from "@/types/domain";
+
+import { parseAliasesJson, serializeAliases } from "./validity";
 
 type KnowledgeBaseRow = {
   KnowledgeBaseID: string;
@@ -24,6 +30,13 @@ type KnowledgeItemRow = {
   TopicKey: string | null;
   TopicTitle: string | null;
   IsActive: boolean;
+  Status: string | null;
+  Version: number | null;
+  SupersedesKnowledgeItemID: string | null;
+  ValidFromUtc: Date | null;
+  ValidToUtc: Date | null;
+  ReviewAtUtc: Date | null;
+  AliasesJson: string | null;
   CreatedAtUtc: Date;
   UpdatedAtUtc: Date;
 };
@@ -56,6 +69,15 @@ function mapItem(row: KnowledgeItemRow): KnowledgeItem {
     topicKey: row.TopicKey,
     topicTitle: row.TopicTitle,
     isActive: Boolean(row.IsActive),
+    status: (row.Status ?? "ACTIVE") as KnowledgeItemStatus,
+    version: row.Version ?? 1,
+    supersedesId: row.SupersedesKnowledgeItemID
+      ? normalizeUuid(row.SupersedesKnowledgeItemID)
+      : null,
+    validFromUtc: row.ValidFromUtc ?? null,
+    validToUtc: row.ValidToUtc ?? null,
+    reviewAtUtc: row.ReviewAtUtc ?? null,
+    aliases: parseAliasesJson(row.AliasesJson),
     createdAtUtc: row.CreatedAtUtc,
     updatedAtUtc: row.UpdatedAtUtc,
   };
@@ -137,7 +159,9 @@ export async function listKnowledgeItems(
   const includeInactive = params.includeInactive ?? false;
   const result = await db(trx).query<KnowledgeItemRow>(
     `SELECT KnowledgeItemID, KnowledgeBaseID, BusinessID, Category, Title, Content, TopicKey, TopicTitle,
-            IsActive, CreatedAtUtc, UpdatedAtUtc
+            IsActive, Status, Version, SupersedesKnowledgeItemID,
+            ValidFromUtc, ValidToUtc, ReviewAtUtc, AliasesJson,
+            CreatedAtUtc, UpdatedAtUtc
      FROM TblKnowledgeItem
      WHERE BusinessID = @businessId
        AND (@includeInactive = 1 OR IsActive = 1)
@@ -163,7 +187,9 @@ export async function getKnowledgeItem(
 ): Promise<KnowledgeItem | null> {
   const result = await db(trx).query<KnowledgeItemRow>(
     `SELECT KnowledgeItemID, KnowledgeBaseID, BusinessID, Category, Title, Content, TopicKey, TopicTitle,
-            IsActive, CreatedAtUtc, UpdatedAtUtc
+            IsActive, Status, Version, SupersedesKnowledgeItemID,
+            ValidFromUtc, ValidToUtc, ReviewAtUtc, AliasesJson,
+            CreatedAtUtc, UpdatedAtUtc
      FROM TblKnowledgeItem
      WHERE BusinessID = @businessId AND KnowledgeItemID = @knowledgeItemId`,
     [
@@ -193,7 +219,9 @@ export async function lockKnowledgeItemForUpdate(
 ): Promise<KnowledgeItem | null> {
   const result = await trx.query<KnowledgeItemRow>(
     `SELECT KnowledgeItemID, KnowledgeBaseID, BusinessID, Category, Title, Content, TopicKey, TopicTitle,
-            IsActive, CreatedAtUtc, UpdatedAtUtc
+            IsActive, Status, Version, SupersedesKnowledgeItemID,
+            ValidFromUtc, ValidToUtc, ReviewAtUtc, AliasesJson,
+            CreatedAtUtc, UpdatedAtUtc
      FROM TblKnowledgeItem WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
      WHERE BusinessID = @businessId AND KnowledgeItemID = @knowledgeItemId`,
     [
@@ -223,20 +251,33 @@ export async function createKnowledgeItem(
     topicKey?: string | null;
     topicTitle?: string | null;
     isActive?: boolean;
+    status?: KnowledgeItemStatus;
+    version?: number;
+    supersedesId?: string | null;
+    validFromUtc?: Date | null;
+    validToUtc?: Date | null;
+    reviewAtUtc?: Date | null;
+    aliases?: string[];
   },
   trx?: TransactionClient,
 ): Promise<KnowledgeItem> {
   const knowledgeItemId = randomUUID();
   const now = new Date();
   const isActive = params.isActive ?? true;
+  const status = params.status ?? "ACTIVE";
+  const version = params.version ?? 1;
 
   await db(trx).query(
     `INSERT INTO TblKnowledgeItem (
       KnowledgeItemID, KnowledgeBaseID, BusinessID, Category, Title, Content, TopicKey, TopicTitle,
-      IsActive, CreatedAtUtc, UpdatedAtUtc
+      IsActive, Status, Version, SupersedesKnowledgeItemID,
+      ValidFromUtc, ValidToUtc, ReviewAtUtc, AliasesJson,
+      CreatedAtUtc, UpdatedAtUtc
     ) VALUES (
       @knowledgeItemId, @knowledgeBaseId, @businessId, @category, @title, @content, @topicKey, @topicTitle,
-      @isActive, @createdAtUtc, @updatedAtUtc
+      @isActive, @status, @version, @supersedesId,
+      @validFromUtc, @validToUtc, @reviewAtUtc, @aliasesJson,
+      @createdAtUtc, @updatedAtUtc
     )`,
     [
       {
@@ -264,6 +305,33 @@ export async function createKnowledgeItem(
       { name: "topicKey", type: sql.NVarChar(200), value: params.topicKey ?? null },
       { name: "topicTitle", type: sql.NVarChar(300), value: params.topicTitle ?? null },
       { name: "isActive", type: sql.Bit, value: isActive },
+      { name: "status", type: sql.NVarChar(16), value: status },
+      { name: "version", type: sql.Int, value: version },
+      {
+        name: "supersedesId",
+        type: sql.UniqueIdentifier,
+        value: params.supersedesId ?? null,
+      },
+      {
+        name: "validFromUtc",
+        type: sql.DateTime2,
+        value: params.validFromUtc ?? null,
+      },
+      {
+        name: "validToUtc",
+        type: sql.DateTime2,
+        value: params.validToUtc ?? null,
+      },
+      {
+        name: "reviewAtUtc",
+        type: sql.DateTime2,
+        value: params.reviewAtUtc ?? null,
+      },
+      {
+        name: "aliasesJson",
+        type: sql.NVarChar(sql.MAX),
+        value: serializeAliases(params.aliases),
+      },
       { name: "createdAtUtc", type: sql.DateTime2, value: now },
       { name: "updatedAtUtc", type: sql.DateTime2, value: now },
     ],
@@ -279,6 +347,13 @@ export async function createKnowledgeItem(
     topicKey: params.topicKey ?? null,
     topicTitle: params.topicTitle ?? null,
     isActive,
+    status,
+    version,
+    supersedesId: params.supersedesId ?? null,
+    validFromUtc: params.validFromUtc ?? null,
+    validToUtc: params.validToUtc ?? null,
+    reviewAtUtc: params.reviewAtUtc ?? null,
+    aliases: parseAliasesJson(serializeAliases(params.aliases)),
     createdAtUtc: now,
     updatedAtUtc: now,
   };
@@ -294,6 +369,12 @@ export async function updateKnowledgeItem(
     topicKey?: string | null;
     topicTitle?: string | null;
     isActive?: boolean;
+    status?: KnowledgeItemStatus;
+    supersedesId?: string | null;
+    validFromUtc?: Date | null;
+    validToUtc?: Date | null;
+    reviewAtUtc?: Date | null;
+    aliases?: string[];
   },
   trx?: TransactionClient,
 ): Promise<KnowledgeItem | null> {
@@ -315,6 +396,29 @@ export async function updateKnowledgeItem(
     topicKey: params.topicKey === undefined ? existing.topicKey : params.topicKey,
     topicTitle: params.topicTitle === undefined ? existing.topicTitle : params.topicTitle,
     isActive: params.isActive ?? existing.isActive,
+    status: params.status ?? existing.status ?? "ACTIVE",
+    supersedesId:
+      params.supersedesId === undefined
+        ? existing.supersedesId ?? null
+        : params.supersedesId,
+    validFromUtc:
+      params.validFromUtc === undefined
+        ? existing.validFromUtc ?? null
+        : params.validFromUtc,
+    validToUtc:
+      params.validToUtc === undefined
+        ? existing.validToUtc ?? null
+        : params.validToUtc,
+    reviewAtUtc:
+      params.reviewAtUtc === undefined
+        ? existing.reviewAtUtc ?? null
+        : params.reviewAtUtc,
+    aliases: parseAliasesJson(
+      serializeAliases(params.aliases ?? existing.aliases ?? []),
+    ),
+    // Every edit is a new revision of the same row; a superseding row
+    // starts at superseded.version + 1 (see service.createItem).
+    version: (existing.version ?? 1) + 1,
   };
   const now = new Date();
 
@@ -326,6 +430,13 @@ export async function updateKnowledgeItem(
          TopicKey = @topicKey,
          TopicTitle = @topicTitle,
          IsActive = @isActive,
+         Status = @status,
+         Version = @version,
+         SupersedesKnowledgeItemID = @supersedesId,
+         ValidFromUtc = @validFromUtc,
+         ValidToUtc = @validToUtc,
+         ReviewAtUtc = @reviewAtUtc,
+         AliasesJson = @aliasesJson,
          UpdatedAtUtc = @updatedAtUtc
      WHERE BusinessID = @businessId AND KnowledgeItemID = @knowledgeItemId`,
     [
@@ -349,9 +460,73 @@ export async function updateKnowledgeItem(
       { name: "topicKey", type: sql.NVarChar(200), value: next.topicKey },
       { name: "topicTitle", type: sql.NVarChar(300), value: next.topicTitle },
       { name: "isActive", type: sql.Bit, value: next.isActive },
+      { name: "status", type: sql.NVarChar(16), value: next.status },
+      { name: "version", type: sql.Int, value: next.version },
+      {
+        name: "supersedesId",
+        type: sql.UniqueIdentifier,
+        value: next.supersedesId,
+      },
+      { name: "validFromUtc", type: sql.DateTime2, value: next.validFromUtc },
+      { name: "validToUtc", type: sql.DateTime2, value: next.validToUtc },
+      { name: "reviewAtUtc", type: sql.DateTime2, value: next.reviewAtUtc },
+      {
+        name: "aliasesJson",
+        type: sql.NVarChar(sql.MAX),
+        value: serializeAliases(next.aliases),
+      },
       { name: "updatedAtUtc", type: sql.DateTime2, value: now },
     ],
   );
 
   return { ...existing, ...next, updatedAtUtc: now };
+}
+
+/**
+ * Items the owner should review soon: active ACTIVE rows expiring within
+ * `withinDays` (already-expired included, they still need a decision) or
+ * whose reviewAtUtc is due within the same horizon. Read-only; sending
+ * any alert is the caller's job. Mirrors selectItemsDueForReview.
+ */
+export async function listKnowledgeItemsDueForReview(
+  params: {
+    businessId: string;
+    now?: Date;
+    withinDays?: number;
+  },
+  trx?: TransactionClient,
+): Promise<KnowledgeItem[]> {
+  const now = params.now ?? new Date();
+  const withinDays = params.withinDays ?? 14;
+  const horizon = new Date(now.getTime() + withinDays * 24 * 60 * 60 * 1000);
+  const result = await db(trx).query<KnowledgeItemRow>(
+    `SELECT KnowledgeItemID, KnowledgeBaseID, BusinessID, Category, Title, Content, TopicKey, TopicTitle,
+            IsActive, Status, Version, SupersedesKnowledgeItemID,
+            ValidFromUtc, ValidToUtc, ReviewAtUtc, AliasesJson,
+            CreatedAtUtc, UpdatedAtUtc
+     FROM TblKnowledgeItem
+     WHERE BusinessID = @businessId
+       AND IsActive = 1
+       AND Status = N'ACTIVE'
+       AND (
+         (ValidToUtc IS NOT NULL AND ValidToUtc <= @horizon)
+         OR (ReviewAtUtc IS NOT NULL AND ReviewAtUtc <= @horizon)
+       )
+     ORDER BY
+       CASE
+         WHEN ValidToUtc IS NOT NULL
+           AND (ReviewAtUtc IS NULL OR ValidToUtc <= ReviewAtUtc)
+         THEN ValidToUtc
+         ELSE ReviewAtUtc
+       END ASC`,
+    [
+      {
+        name: "businessId",
+        type: sql.UniqueIdentifier,
+        value: params.businessId,
+      },
+      { name: "horizon", type: sql.DateTime2, value: horizon },
+    ],
+  );
+  return result.recordset.map(mapItem);
 }

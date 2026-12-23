@@ -30,6 +30,12 @@ export default async function ManageKnowledgePage() {
           عدّل المعلومات اللي الموظف اتعلمها أو عطّل أي معلومة قديمة.
         </p>
       </div>
+      <Link
+        href="/dashboard/knowledge/gaps"
+        className="inline-flex rounded-xl px-2 py-1 text-sm font-bold text-primary hover:bg-primary/5"
+      >
+        فجوات المعرفة وتقرير المالك الأسبوعي ←
+      </Link>
       <KnowledgeManager
         items={items}
         activeCount={activeCount}

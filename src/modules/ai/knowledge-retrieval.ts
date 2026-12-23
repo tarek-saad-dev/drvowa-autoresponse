@@ -1,6 +1,7 @@
 import type { KnowledgeItem, Message } from "@/types/domain";
 
-import { normalizeText, tokenize } from "@/modules/knowledge-ai/normalize";
+import { normalizeForSearch, tokenize } from "@/modules/knowledge-ai/normalize";
+import { filterCurrentlyValidKnowledge } from "@/modules/knowledge/validity";
 
 const DEFAULT_MAX_CHARS = 12_000;
 const MAX_SEEDS = 4;
@@ -24,6 +25,11 @@ function meaningfulTokens(input: string): string[] {
   return tokenize(input).filter((token) => !STOP_WORDS.has(token));
 }
 
+/** Query tokens after normalization + stop-word removal (hybrid search). */
+export function meaningfulQueryTokens(input: string): string[] {
+  return meaningfulTokens(input);
+}
+
 function overlapCount(query: Set<string>, text: string): number {
   let count = 0;
   for (const token of new Set(meaningfulTokens(text))) {
@@ -32,7 +38,8 @@ function overlapCount(query: Set<string>, text: string): number {
   return count;
 }
 
-function latestCustomerQuery(
+/** Last-4 inbound messages joined — the retrieval query for a reply. */
+export function latestCustomerQuery(
   messages: Array<Pick<Message, "direction" | "textContent" | "createdAtUtc">>,
 ): string {
   const recentInbound = messages
@@ -42,18 +49,31 @@ function latestCustomerQuery(
   return recentInbound.join("\n");
 }
 
-function relevanceScore(item: KnowledgeItem, queryText: string): number {
+/**
+ * Keyword relevance score shared by selectRelevantKnowledge and the hybrid
+ * search layer (Milestone 3). Query and item text pass through the same
+ * Arabic/Franco normalization (tokenize / normalizeForSearch), so a Franco
+ * query ("as3ar el7ala2a") matches Arabic knowledge ("أسعار الحلاقة").
+ */
+export function keywordRelevanceScore(
+  item: Pick<
+    KnowledgeItem,
+    "title" | "content" | "topicTitle" | "topicKey" | "aliases"
+  >,
+  queryText: string,
+): number {
   const tokens = new Set(meaningfulTokens(queryText));
   if (tokens.size === 0) return 0;
 
   const titleScore = overlapCount(tokens, item.title) * 5;
+  const aliasScore = overlapCount(tokens, (item.aliases ?? []).join(" ")) * 5;
   const topicScore =
     overlapCount(tokens, `${item.topicTitle ?? ""} ${item.topicKey ?? ""}`) * 4;
   const contentScore = overlapCount(tokens, item.content);
 
-  const normalizedQuery = normalizeText(queryText);
-  const normalizedTitle = normalizeText(item.title);
-  const normalizedTopic = normalizeText(item.topicTitle ?? "");
+  const normalizedQuery = normalizeForSearch(queryText);
+  const normalizedTitle = normalizeForSearch(item.title);
+  const normalizedTopic = normalizeForSearch(item.topicTitle ?? "");
   const phraseBonus =
     normalizedQuery.length >= 4
     && (
@@ -64,7 +84,7 @@ function relevanceScore(item: KnowledgeItem, queryText: string): number {
       ? 6
       : 0;
 
-  return titleScore + topicScore + contentScore + phraseBonus;
+  return titleScore + aliasScore + topicScore + contentScore + phraseBonus;
 }
 
 function fallbackRank(category: string): number {
@@ -80,14 +100,23 @@ export function selectRelevantKnowledge(params: {
     Pick<Message, "direction" | "textContent" | "createdAtUtc">
   >;
   maxChars?: number;
+  /** Injectable clock for validity filtering (tests). Defaults to now. */
+  now?: Date;
 }): KnowledgeItem[] {
-  const { items, recentMessages } = params;
+  const { recentMessages } = params;
   const maxChars = params.maxChars ?? DEFAULT_MAX_CHARS;
+  // Milestone 2 hard rule: expired / not-yet-valid / superseded /
+  // archived / inactive items never reach ranking, topic expansion, or
+  // the fallback — an expired offer cannot appear in any reply.
+  const items = filterCurrentlyValidKnowledge(
+    params.items,
+    params.now ?? new Date(),
+  );
   if (items.length === 0) return [];
 
   const queryText = latestCustomerQuery(recentMessages);
   const ranked = items
-    .map((item) => ({ item, score: relevanceScore(item, queryText) }))
+    .map((item) => ({ item, score: keywordRelevanceScore(item, queryText) }))
     .sort((a, b) => b.score - a.score || b.item.updatedAtUtc.getTime() - a.item.updatedAtUtc.getTime());
 
   const seeds = ranked.filter((entry) => entry.score > 0).slice(0, MAX_SEEDS);

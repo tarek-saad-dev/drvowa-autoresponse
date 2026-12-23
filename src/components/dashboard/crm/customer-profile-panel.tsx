@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CustomerFactsPanel } from "@/components/dashboard/crm/customer-facts-panel";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type {
   CrmCustomerProfile,
@@ -32,7 +33,7 @@ import type {
   CrmTag,
 } from "@/modules/crm/types";
 
-type TabId = "overview" | "conversations" | "timeline" | "notes" | "tasks" | "erp";
+type TabId = "overview" | "conversations" | "timeline" | "notes" | "tasks" | "memory" | "erp";
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: "overview", label: "نظرة عامة" },
@@ -40,6 +41,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "timeline", label: "الخط الزمني" },
   { id: "notes", label: "الملاحظات" },
   { id: "tasks", label: "المهام" },
+  { id: "memory", label: "ذاكرة العميل" },
   { id: "erp", label: "ERP" },
 ];
 
@@ -566,6 +568,8 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
           </CardContent>
         </Card>
       ) : null}
+
+      {tab === "memory" ? <CustomerFactsPanel customerId={customerId} /> : null}
 
       {tab === "erp" ? (
         <div className="grid gap-4 lg:grid-cols-2">

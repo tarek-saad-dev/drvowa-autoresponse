@@ -728,4 +728,71 @@ describe("Phase 3B Part 2B orchestrator outbound", () => {
     expect(billingMocks.markQuotaReservationUncertain).toHaveBeenCalled();
     expect(billingMocks.releaseQuotaReservation).not.toHaveBeenCalled();
   });
+
+  it("conversation memory is injected into generation and refreshed after send", async () => {
+    const job = baseJob();
+    const loadForReply = vi.fn(async () => ({
+      summaryText: "طلب العميل: قص شعر\nما تقرر: لا شيء مؤكد بعد\nالمفتوح: الموعد",
+      slots: { branch: "جليم" },
+    }));
+    const refreshIfDue = vi.fn(async () => ({ status: "updated" as const }));
+    let seenMemory: unknown = "unset";
+    const result = await processAiReplyJob({
+      job,
+      sendMessage: vi.fn().mockResolvedValue({
+        success: true,
+        status: "sent",
+        messageId: "wa-mem-1",
+      }),
+      provider: {
+        async generateReply(request) {
+          seenMemory = request.conversationMemory;
+          return { text: "حاضر", model: "mock", latencyMs: 1 };
+        },
+      },
+      conversationMemory: { loadForReply, refreshIfDue },
+      logger: { info() {}, warn() {} },
+    });
+    expect(result.status).toBe("SENT");
+    expect(loadForReply).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: job.conversationId }),
+    );
+    expect(seenMemory).toEqual(
+      expect.objectContaining({ slots: { branch: "جليم" } }),
+    );
+    expect(refreshIfDue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: job.conversationId,
+        historyWindowMessages: 16,
+      }),
+    );
+  });
+
+  it("conversation memory failures never block the reply (fail-open)", async () => {
+    const job = baseJob();
+    const result = await processAiReplyJob({
+      job,
+      sendMessage: vi.fn().mockResolvedValue({
+        success: true,
+        status: "sent",
+        messageId: "wa-mem-2",
+      }),
+      provider: {
+        async generateReply(request) {
+          expect(request.conversationMemory).toBeNull();
+          return { text: "حاضر", model: "mock", latencyMs: 1 };
+        },
+      },
+      conversationMemory: {
+        loadForReply: vi.fn(async () => {
+          throw new Error("memory table missing");
+        }),
+        refreshIfDue: vi.fn(async () => {
+          throw new Error("memory table missing");
+        }),
+      },
+      logger: { info() {}, warn() {} },
+    });
+    expect(result.status).toBe("SENT");
+  });
 });
