@@ -8,6 +8,8 @@ vi.mock("@/modules/channels/runtime-client", () => ({
 }));
 
 import {
+  WORKSPACE_DELETE_CHUNK_ROWS,
+  WORKSPACE_DELETE_REQUEST_TIMEOUT_MS,
   WORKSPACE_DELETE_SPECS,
   deleteWorkspacePermanently,
 } from "@/modules/platform-admin/delete-workspace";
@@ -15,7 +17,7 @@ import {
 const BUSINESS_ID = "11111111-1111-1111-1111-111111111111";
 const OWNER_ID = "22222222-2222-2222-2222-222222222222";
 
-function fakeDeps(options?: { ownerOtherMemberships?: number; purgeFails?: boolean; purgePartial?: boolean; purgeMissing?: boolean }) {
+function fakeDeps(options?: { ownerOtherMemberships?: number; purgeFails?: boolean; purgePartial?: boolean; purgeMissing?: boolean; chunkedMessageRows?: number[]; failOnTable?: string }) {
   const statements: string[] = [];
   const runQuery = vi.fn(async (text: string) => {
     if (text.includes("FROM TblBusiness WHERE")) {
@@ -40,16 +42,27 @@ function fakeDeps(options?: { ownerOtherMemberships?: number; purgeFails?: boole
     }
     return { recordset: [] };
   });
-  const runTransaction = vi.fn(async (fn: (trx: unknown) => Promise<unknown>) => {
-    const trx = {
-      query: vi.fn(async () => ({ recordset: [{ Slug: "cut-salon" }] })),
-      execute: vi.fn(async (text: string) => {
-        statements.push(text);
-        return 1;
-      }),
-    };
-    return fn(trx);
-  });
+  const transactionOptions: unknown[] = [];
+  const chunkQueue = [...(options?.chunkedMessageRows ?? [])];
+  const runTransaction = vi.fn(
+    async (fn: (trx: unknown) => Promise<unknown>, opts?: unknown) => {
+      transactionOptions.push(opts);
+      const trx = {
+        query: vi.fn(async () => ({ recordset: [{ Slug: "cut-salon" }] })),
+        execute: vi.fn(async (text: string) => {
+          statements.push(text);
+          if (options?.failOnTable && text.includes(`FROM ${options.failOnTable} `)) {
+            throw new Error("Failed to cancel request in 5000ms");
+          }
+          if (text.includes("FROM TblMessage ") && chunkQueue.length > 0) {
+            return chunkQueue.shift() as number;
+          }
+          return 1;
+        }),
+      };
+      return fn(trx);
+    },
+  );
   const purge = vi.fn(async () => {
     if (options?.purgeFails) throw new Error("runtime down");
     if (options?.purgePartial)
@@ -57,7 +70,7 @@ function fakeDeps(options?: { ownerOtherMemberships?: number; purgeFails?: boole
     if (options?.purgeMissing) return { existed: false, complete: true, failures: [] };
     return { existed: true, complete: true, failures: [] };
   });
-  return { deps: { runQuery, runTransaction, purge } as never, statements, purge };
+  return { deps: { runQuery, runTransaction, purge } as never, statements, purge, transactionOptions };
 }
 
 describe("deleteWorkspacePermanently", () => {
@@ -90,8 +103,10 @@ describe("deleteWorkspacePermanently", () => {
       { businessId: BUSINESS_ID, confirmSlug: "cut-salon", actorUserId: "admin" },
       deps,
     );
-    const deletes = statements.filter((s) => s.startsWith("DELETE FROM"));
-    const specTables = WORKSPACE_DELETE_SPECS.map((s) => `DELETE FROM ${s.table} `);
+    const deletes = statements.filter((s) => s.startsWith("DELETE"));
+    const specTables = WORKSPACE_DELETE_SPECS.map(
+      (s) => `DELETE TOP (${WORKSPACE_DELETE_CHUNK_ROWS}) FROM ${s.table} `,
+    );
     expect(deletes.slice(0, specTables.length).map((d) => d.split("WHERE")[0])).toEqual(specTables);
     expect(deletes[specTables.length]).toContain("DELETE FROM TblBusiness ");
     expect(deletes).toContain("DELETE FROM TblUser WHERE UserID = @userId");
@@ -146,6 +161,42 @@ describe("deleteWorkspacePermanently", () => {
     expect(result.totalDeletedRows).toBeGreaterThan(0);
   });
 
+  it("runs the deletion transaction with the generous request timeout", async () => {
+    const { deps, transactionOptions } = fakeDeps();
+    await deleteWorkspacePermanently(
+      { businessId: BUSINESS_ID, confirmSlug: "cut-salon", actorUserId: "admin" },
+      deps,
+    );
+    expect(transactionOptions).toEqual([
+      { requestTimeoutMs: WORKSPACE_DELETE_REQUEST_TIMEOUT_MS },
+    ]);
+    expect(WORKSPACE_DELETE_REQUEST_TIMEOUT_MS).toBe(120_000);
+  });
+
+  it("chunks huge tables inside the transaction and sums row counts", async () => {
+    const { deps, statements } = fakeDeps({
+      chunkedMessageRows: [WORKSPACE_DELETE_CHUNK_ROWS, WORKSPACE_DELETE_CHUNK_ROWS, 7],
+    });
+    const result = await deleteWorkspacePermanently(
+      { businessId: BUSINESS_ID, confirmSlug: "cut-salon", actorUserId: "admin" },
+      deps,
+    );
+    const messageDeletes = statements.filter((s) => s.includes("FROM TblMessage "));
+    expect(messageDeletes).toHaveLength(3);
+    expect(result.deletedRows.TblMessage).toBe(WORKSPACE_DELETE_CHUNK_ROWS * 2 + 7);
+  });
+
+  it("surfaces an Arabic error, not the raw tedious message, when a delete step fails", async () => {
+    const { deps } = fakeDeps({ failOnTable: "TblMessage" });
+    const error = await deleteWorkspacePermanently(
+      { businessId: BUSINESS_ID, confirmSlug: "cut-salon", actorUserId: "admin" },
+      deps,
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/لم يُحذف شيء/);
+    expect((error as Error).message).not.toMatch(/Failed to cancel/);
+  });
+
   it("force mode proceeds past runtime failure and reports it", async () => {
     const { deps } = fakeDeps({ purgeFails: true });
     const result = await deleteWorkspacePermanently(
@@ -155,5 +206,17 @@ describe("deleteWorkspacePermanently", () => {
     expect(result.runtime.forced).toBe(true);
     expect(result.runtime.failures).toHaveLength(1);
     expect(result.totalDeletedRows).toBeGreaterThan(0);
+  });
+});
+
+describe("delete workspace UI confirmation", () => {
+  it("uses an in-panel confirmation, never native window.confirm", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(
+      new URL("../../src/components/admin/delete-workspace-action.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toContain("window.confirm");
+    expect(source).toContain("تأكيد الحذف النهائي");
   });
 });

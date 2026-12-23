@@ -9,6 +9,7 @@ import sql, {
 } from "mssql";
 
 import { getPool } from "./pool";
+import { getDbConfig, toMssqlConfig } from "./config";
 import { DbError, toDbError } from "./errors";
 
 export type SqlType =
@@ -86,19 +87,48 @@ export type TransactionClient = {
   execute: (text: string, inputs?: QueryInput[]) => Promise<number>;
 };
 
+export type TransactionOptions = {
+  /**
+   * Per-transaction request timeout in milliseconds.
+   *
+   * mssql/tedious note: setting `timeout` on an mssql Request does NOT
+   * reach tedious (the wrapper creates its own tedious Request), so the
+   * only supported way to raise the timeout for one unit of work is a
+   * dedicated pool whose config carries `requestTimeout`. When omitted,
+   * the shared pool and its default (15s) are used unchanged.
+   */
+  requestTimeoutMs?: number;
+};
+
 /**
  * Runs work inside a SQL Server transaction.
  * Nested query/execute helpers are bound to the same transaction.
  */
 export async function withTransaction<T>(
   fn: (trx: TransactionClient) => Promise<T>,
+  options: TransactionOptions = {},
 ): Promise<T> {
-  const pool = await getPool();
+  const dedicatedPool =
+    options.requestTimeoutMs !== undefined
+      ? new sql.ConnectionPool({
+          ...toMssqlConfig(getDbConfig()),
+          requestTimeout: options.requestTimeoutMs,
+          pool: { min: 0, max: 1, idleTimeoutMillis: 1000 },
+        })
+      : null;
+  let pool;
+  try {
+    pool = dedicatedPool ? await dedicatedPool.connect() : await getPool();
+  } catch (error) {
+    if (dedicatedPool) await dedicatedPool.close().catch(() => undefined);
+    throw toDbError(error, "Failed to connect to the database");
+  }
   const transaction = new sql.Transaction(pool);
 
   try {
     await transaction.begin();
   } catch (error) {
+    if (dedicatedPool) await dedicatedPool.close().catch(() => undefined);
     throw toDbError(error, "Failed to begin database transaction");
   }
 
@@ -144,6 +174,10 @@ export async function withTransaction<T>(
       throw error;
     }
     throw toDbError(error, "Database transaction failed");
+  } finally {
+    if (dedicatedPool) {
+      await dedicatedPool.close().catch(() => undefined);
+    }
   }
 }
 
