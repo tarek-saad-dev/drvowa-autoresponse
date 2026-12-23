@@ -427,3 +427,5 @@ export async function deleteWorkspacePermanently(
     );
   }
 }
+
+// Deploy retrigger 2026-12-23: billing-sql gate flake blocked #225 production deploy.
