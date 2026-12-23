@@ -44,6 +44,7 @@ export function DeleteWorkspaceAction({
   const [confirmSlug, setConfirmSlug] = useState("");
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
 
   async function open() {
@@ -65,7 +66,7 @@ export function DeleteWorkspaceAction({
 
   async function apply() {
     if (busy || confirmSlug.trim() !== slug) return;
-    if (!window.confirm(`حذف نهائي لا رجعة فيه لمساحة «${businessName}» وكل بياناتها؟`)) return;
+    setConfirming(false);
     setBusy(true);
     setMessage("");
     try {
@@ -127,7 +128,7 @@ export function DeleteWorkspaceAction({
                 اكتب رابط المساحة للتأكيد: <span dir="ltr" className="font-bold">{slug}</span>
                 <input
                   value={confirmSlug}
-                  onChange={(e) => setConfirmSlug(e.target.value)}
+                  onChange={(e) => { setConfirmSlug(e.target.value); setConfirming(false); }}
                   dir="ltr"
                   className="mt-1 min-h-10 w-full rounded-lg border border-input bg-card px-2"
                 />
@@ -136,9 +137,28 @@ export function DeleteWorkspaceAction({
                 <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
                 <span>حذف قسري حتى لو لم يكتمل مسح جلسة الواتساب وبيانات اعتمادها من الـ runtime (قد تترك جلسة يتيمة)</span>
               </label>
-              <Button disabled={busy || confirmSlug.trim() !== slug} onClick={apply}>
-                {busy ? "جارٍ الحذف" : "حذف نهائي"}
-              </Button>
+              {confirming ? (
+                <div className="space-y-2 rounded-lg border border-destructive/60 p-2">
+                  <p className="font-bold text-destructive">
+                    تأكيد أخير: حذف نهائي لا رجعة فيه لمساحة «{businessName}» وكل بياناتها؟
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button disabled={busy} onClick={apply}>
+                      {busy ? "جارٍ الحذف" : "تأكيد الحذف النهائي"}
+                    </Button>
+                    <Button variant="outline" disabled={busy} onClick={() => setConfirming(false)}>
+                      إلغاء
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  disabled={busy || confirmSlug.trim() !== slug}
+                  onClick={() => setConfirming(true)}
+                >
+                  {busy ? "جارٍ الحذف" : "حذف نهائي"}
+                </Button>
+              )}
             </>
           ) : null}
         </div>

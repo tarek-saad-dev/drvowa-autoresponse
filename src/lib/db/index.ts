@@ -9,6 +9,7 @@ export {
   type QueryInput,
   type SqlType,
   type TransactionClient,
+  type TransactionOptions,
 } from "./query";
 export {
   DbError,

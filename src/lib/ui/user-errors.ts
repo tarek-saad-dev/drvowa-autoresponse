@@ -77,6 +77,10 @@ const TECHNICAL_PATTERNS: RegExp[] = [
   /invalid object name/i,
   /cannot insert the value null/i,
   /violation of .* constraint/i,
+  /failed to cancel/i,
+  /request timeout/i,
+  /ETIMEOUT/i,
+  /tedious/i,
 ];
 
 function looksTechnical(text: string): boolean {

@@ -19,6 +19,24 @@ import { purgeAccount, type RuntimePurgeResult } from "@/modules/channels/runtim
 
 type DeleteSpec = { table: string; where: string };
 
+/**
+ * Generous per-request timeout for the deletion transaction only.
+ * Production failure 2026-12-23: a DELETE over a large/locked table
+ * exceeded the pool default requestTimeout (15s) and tedious then failed
+ * to cancel it ("Failed to cancel request in 5000ms"), aborting the whole
+ * deletion. The rest of the app keeps the default.
+ */
+export const WORKSPACE_DELETE_REQUEST_TIMEOUT_MS = 120_000;
+
+/**
+ * Rows per DELETE statement. Chunking keeps every single statement well
+ * inside the request timeout even for huge tables (messages/contacts),
+ * while all chunks stay in the one transaction, so atomicity and the
+ * per-table row counts are preserved. Locks are still held to commit;
+ * chunking bounds statement time, not total lock time.
+ */
+export const WORKSPACE_DELETE_CHUNK_ROWS = 5_000;
+
 const B = "BusinessID = @businessId";
 
 /** FK-safe deletion order derived from db/migrations (children before parents). */
@@ -308,7 +326,8 @@ export async function deleteWorkspacePermanently(
   const owners = await loadOwners(params.businessId, deps);
   const runTransaction = deps.runTransaction ?? withTransaction;
 
-  return runTransaction(async (trx: TransactionClient) => {
+  try {
+    return await runTransaction(async (trx: TransactionClient) => {
     const locked = await trx.query<{ Slug: string }>(
       "SELECT Slug FROM TblBusiness WITH (UPDLOCK, HOLDLOCK) WHERE BusinessID = @businessId",
       input(params.businessId),
@@ -320,11 +339,16 @@ export async function deleteWorkspacePermanently(
 
     const deletedRows: Record<string, number> = {};
     for (const spec of WORKSPACE_DELETE_SPECS) {
-      const rows = await trx.execute(
-        `DELETE FROM ${spec.table} WHERE ${spec.where}`,
-        input(params.businessId),
-      );
-      if (rows > 0) deletedRows[spec.table] = rows;
+      let tableRows = 0;
+      for (;;) {
+        const rows = await trx.execute(
+          `DELETE TOP (${WORKSPACE_DELETE_CHUNK_ROWS}) FROM ${spec.table} WHERE ${spec.where}`,
+          input(params.businessId),
+        );
+        tableRows += rows;
+        if (rows < WORKSPACE_DELETE_CHUNK_ROWS) break;
+      }
+      if (tableRows > 0) deletedRows[spec.table] = tableRows;
     }
     const businessRows = await trx.execute(
       "DELETE FROM TblBusiness WHERE BusinessID = @businessId",
@@ -385,5 +409,21 @@ export async function deleteWorkspacePermanently(
       ownersKept,
       runtime: { purged, failures, forced: params.force === true },
     };
-  });
+    }, { requestTimeoutMs: WORKSPACE_DELETE_REQUEST_TIMEOUT_MS });
+  } catch (error) {
+    if (error instanceof ValidationError || error instanceof NotFoundError) {
+      throw error;
+    }
+    // Safe log only: error name/code, never message content, slug, or ids.
+    console.error("[delete-workspace] deletion transaction failed", {
+      name: error instanceof Error ? error.name : "unknown",
+      code:
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code: unknown }).code)
+          : undefined,
+    });
+    throw new ConflictError(
+      "تعذر حذف المساحة لأن قاعدة البيانات لم تكمل الحذف في الوقت المتاح، فلم يُحذف شيء وبقيت المساحة كما هي. أعد المحاولة بعد قليل، ولو تكرر الخطأ راجع سجلات الخادم.",
+    );
+  }
 }
