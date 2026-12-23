@@ -220,6 +220,48 @@ export async function unlinkAccount(accountKey:string):Promise<RuntimeAccountSta
   return result.status;
 }
 
+export type RuntimePurgeResult = {
+  existed: boolean;
+  complete: boolean;
+  failures: string[];
+};
+
+/**
+ * Permanently purge a runtime account: live session, V6+V7 credential
+ * directories and the registry entry. Idempotent — a missing account
+ * returns existed:false, complete:true. Partial failure returns HTTP 207
+ * (still response.ok) with complete:false and a failures list, so callers
+ * must check `complete`, not just the HTTP status.
+ */
+export async function purgeAccount(accountKey: string): Promise<RuntimePurgeResult> {
+  const body = await runtimeFetch<Record<string, unknown>>(
+    "POST",
+    `/api/accounts/${encodeURIComponent(accountKey)}/purge`,
+    { timeoutMs: 45_000 },
+  );
+  const record =
+    body && typeof body === "object"
+      ? ((body.result ?? body.purge ?? body) as Record<string, unknown>)
+      : {};
+  const rawFailures = Array.isArray(record.failures) ? record.failures : [];
+  const failures = rawFailures.slice(0, 20).map((failure) => {
+    if (typeof failure === "string") return sanitizeRuntimeMessage(failure);
+    if (failure && typeof failure === "object") {
+      const f = failure as Record<string, unknown>;
+      const step = typeof f.step === "string" ? f.step : typeof f.code === "string" ? f.code : "purge";
+      const detail =
+        typeof f.error === "string" ? f.error : typeof f.message === "string" ? f.message : "";
+      return sanitizeRuntimeMessage(detail ? `${step}: ${detail}` : step);
+    }
+    return "purge failure";
+  });
+  return {
+    existed: record.existed !== false,
+    complete: record.complete === true && failures.length === 0,
+    failures,
+  };
+}
+
 export async function getAccountStatus(
   accountKey: string,
 ): Promise<RuntimeAccountStatus> {
