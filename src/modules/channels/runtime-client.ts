@@ -3,6 +3,13 @@
  * Never expose DRVOWA_RUNTIME_TOKEN to the browser.
  */
 
+import {
+  parsePairingCodeStatus,
+  type PairingCodeStatus,
+} from "./pairing-code";
+
+export type { PairingCodeState, PairingCodeStatus } from "./pairing-code";
+
 /** Safe inbound delivery counters from the managed WhatsApp runtime (no tokens/paths). */
 export type RuntimeInboundDelivery = {
   /** V6 reports this flag; older V7 snapshots omit it (unknown, not stopped). */
@@ -272,16 +279,67 @@ export async function getAccountStatus(
   return result.status;
 }
 
-export async function requestAccountPairingCode(accountKey: string, phoneNumber: string): Promise<string> {
-  const result = await runtimeFetch<{ pairingCode?: string }>(
-    "POST",
-    `/api/accounts/${encodeURIComponent(accountKey)}/pairing-code`,
-    { body: { phoneNumber }, timeoutMs: 20_000 },
-  );
-  if (typeof result.pairingCode !== "string" || !/^[A-Z0-9]{8}$/i.test(result.pairingCode)) {
-    throw new WhatsAppRuntimeError("WhatsApp pairing code unavailable", { status: 502, code: "PAIRING_CODE_FAILED" });
+/**
+ * Phone-number pairing generation contract with the runtime:
+ * POST starts a generation and returns immediately with the current state
+ * (the code is requested by the runtime at the first QR event, so it may
+ * not exist yet); GET returns the current state, or `idle` when no
+ * generation exists. Errors are rethrown with a generic message so a
+ * pairing code, phone number, or secret from a runtime payload can never
+ * reach logs or the browser — only the error code/status are preserved.
+ */
+async function pairingCodeRequest(
+  method: "POST" | "GET",
+  accountKey: string,
+  phoneNumber?: string,
+): Promise<PairingCodeStatus> {
+  let result: unknown;
+  try {
+    result = await runtimeFetch<unknown>(
+      method,
+      `/api/accounts/${encodeURIComponent(accountKey)}/pairing-code`,
+      method === "POST"
+        ? { body: { phoneNumber }, timeoutMs: 10_000 }
+        : { timeoutMs: 5_000 },
+    );
+  } catch (error) {
+    if (error instanceof WhatsAppRuntimeError) {
+      throw new WhatsAppRuntimeError("WhatsApp pairing request failed", {
+        status: error.status,
+        code: error.code,
+      });
+    }
+    throw error;
   }
-  return result.pairingCode;
+  const record =
+    result && typeof result === "object" ? (result as Record<string, unknown>) : {};
+  if (record.success === false) {
+    throw new WhatsAppRuntimeError("WhatsApp pairing request failed", {
+      status: 502,
+      code: typeof record.code === "string" ? record.code : "PAIRING_CODE_FAILED",
+    });
+  }
+  const status = parsePairingCodeStatus(result);
+  if (!status) {
+    throw new WhatsAppRuntimeError("WhatsApp pairing request failed", {
+      status: 502,
+      code: "PAIRING_CODE_FAILED",
+    });
+  }
+  return status;
+}
+
+export async function startAccountPairingCode(
+  accountKey: string,
+  phoneNumber: string,
+): Promise<PairingCodeStatus> {
+  return pairingCodeRequest("POST", accountKey, phoneNumber);
+}
+
+export async function getAccountPairingCodeStatus(
+  accountKey: string,
+): Promise<PairingCodeStatus> {
+  return pairingCodeRequest("GET", accountKey);
 }
 
 export async function getAccountQr(accountKey: string): Promise<{

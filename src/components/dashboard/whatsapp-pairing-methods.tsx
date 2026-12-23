@@ -3,58 +3,118 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { normalizePairingPhone } from "@/modules/channels/pairing-phone";
+import {
+  formatPairingCode,
+  pairingErrorMessage,
+  parsePairingCodeStatus,
+  runPairingCodePoll,
+  PairingCodeRequestError,
+  type PairingCodeStatus,
+} from "@/modules/channels/pairing-code";
+
+type Phase = "idle" | "starting" | "awaiting" | "connected" | "expired" | "failed";
+
+async function pairingRequest(
+  method: "POST" | "GET",
+  signal: AbortSignal,
+  phoneNumber?: string,
+): Promise<PairingCodeStatus> {
+  const response = await fetch("/api/channels/whatsapp/pairing-code", {
+    method,
+    headers: method === "POST" ? { "Content-Type": "application/json" } : undefined,
+    body: method === "POST" ? JSON.stringify({ phoneNumber }) : undefined,
+    cache: "no-store",
+    signal,
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code =
+      data && typeof data === "object" && typeof (data as { code?: unknown }).code === "string"
+        ? (data as { code: string }).code
+        : "PAIRING_CODE_FAILED";
+    throw new PairingCodeRequestError(code, response.status);
+  }
+  const status = parsePairingCodeStatus(data);
+  if (!status) throw new PairingCodeRequestError("PAIRING_CODE_FAILED", 502);
+  return status;
+}
 
 function PhonePairing() {
   const id = useId();
   const [phone, setPhone] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
   const [code, setCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const requestRef = useRef<AbortController | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const codeRef = useRef<string | null>(null);
+  const generationRef = useRef(0);
+
+  // Switching tabs or closing the panel unmounts this component: stop polling.
   useEffect(() => () => {
-    requestRef.current?.abort();
-    if (timer.current) clearTimeout(timer.current);
+    generationRef.current += 1;
+    controllerRef.current?.abort();
   }, []);
+
+  const active = phase === "starting" || phase === "awaiting";
+
+  function applyStatus(status: PairingCodeStatus) {
+    if (status.state === "connected") {
+      codeRef.current = null; setCode(null); setCopied(false); setError(""); setPhase("connected");
+    } else if (status.state === "expired") {
+      codeRef.current = null; setCode(null); setCopied(false); setPhase("expired");
+      setError(pairingErrorMessage("PAIRING_CODE_EXPIRED"));
+    } else if (status.state === "failed") {
+      codeRef.current = null; setCode(null); setCopied(false); setPhase("failed");
+      setError(pairingErrorMessage("PAIRING_CODE_FAILED"));
+    } else if (status.pairingCode) {
+      if (codeRef.current !== status.pairingCode) setCopied(false);
+      codeRef.current = status.pairingCode;
+      setCode(status.pairingCode);
+      setPhase("awaiting");
+    }
+    // starting/idle/awaiting_code without a code yet: keep waiting.
+  }
 
   async function requestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requestRef.current) return;
+    if (active || phase === "connected") return;
     const phoneNumber = normalizePairingPhone(phone);
-    if (!phoneNumber) { setError("اكتب رقم واتساب كامل بكود الدولة، من غير صفر البداية."); return; }
-    if (timer.current) clearTimeout(timer.current);
-    setError(""); setCode(null); setCopied(false); setBusy(true);
+    if (!phoneNumber) {
+      setError(pairingErrorMessage("PAIRING_PHONE_INVALID"));
+      return;
+    }
+    controllerRef.current?.abort();
     const controller = new AbortController();
-    requestRef.current = controller;
+    controllerRef.current = controller;
+    const generation = ++generationRef.current;
+    const current = () => generationRef.current === generation && !controller.signal.aborted;
+
+    setError(""); codeRef.current = null; setCode(null); setCopied(false); setPhase("starting");
     try {
-      const response = await fetch("/api/channels/whatsapp/pairing-code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phoneNumber }),
-        cache: "no-store",
+      const initial = await pairingRequest("POST", controller.signal, phoneNumber);
+      if (!current()) return;
+      const outcome = await runPairingCodePoll({
+        initial,
         signal: controller.signal,
+        fetchStatus: () => pairingRequest("GET", controller.signal),
+        onUpdate: (status) => { if (current()) applyStatus(status); },
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || typeof data.pairingCode !== "string" || !/^[A-Z0-9]{8}$/i.test(data.pairingCode)) {
-        const message = response.status === 429
-          ? "استنى شوية قبل ما تطلب كود تاني."
-          : data.code === "PAIRING_NOT_READY"
-          ? "الاتصال لسه مش جاهز. جرّب تاني لما تجهيز الربط يخلص."
-          : "تعذر إنشاء الكود. جرّب تاني أو استخدم QR.";
-        throw new Error(message);
+      if (!current() || outcome.kind === "aborted") return;
+      if (outcome.kind === "timeout") {
+        codeRef.current = null; setCode(null); setPhase("failed");
+        setError("توليد الكود أخد وقت أطول من المعتاد. اطلب كود جديد أو استخدم QR.");
       }
-      if (controller.signal.aborted) return;
-      setCode(data.pairingCode);
-      // A conservative display timeout, not a claim about WhatsApp's expiry.
-      timer.current = setTimeout(() => {
-        setCode(null); setCopied(false); setError("اطلب كود جديد لو لسه مربطتش واتساب.");
-      }, 120_000);
+      // connected/expired/failed already applied via onUpdate.
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "تعذر إنشاء الكود.");
-    } finally {
-      if (requestRef.current === controller) requestRef.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (!current()) return;
+      codeRef.current = null; setCode(null); setCopied(false);
+      if (err instanceof PairingCodeRequestError && err.code === "PAIRING_CODE_EXPIRED") {
+        setPhase("expired");
+      } else {
+        setPhase("failed");
+      }
+      setError(err instanceof Error ? err.message : pairingErrorMessage(null));
     }
   }
 
@@ -70,22 +130,43 @@ function PhonePairing() {
       <form onSubmit={requestCode} className="space-y-3">
         <label htmlFor={id} className="block text-sm font-bold">رقم واتساب</label>
         <input id={id} type="tel" dir="ltr" autoComplete="tel" inputMode="tel"
-          placeholder="+20 10 1234 5678" maxLength={30} value={phone} disabled={busy || !!code}
+          placeholder="+20 10 1234 5678" maxLength={30} value={phone}
+          disabled={active || phase === "connected"}
           onChange={(event) => setPhone(event.target.value)}
           className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" required />
-        {!code && <Button type="submit" size="sm" loading={busy} disabled={!phone.trim()}>احصل على كود الربط</Button>}
+        {phase !== "awaiting" && phase !== "connected" && (
+          <Button type="submit" size="sm" loading={phase === "starting"} disabled={!phone.trim()}>
+            {phase === "starting"
+              ? "بنجهز كود الربط…"
+              : phase === "expired" || phase === "failed"
+                ? "كود جديد"
+                : "احصل على كود الربط"}
+          </Button>
+        )}
       </form>
-      {code && (
-        <div className="space-y-3 rounded-xl border border-border bg-surface/45 p-4 text-center">
-          <p className="text-sm font-bold">كود الربط المؤقت</p>
-          <p dir="ltr" className="select-all font-mono text-2xl font-bold tracking-widest sm:text-3xl" aria-live="polite">{code.slice(0, 4)}-{code.slice(4)}</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void copyCode()}>{copied ? "تم النسخ" : "نسخ الكود"}</Button>
-            <p className="self-center text-xs text-muted-foreground">لو الربط متمش، تقدر تطلب كود جديد بعد دقيقتين.</p>
+
+      <div aria-live="polite">
+        {phase === "starting" && (
+          <p className="text-sm text-muted-foreground">بنبدأ الربط وبنجهز الكود، ثواني…</p>
+        )}
+        {phase === "awaiting" && code && (
+          <div className="space-y-3 rounded-xl border border-border bg-surface/45 p-4 text-center">
+            <p className="text-sm font-bold">كود الربط المؤقت</p>
+            <p dir="ltr" className="select-all font-mono text-2xl font-bold tracking-widest sm:text-3xl">{formatPairingCode(code)}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => void copyCode()}>{copied ? "تم النسخ" : "نسخ الكود"}</Button>
+              <p className="text-xs text-muted-foreground">بانتظار إدخال الكود في واتساب… سيب الصفحة مفتوحة.</p>
+            </div>
+            <p className="text-xs text-muted-foreground">الكود ده لحسابك فقط. متشاركوش مع أي حد.</p>
           </div>
-          <p className="text-xs text-muted-foreground">الكود ده لحسابك فقط. متشاركوش مع أي حد.</p>
-        </div>
-      )}
+        )}
+        {phase === "connected" && (
+          <p className="rounded-xl border border-border bg-surface/45 p-4 text-center text-sm font-bold">
+            تم الربط بنجاح. واتساب بقى متصل.
+          </p>
+        )}
+      </div>
+
       <ol className="list-decimal space-y-1 pe-4 ps-5 text-sm leading-7 text-muted-foreground">
         <li>افتح واتساب على موبايلك.</li>
         <li>الأجهزة المرتبطة ← ربط جهاز.</li>
@@ -98,14 +179,14 @@ function PhonePairing() {
 }
 
 export function WhatsAppPairingMethods({ children }: { children: ReactNode }) {
-  const [method, setMethod] = useState<"qr" | "phone">("qr");
+  const [method, setMethod] = useState<"phone" | "qr">("phone");
   return (
     <div>
       <div className="flex flex-wrap gap-2" aria-label="طريقة ربط واتساب">
-        <Button size="sm" variant={method === "qr" ? "primary" : "outline"} aria-pressed={method === "qr"} onClick={() => setMethod("qr")}>مسح QR</Button>
         <Button size="sm" variant={method === "phone" ? "primary" : "outline"} aria-pressed={method === "phone"} onClick={() => setMethod("phone")}>الربط برقم الهاتف</Button>
+        <Button size="sm" variant={method === "qr" ? "primary" : "outline"} aria-pressed={method === "qr"} onClick={() => setMethod("qr")}>مسح QR</Button>
       </div>
-      {method === "qr" ? children : <PhonePairing />}
+      {method === "phone" ? <PhonePairing /> : children}
     </div>
   );
 }
