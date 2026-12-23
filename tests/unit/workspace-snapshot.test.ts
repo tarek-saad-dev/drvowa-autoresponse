@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  SNAPSHOT_FORMAT,
+  SNAPSHOT_VERSION,
+  snapshotCounts,
+  workspaceSnapshotSchema,
+  type WorkspaceSnapshot,
+} from "@/modules/workspace-snapshot/schema";
+import {
+  exportWorkspaceSnapshot,
+  parseWorkspaceSnapshot,
+  previewWorkspaceSnapshot,
+  sanitizeIntegrationConfig,
+} from "@/modules/workspace-snapshot/service";
+
+const readMock = vi.fn();
+const applyMock = vi.fn();
+vi.mock("@/modules/workspace-snapshot/repository", () => ({
+  readWorkspaceSnapshotData: (...args: unknown[]) => readMock(...args),
+  applyWorkspaceSnapshot: (...args: unknown[]) => applyMock(...args),
+}));
+vi.mock("@/modules/audit/service", () => ({
+  writeAuditEvent: vi.fn(async () => ({})),
+}));
+
+function fakeSnapshot(): WorkspaceSnapshot {
+  return {
+    format: SNAPSHOT_FORMAT,
+    version: SNAPSHOT_VERSION,
+    exportedAtUtc: "2026-12-22T18:00:00.000Z",
+    includes: { contacts: true, conversations: true },
+    business: {
+      name: "CUT Salon",
+      slug: "cut-salon",
+      category: "barber",
+      countryCode: "EG",
+      locale: "ar-EG",
+      timezone: "Africa/Cairo",
+    },
+    agents: [
+      {
+        name: "cut bot",
+        roleTitle: "موظف حجوزات",
+        language: "ar",
+        dialect: "مصرية",
+        tone: "ودود",
+        instructions: "لا تؤكد حجزًا إلا بعد تأكيد النظام.",
+        isActive: true,
+      },
+    ],
+    knowledgeBases: [{ name: "الأساسية", isActive: true }],
+    knowledgeItems: [
+      {
+        knowledgeBaseName: "الأساسية",
+        category: "SERVICE",
+        title: "قص شعر",
+        content: "السعر 200 جنيه",
+        topicKey: null,
+        topicTitle: null,
+        isActive: true,
+      },
+    ],
+    locations: [
+      {
+        name: "جليم",
+        code: "GLEEM",
+        timezone: "Africa/Cairo",
+        addressLine: null,
+        city: "الإسكندرية",
+        phone: null,
+        isActive: true,
+      },
+    ],
+    channelAiSetting: {
+      agentName: "cut bot",
+      autoReplyEnabled: true,
+      debounceMs: 900,
+      humanTakeoverResumePolicy: "AFTER_120_MIN",
+    },
+    privacy: {
+      mode: "ALL",
+      retentionDays: 90,
+      approvedPhones: [],
+      historyImportEnabled: false,
+    },
+    escalation: { ownerPhone: "201000000000", isEnabled: true },
+    integrations: [
+      {
+        type: "ERP",
+        status: "ACTIVE",
+        externalReference: null,
+        config: { baseUrl: "https://example.invalid", apiKey: "SHOULD-NOT-LEAK" },
+      },
+    ],
+    contacts: [
+      {
+        externalContactKey: "201111111111@s.whatsapp.net",
+        displayName: "عميل تجريبي",
+        phoneNormalized: "201111111111",
+      },
+    ],
+    conversations: [
+      {
+        contactExternalKey: "201111111111@s.whatsapp.net",
+        status: "OPEN",
+        messages: [
+          {
+            direction: "INBOUND",
+            provider: "BAILEYS",
+            providerMessageId: "msg-1",
+            contentType: "TEXT",
+            textContent: "عاوز أحجز",
+            providerTimestampUtc: "2026-12-22T17:00:00.000Z",
+            receivedAtUtc: "2026-12-22T17:00:01.000Z",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("workspace snapshot schema", () => {
+  it("round-trips export -> JSON -> import parse unchanged", () => {
+    const snapshot = fakeSnapshot();
+    const json = JSON.stringify(snapshot);
+    const parsed = parseWorkspaceSnapshot(JSON.parse(json));
+    // apiKey stripped on import; everything else identical
+    expect(parsed.integrations[0].config).toEqual({
+      baseUrl: "https://example.invalid",
+    });
+    expect({ ...parsed, integrations: snapshot.integrations }).toEqual(snapshot);
+    expect(snapshotCounts(parsed)).toEqual({
+      agents: 1,
+      knowledgeBases: 1,
+      knowledgeItems: 1,
+      locations: 1,
+      integrations: 1,
+      contacts: 1,
+      conversations: 1,
+      messages: 1,
+    });
+  });
+
+  it("rejects wrong format, wrong version, and broken structure", () => {
+    expect(() => parseWorkspaceSnapshot({ hello: "world" })).toThrow(/format/);
+    expect(() =>
+      parseWorkspaceSnapshot({ ...fakeSnapshot(), version: 99 }),
+    ).toThrow(/إصدار/);
+    const broken = fakeSnapshot() as unknown as Record<string, unknown>;
+    broken.agents = [{ name: "x" }];
+    expect(() => parseWorkspaceSnapshot(broken)).toThrow(/agents/);
+    expect(() => parseWorkspaceSnapshot("nope")).toThrow(/JSON/);
+  });
+
+  it("rejects unknown top-level fields (strict)", () => {
+    const withSecret = {
+      ...fakeSnapshot(),
+      whatsappSession: { creds: "leak" },
+    };
+    expect(workspaceSnapshotSchema.safeParse(withSecret).success).toBe(false);
+  });
+
+  it("strips secret-looking keys at any depth", () => {
+    expect(
+      sanitizeIntegrationConfig({
+        baseUrl: "https://x",
+        token: "t",
+        nested: { password: "p", keep: 1, refresh_token: "r" },
+        list: [{ api_key: "k", ok: true }],
+      }),
+    ).toEqual({
+      baseUrl: "https://x",
+      nested: { keep: 1 },
+      list: [{ ok: true }],
+    });
+  });
+
+  it("preview counts and warns about contacts + re-verification", () => {
+    const preview = previewWorkspaceSnapshot(fakeSnapshot());
+    expect(preview.businessName).toBe("CUT Salon");
+    expect(preview.counts.knowledgeItems).toBe(1);
+    expect(preview.warnings.join(" ")).toMatch(/خصوصية|جهات اتصال/);
+    expect(preview.warnings.join(" ")).toMatch(/إعادة تحقق/);
+  });
+});
+
+describe("workspace snapshot export service", () => {
+  it("exports only the requested tenant and strips secrets", async () => {
+    const full = fakeSnapshot();
+    const data = {
+      business: full.business,
+      agents: full.agents,
+      knowledgeBases: full.knowledgeBases,
+      knowledgeItems: full.knowledgeItems,
+      locations: full.locations,
+      channelAiSetting: full.channelAiSetting,
+      privacy: full.privacy,
+      escalation: full.escalation,
+      integrations: full.integrations,
+      contacts: full.contacts,
+      conversations: full.conversations,
+    };
+    readMock.mockResolvedValueOnce(data);
+
+    const snapshot = await exportWorkspaceSnapshot({
+      businessId: "11111111-1111-1111-1111-111111111111",
+      actorUserId: "22222222-2222-2222-2222-222222222222",
+      include: { contacts: false, conversations: false },
+    });
+
+    // tenant isolation: repository read is scoped to exactly this business
+    expect(readMock).toHaveBeenCalledWith({
+      businessId: "11111111-1111-1111-1111-111111111111",
+      include: { contacts: false, conversations: false },
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("SHOULD-NOT-LEAK");
+    expect(snapshot.format).toBe(SNAPSHOT_FORMAT);
+    expect(snapshot.version).toBe(SNAPSHOT_VERSION);
+  });
+});

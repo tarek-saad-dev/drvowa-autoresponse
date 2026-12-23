@@ -6,6 +6,7 @@ import { SettingsAccountSection } from "@/components/dashboard/settings-account-
 import { SettingsWhatsAppConnection } from "@/components/dashboard/settings-whatsapp-connection";
 import { getMembership } from "@/modules/businesses/repository";
 import { SettingsWhatsAppLabels } from "@/components/dashboard/settings-whatsapp-labels";
+import { WorkspaceSnapshotSettings } from "@/components/dashboard/workspace-snapshot-settings";
 import { resolveActiveBusiness } from "@/lib/tenancy/active-business";
 import { requireAuthenticatedUser } from "@/lib/tenancy/require-user";
 import { getBusinessById } from "@/modules/businesses/service";
@@ -52,6 +53,7 @@ export default async function SettingsPage({
           {owner&&<Link href="/dashboard/settings/privacy" className="block rounded-2xl border border-border bg-card p-4"><h2 className="text-sm font-black">مركز الخصوصية</h2><p className="mt-1 text-xs text-muted-foreground">تحكم في استيراد المحادثات والأرقام الشخصية ونطاق الموظف الذكي.</p></Link>}
           <SettingsWhatsAppLabels />
           {business ? <BusinessSettingsForm key={business.businessId} business={business} /> : null}
+          {owner && <WorkspaceSnapshotSettings />}
           <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-xs font-bold text-muted-foreground">
             <Link href="/dashboard/billing" className="hover:text-primary">الاشتراك والاستخدام ←</Link>
             <Link href="/dashboard/integrations" className="hover:text-primary">التكاملات ←</Link>
