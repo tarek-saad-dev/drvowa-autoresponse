@@ -8,6 +8,7 @@ import { sendAccountMessage } from "@/modules/channels/runtime-client";
 import { getConversationForBusiness, getContactForBusiness } from "@/modules/messaging/repository";
 import { pauseConversationAi } from "@/modules/ai/conversation-state-repository";
 import { OPEN_ESCALATION_SQL } from "./open-escalation-sql";
+import { openEscalationsCountSql } from "@/modules/metrics/canonical-metrics";
 
 export type EscalationStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
 export type NotifyStatus = "PENDING" | "SENDING" | "SENT" | "UNKNOWN" | "FAILED" | "CANCELLED";
@@ -283,13 +284,13 @@ export function isOwnerNotifyEligible(params: {
   return true;
 }
 
-/** Unresolved escalations that still need an owner follow-up. */
+/**
+ * Canonical live open-escalations metric (distinct conversations, shared
+ * SQL fragment with dashboard/admin — see canonical-metrics definitions).
+ */
 export async function countOpenEscalations(businessId: string): Promise<number> {
   const result = await query<{ OpenCount: number }>(
-    `SELECT COUNT(1) AS OpenCount
-       FROM dbo.TblHumanEscalation e
-      WHERE e.BusinessID = @businessId AND ${OPEN_ESCALATION_SQL}
-        AND EXISTS (SELECT 1 FROM dbo.VwPrivacyVisibleConversation pv WHERE pv.BusinessID=e.BusinessID AND pv.ConversationID=e.ConversationID)`,
+    `SELECT ${openEscalationsCountSql("@businessId")} AS OpenCount`,
     businessParam(businessId),
   );
   return Number(result.recordset[0]?.OpenCount ?? 0);

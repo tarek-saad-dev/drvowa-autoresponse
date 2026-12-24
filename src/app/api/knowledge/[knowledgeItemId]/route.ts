@@ -15,7 +15,17 @@ const updateSchema = z.object({
   title: z.string().min(1).max(KNOWLEDGE_TITLE_MAX).optional(),
   content: z.string().min(1).max(KNOWLEDGE_CONTENT_MAX).optional(),
   isActive: z.boolean().optional(),
+  status: z.enum(["ACTIVE", "SUPERSEDED", "ARCHIVED"]).optional(),
+  supersedesId: z.string().uuid().nullable().optional(),
+  validFromUtc: z.string().datetime().nullable().optional(),
+  validToUtc: z.string().datetime().nullable().optional(),
+  reviewAtUtc: z.string().datetime().nullable().optional(),
+  aliases: z.array(z.string().max(100)).max(20).optional(),
 });
+
+const toDate = (value: string | null | undefined) =>
+  value === undefined ? undefined : value === null ? null : new Date(value);
+
 
 type RouteContext = {
   params: Promise<{ knowledgeItemId: string }>;
@@ -37,6 +47,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       title: input.title,
       content: input.content,
       isActive: input.isActive,
+      status: input.status,
+      supersedesId: input.supersedesId,
+      validFromUtc: toDate(input.validFromUtc),
+      validToUtc: toDate(input.validToUtc),
+      reviewAtUtc: toDate(input.reviewAtUtc),
+      aliases: input.aliases,
     });
 
     return jsonOk({ item });

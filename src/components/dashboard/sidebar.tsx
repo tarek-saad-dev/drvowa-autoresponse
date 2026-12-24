@@ -30,16 +30,18 @@ export function DashboardSidebar({
   const avatarInitial = Array.from(displayName)[0]?.toLocaleUpperCase() ?? "؟";
   const displayPlan = planName?.trim() || "الباقة غير محددة";
 
+  // One active mark only: neon label/icon + a short glowing bar on the
+  // start edge over light glass — never a filled neon block.
   const itemClass = (active: boolean) =>
     cn(
-      "group flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+      "group relative flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
       active
-        ? "bg-primary text-primary-foreground shadow-md"
+        ? "bg-white/[0.06] font-extrabold text-[#4dff6a] before:absolute before:inset-y-2.5 before:start-0 before:w-[3px] before:rounded-full before:bg-[#4dff6a] before:shadow-[0_0_10px_#4dff6a]"
         : "text-sidebar-muted hover:bg-white/5 hover:text-sidebar-foreground",
     );
 
   return (
-    <aside className="sticky top-0 flex h-dvh w-[16.5rem] shrink-0 flex-col border-e border-white/10 bg-sidebar px-3 py-4 text-sidebar-foreground">
+    <aside className="sticky top-0 flex h-dvh w-[16.5rem] shrink-0 flex-col border-e border-white/[0.08] bg-[linear-gradient(180deg,#0a100c,#050807_55%)] px-3 py-4 text-sidebar-foreground">
       <div className="px-3 pb-5 pt-1">
         <Link href="/dashboard" aria-label={APP_NAME} className="block rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <BrandLogo surface="dark" priority className="h-auto w-full max-w-[12.5rem]" />
@@ -66,7 +68,7 @@ export function DashboardSidebar({
                   <span
                     className={cn(
                       "grid h-8 w-8 shrink-0 place-items-center rounded-xl text-base transition",
-                      groupActive ? "bg-black/10 text-current" : "bg-white/6",
+                      groupActive ? "bg-[#4dff6a]/12 text-current" : "bg-white/6",
                     )}
                   >
                     <AppIcon name={group.id} className="h-5 w-5" />
@@ -87,7 +89,7 @@ export function DashboardSidebar({
                     <span
                       className={cn(
                         "grid h-8 w-8 shrink-0 place-items-center rounded-xl text-base",
-                        groupActive ? "bg-black/10 text-current" : "bg-white/6",
+                        groupActive ? "bg-[#4dff6a]/12 text-current" : "bg-white/6",
                       )}
                     >
                       <AppIcon name={group.id} className="h-5 w-5" />
@@ -130,7 +132,7 @@ export function DashboardSidebar({
                           className={cn(
                             "flex min-h-10 items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
                             active
-                              ? "bg-white/10 text-sidebar-foreground"
+                              ? "bg-white/[0.06] font-extrabold text-[#4dff6a]"
                               : "text-sidebar-muted hover:bg-white/5 hover:text-sidebar-foreground",
                           )}
                         >
@@ -149,9 +151,9 @@ export function DashboardSidebar({
         {showPlatformAdminLink ? (
           <Link
             href="/admin"
-            className="mt-5 flex min-h-11 items-center gap-3 rounded-2xl border border-primary/35 px-3 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="mt-5 flex min-h-11 items-center gap-3 rounded-2xl border border-[#4dff6a]/30 bg-[#4dff6a]/[0.06] px-3 py-3 text-sm font-bold text-[#9dffab] transition-colors hover:bg-[#4dff6a]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary/15"><AppIcon name="admin" className="h-5 w-5" /></span>
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#4dff6a]/15"><AppIcon name="admin" className="h-5 w-5" /></span>
             <span>إدارة المنصة</span>
           </Link>
         ) : null}
@@ -164,7 +166,7 @@ export function DashboardSidebar({
           className="group flex min-w-0 items-center gap-3 rounded-2xl px-2.5 py-3 transition-colors hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/15 text-base font-bold text-primary ring-1 ring-primary/35"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#4dff6a]/12 text-base font-bold text-[#9dffab] ring-1 ring-[#4dff6a]/35"
             aria-hidden="true"
           >
             {avatarInitial}

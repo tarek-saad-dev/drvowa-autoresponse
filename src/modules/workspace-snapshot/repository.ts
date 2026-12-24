@@ -4,7 +4,14 @@ import { query, sql, withTransaction, type TransactionClient } from "@/lib/db";
 import { writeAuditEvent } from "@/modules/audit/service";
 
 import {
+  knowledgeItemImportValues,
+  resolveSupersedesLinks,
+  snapshotKnowledgeItemFromRow,
+  type KnowledgeItemSnapshotRow,
+} from "./knowledge-item-mapping";
+import {
   snapshotCounts,
+  snapshotKnowledgeItemRefKey,
   type WorkspaceSnapshot,
 } from "./schema";
 
@@ -66,16 +73,27 @@ export async function readWorkspaceSnapshotData(params: {
     [bid(businessId)],
   );
 
-  const items = await db.query<{
-    KnowledgeBaseName: string; Category: string; Title: string; Content: string;
-    TopicKey: string | null; TopicTitle: string | null; IsActive: boolean;
-  }>(
+  // Validity/versioning columns (migration 118, same requirement as the
+  // knowledge repository) plus the superseded predecessor's portable
+  // identity, so the export can carry a resolvable supersedes reference
+  // instead of a raw ID that will not exist after a restore.
+  const items = await db.query<KnowledgeItemSnapshotRow>(
     `SELECT b.Name AS KnowledgeBaseName, i.Category, i.Title, i.Content,
-            i.TopicKey, i.TopicTitle, i.IsActive
+            i.TopicKey, i.TopicTitle, i.IsActive,
+            i.Status, i.Version, i.ValidFromUtc, i.ValidToUtc,
+            i.ReviewAtUtc, i.AliasesJson,
+            sb.Name AS SupersedesBaseName, s.Category AS SupersedesCategory,
+            s.Title AS SupersedesTitle, s.Version AS SupersedesVersion
      FROM TblKnowledgeItem i
-     INNER JOIN TblKnowledgeBase b ON b.KnowledgeBaseID = i.KnowledgeBaseID
+     INNER JOIN TblKnowledgeBase b
+       ON b.KnowledgeBaseID = i.KnowledgeBaseID AND b.BusinessID = i.BusinessID
+     LEFT JOIN TblKnowledgeItem s
+       ON s.KnowledgeItemID = i.SupersedesKnowledgeItemID
+      AND s.BusinessID = i.BusinessID
+     LEFT JOIN TblKnowledgeBase sb
+       ON sb.KnowledgeBaseID = s.KnowledgeBaseID AND sb.BusinessID = s.BusinessID
      WHERE i.BusinessID = @businessId
-     ORDER BY i.Category, i.Title`,
+     ORDER BY i.Category, i.Title, i.Version`,
     [bid(businessId)],
   );
 
@@ -96,7 +114,7 @@ export async function readWorkspaceSnapshotData(params: {
     `SELECT TOP 1 a.Name AS AgentName, s.AutoReplyEnabled, s.DebounceMs,
             s.HumanTakeoverResumePolicy
      FROM TblChannelAiSetting s
-     LEFT JOIN TblAgent a ON a.AgentID = s.AgentID
+     LEFT JOIN TblAgent a ON a.AgentID = s.AgentID AND a.BusinessID = s.BusinessID
      WHERE s.BusinessID = @businessId
      ORDER BY s.CreatedAtUtc ASC`,
     [bid(businessId)],
@@ -166,7 +184,8 @@ export async function readWorkspaceSnapshotData(params: {
     }>(
       `SELECT c.ConversationID, ct.ExternalContactKey, c.Status
        FROM TblConversation c
-       INNER JOIN TblContact ct ON ct.ContactID = c.ContactID
+       INNER JOIN TblContact ct
+         ON ct.ContactID = c.ContactID AND ct.BusinessID = c.BusinessID
        WHERE c.BusinessID = @businessId
        ORDER BY ct.ExternalContactKey`,
       [bid(businessId)],
@@ -231,15 +250,7 @@ export async function readWorkspaceSnapshotData(params: {
       name: b.Name,
       isActive: Boolean(b.IsActive),
     })),
-    knowledgeItems: items.recordset.map((i) => ({
-      knowledgeBaseName: i.KnowledgeBaseName,
-      category: i.Category,
-      title: i.Title,
-      content: i.Content,
-      topicKey: i.TopicKey,
-      topicTitle: i.TopicTitle,
-      isActive: Boolean(i.IsActive),
-    })),
+    knowledgeItems: items.recordset.map(snapshotKnowledgeItemFromRow),
     locations: locations.recordset.map((l) => ({
       name: l.Name,
       code: l.Code,
@@ -290,6 +301,8 @@ export type SnapshotImportResult = {
   conversationsImported: number;
   messagesImported: number;
   skippedContactsConversations: boolean;
+  /** Supersedes references that could not be resolved (link dropped). */
+  supersedesLinksDropped: number;
 };
 
 /**
@@ -332,6 +345,28 @@ export async function applyWorkspaceSnapshot(params: {
       // connections reference locations; items reference bases.
       await db.query(
         `DELETE FROM TblChannelAiSetting WHERE BusinessID = @businessId`,
+        [bid(businessId)],
+      );
+      // Derived memory referencing the items being replaced goes first,
+      // or the item DELETE dies on FKs (embeddings 119 / gap drafts 121)
+      // and stale vectors outlive the knowledge they were derived from.
+      // OBJECT_ID-guarded: replace must also work before 119/121 land.
+      // Gap drafts keep their decision record; only the item link goes.
+      await db.query(
+        `IF OBJECT_ID(N'dbo.TblKnowledgeEmbedding', N'U') IS NOT NULL
+           DELETE FROM TblKnowledgeEmbedding WHERE BusinessID = @businessId;
+         IF OBJECT_ID(N'dbo.TblKnowledgeGapDraft', N'U') IS NOT NULL
+           UPDATE TblKnowledgeGapDraft SET ApprovedKnowledgeItemID = NULL
+           WHERE BusinessID = @businessId
+             AND ApprovedKnowledgeItemID IN (
+               SELECT KnowledgeItemID FROM TblKnowledgeItem
+               WHERE BusinessID = @businessId
+             );`,
+        [bid(businessId)],
+      );
+      await db.query(
+        `UPDATE TblKnowledgeItem SET SupersedesKnowledgeItemID = NULL
+         WHERE BusinessID = @businessId`,
         [bid(businessId)],
       );
       await db.query(
@@ -412,7 +447,8 @@ export async function applyWorkspaceSnapshot(params: {
       }
     }
 
-    // Knowledge bases + items (merge: bases by name, items by category+title).
+    // Knowledge bases + items (merge: bases by name, items by
+    // category+title+version — see identity note below).
     const baseIdByName = new Map<string, string>();
     if (mode === "merge") {
       const existing = await db.query<{ KnowledgeBaseID: string; Name: string }>(
@@ -454,27 +490,73 @@ export async function applyWorkspaceSnapshot(params: {
         );
       }
     }
+    // Merge identity is category+title+version: version distinguishes a
+    // supersede chain (same title, v1 SUPERSEDED + v2 ACTIVE) so both
+    // rows restore instead of collapsing into one. A v1 file upgrades to
+    // version 1 and matches pre-v2 rows exactly as before.
     const existingItemId = new Map<string, string>();
+    const idByRefKey = new Map<string, string>();
     if (mode === "merge") {
       const existing = await db.query<{
-        KnowledgeItemID: string; Category: string; Title: string;
+        KnowledgeItemID: string; KnowledgeBaseName: string;
+        Category: string; Title: string; Version: number | null;
       }>(
-        `SELECT KnowledgeItemID, Category, Title FROM TblKnowledgeItem WHERE BusinessID = @businessId`,
+        `SELECT i.KnowledgeItemID, b.Name AS KnowledgeBaseName,
+                i.Category, i.Title, i.Version
+         FROM TblKnowledgeItem i
+         INNER JOIN TblKnowledgeBase b
+           ON b.KnowledgeBaseID = i.KnowledgeBaseID
+         WHERE i.BusinessID = @businessId`,
         [bid(businessId)],
       );
       for (const r of existing.recordset) {
-        existingItemId.set(`${r.Category} ${r.Title}`, r.KnowledgeItemID);
+        const version = r.Version ?? 1;
+        existingItemId.set(
+          `${r.Category}\u0000${r.Title}\u0000${version}`,
+          r.KnowledgeItemID,
+        );
+        const refKey = snapshotKnowledgeItemRefKey({
+          knowledgeBaseName: r.KnowledgeBaseName,
+          category: r.Category,
+          title: r.Title,
+          version,
+        });
+        if (!idByRefKey.has(refKey)) idByRefKey.set(refKey, r.KnowledgeItemID);
       }
     }
+    const importedItems: Array<{
+      item: (typeof snapshot.knowledgeItems)[number];
+      knowledgeItemId: string;
+    }> = [];
+    const importedRefKeys = new Set<string>();
     for (const item of snapshot.knowledgeItems) {
-      const key = `${item.category} ${item.title}`;
+      const key = `${item.category}\u0000${item.title}\u0000${item.version}`;
       const existingId = existingItemId.get(key);
       const baseId = baseIdByName.get(item.knowledgeBaseName)!;
+      const values = knowledgeItemImportValues(item);
+      const validityInputs = [
+        { name: "status", type: sql.NVarChar(16), value: values.status },
+        { name: "version", type: sql.Int, value: values.version },
+        { name: "validFromUtc", type: sql.DateTime2, value: values.validFromUtc },
+        { name: "validToUtc", type: sql.DateTime2, value: values.validToUtc },
+        { name: "reviewAtUtc", type: sql.DateTime2, value: values.reviewAtUtc },
+        {
+          name: "aliasesJson",
+          type: sql.NVarChar(sql.MAX),
+          value: values.aliasesJson,
+        },
+      ];
+      // SupersedesKnowledgeItemID is written in a second pass below,
+      // once every item (including the predecessor) exists.
+      let knowledgeItemId: string;
       if (existingId) {
+        knowledgeItemId = existingId;
         await db.query(
           `UPDATE TblKnowledgeItem SET KnowledgeBaseID=@baseId, Content=@content,
              TopicKey=@topicKey, TopicTitle=@topicTitle, IsActive=@isActive,
-             UpdatedAtUtc=@now
+             Status=@status, Version=@version, ValidFromUtc=@validFromUtc,
+             ValidToUtc=@validToUtc, ReviewAtUtc=@reviewAtUtc,
+             AliasesJson=@aliasesJson, UpdatedAtUtc=@now
            WHERE BusinessID=@businessId AND KnowledgeItemID=@id`,
           [
             bid(businessId),
@@ -484,17 +566,23 @@ export async function applyWorkspaceSnapshot(params: {
             { name: "topicKey", type: sql.NVarChar(200), value: item.topicKey },
             { name: "topicTitle", type: sql.NVarChar(300), value: item.topicTitle },
             { name: "isActive", type: sql.Bit, value: item.isActive },
+            ...validityInputs,
             { name: "now", type: sql.DateTime2, value: now },
           ],
         );
       } else {
+        knowledgeItemId = randomUUID();
         await db.query(
           `INSERT INTO TblKnowledgeItem (KnowledgeItemID, KnowledgeBaseID, BusinessID,
-             Category, Title, Content, TopicKey, TopicTitle, IsActive, CreatedAtUtc, UpdatedAtUtc)
-           VALUES (@id,@baseId,@businessId,@category,@title,@content,@topicKey,@topicTitle,@isActive,@now,@now)`,
+             Category, Title, Content, TopicKey, TopicTitle, IsActive,
+             Status, Version, SupersedesKnowledgeItemID, ValidFromUtc,
+             ValidToUtc, ReviewAtUtc, AliasesJson, CreatedAtUtc, UpdatedAtUtc)
+           VALUES (@id,@baseId,@businessId,@category,@title,@content,@topicKey,
+             @topicTitle,@isActive,@status,@version,NULL,@validFromUtc,
+             @validToUtc,@reviewAtUtc,@aliasesJson,@now,@now)`,
           [
             bid(businessId),
-            { name: "id", type: sql.UniqueIdentifier, value: randomUUID() },
+            { name: "id", type: sql.UniqueIdentifier, value: knowledgeItemId },
             { name: "baseId", type: sql.UniqueIdentifier, value: baseId },
             { name: "category", type: sql.NVarChar(32), value: item.category },
             { name: "title", type: sql.NVarChar(300), value: item.title },
@@ -502,10 +590,41 @@ export async function applyWorkspaceSnapshot(params: {
             { name: "topicKey", type: sql.NVarChar(200), value: item.topicKey },
             { name: "topicTitle", type: sql.NVarChar(300), value: item.topicTitle },
             { name: "isActive", type: sql.Bit, value: item.isActive },
+            ...validityInputs,
             { name: "now", type: sql.DateTime2, value: now },
           ],
         );
       }
+      importedItems.push({ item, knowledgeItemId });
+      // Imported identity wins over a pre-existing duplicate for link
+      // resolution; first imported duplicate wins among themselves.
+      const refKey = snapshotKnowledgeItemRefKey(item);
+      if (!importedRefKeys.has(refKey)) {
+        importedRefKeys.add(refKey);
+        idByRefKey.set(refKey, knowledgeItemId);
+      }
+    }
+    const { links: supersedesLinks, dropped: supersedesLinksDropped } =
+      resolveSupersedesLinks({ items: importedItems, idByRefKey });
+    const supersedesIdByItemId = new Map(
+      supersedesLinks.map((link) => [link.knowledgeItemId, link.supersedesId]),
+    );
+    for (const { knowledgeItemId } of importedItems) {
+      await db.query(
+        `UPDATE TblKnowledgeItem
+         SET SupersedesKnowledgeItemID=@supersedesId, UpdatedAtUtc=@now
+         WHERE BusinessID=@businessId AND KnowledgeItemID=@id`,
+        [
+          bid(businessId),
+          { name: "id", type: sql.UniqueIdentifier, value: knowledgeItemId },
+          {
+            name: "supersedesId",
+            type: sql.UniqueIdentifier,
+            value: supersedesIdByItemId.get(knowledgeItemId) ?? null,
+          },
+          { name: "now", type: sql.DateTime2, value: now },
+        ],
+      );
     }
 
     // Locations (merge: match by name).
@@ -861,6 +980,7 @@ export async function applyWorkspaceSnapshot(params: {
           conversationsImported,
           messagesImported,
           skippedContactsConversations,
+          supersedesLinksDropped,
         },
       },
       trx,
@@ -874,6 +994,7 @@ export async function applyWorkspaceSnapshot(params: {
       conversationsImported,
       messagesImported,
       skippedContactsConversations,
+      supersedesLinksDropped,
     };
   });
 }

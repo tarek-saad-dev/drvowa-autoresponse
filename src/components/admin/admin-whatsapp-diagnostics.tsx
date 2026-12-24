@@ -1,4 +1,12 @@
 import type { IncidentView } from "@/modules/channels/incident-view";
+import type { DerivedConnectionStatus } from "@/modules/channels/connection-status";
+import {
+  compatibilityLabelAr,
+  connectionStatusLabelAr,
+  formatCairoDateTime,
+  formatDurationAr,
+  incidentIssueLabel,
+} from "@/components/admin/whatsapp-admin-labels";
 
 type LiveCrypto = {
   status: string;
@@ -20,7 +28,7 @@ export type AdminWhatsAppRow = {
   isActive: boolean;
   runtimeEngine: string;
   compatibilityStatus: string | null;
-  compatibilityLabel: string;
+  connectionStatus: DerivedConnectionStatus;
   compatibilityReason: string | null;
   compatibilityUpdatedAt: string | null;
   recommendedRuntimeEngine: string | null;
@@ -41,22 +49,22 @@ export function AdminWhatsAppDiagnostics({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">No WhatsApp connections found.</p>
+      <p className="rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">لا توجد اتصالات واتساب مسجلة.</p>
     );
   }
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="min-w-full text-left text-sm">
+      <table className="min-w-full text-start text-sm">
         <thead className="bg-card text-foreground/85">
           <tr>
-            <th className="px-3 py-2 font-medium">Business</th>
-            <th className="px-3 py-2 font-medium">Account</th>
-            <th className="px-3 py-2 font-medium">Runtime</th>
-            <th className="px-3 py-2 font-medium">Compatibility</th>
-            <th className="px-3 py-2 font-medium">Technical</th>
-            <th className="px-3 py-2 font-medium">Incidents</th>
-            <th className="px-3 py-2 font-medium">Recommended</th>
+            <th className="px-3 py-2 font-medium">النشاط</th>
+            <th className="px-3 py-2 font-medium">الحساب</th>
+            <th className="px-3 py-2 font-medium">محرك التشغيل</th>
+            <th className="px-3 py-2 font-medium">الحالة الموحدة والتوافق</th>
+            <th className="px-3 py-2 font-medium">التفاصيل التقنية</th>
+            <th className="px-3 py-2 font-medium">الحوادث</th>
+            <th className="px-3 py-2 font-medium">المحرك المقترح</th>
           </tr>
         </thead>
         <tbody>
@@ -85,66 +93,79 @@ export function AdminWhatsAppDiagnostics({
                     {row.externalAccountKey || "—"}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    DB {row.dbStatus}
-                    {row.live ? ` · live ${row.live.state}` : " · live n/a"}
+                    المسجل: {connectionStatusLabelAr(row.dbStatus)}
+                    <span className="font-mono" dir="ltr"> ({row.dbStatus})</span>
+                    {row.live
+                      ? ` · الحي: ${connectionStatusLabelAr(row.live.state)}${row.live.ready ? " · جاهز للرد" : ""}`
+                      : " · الحي: غير متاح"}
                   </div>
                 </td>
                 <td className="px-3 py-3 font-mono text-xs">
                   {row.runtimeEngine}
                 </td>
-                <td className="px-3 py-3">
-                  <div className="font-medium">{row.compatibilityLabel}</div>
-                  <div className="font-mono text-xs text-muted-foreground">
-                    {row.compatibilityStatus || "—"}
-                  </div>
-                  {row.compatibilityReason ? (
-                    <div className="mt-1 font-mono text-xs text-muted-foreground">
-                      {row.compatibilityReason}
-                    </div>
+                <td className="min-w-64 px-3 py-3">
+                  <div className="font-medium" dir="rtl">{row.connectionStatus.headlineAr}</div>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground" dir="rtl">
+                    {row.connectionStatus.reasonAr}
+                  </p>
+                  {row.connectionStatus.fixStepAr ? (
+                    <p className="mt-1 text-xs font-semibold leading-5" dir="rtl">
+                      خطوة الإصلاح: {row.connectionStatus.fixStepAr}
+                    </p>
                   ) : null}
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    التوافق: {compatibilityLabelAr(row.compatibilityStatus, "غير معروف")}
+                    <span className="font-mono" dir="ltr"> ({row.compatibilityStatus || "—"})</span>
+                    {row.compatibilityReason ? (
+                      <span className="font-mono" dir="ltr"> · {row.compatibilityReason}</span>
+                    ) : null}
+                    {row.compatibilityUpdatedAt
+                      ? ` · آخر تقييم: ${formatCairoDateTime(row.compatibilityUpdatedAt)}`
+                      : ""}
+                  </div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    <span className="font-mono" dir="ltr">{row.connectionStatus.level}</span>
+                    {row.connectionStatus.checkedAt
+                      ? ` · آخر فحص حي: ${formatCairoDateTime(row.connectionStatus.checkedAt)}`
+                      : " · لا يوجد فحص حي"}
+                  </div>
                 </td>
-                <td className="px-3 py-3 font-mono text-xs text-foreground/85">
+                <td className="px-3 py-3 text-xs text-foreground/85">
                   {crypto ? (
                     <ul className="space-y-0.5">
-                      <li>plaintext: {crypto.plaintextInboundCount}</li>
-                      <li>decrypt failures: {crypto.decryptFailureCount}</li>
+                      <li>رسائل واردة مقروءة: {crypto.plaintextInboundCount}</li>
+                      <li>فشل فك التشفير: {crypto.decryptFailureCount}</li>
                       <li>
-                        message absent: {crypto.messageAbsentFromNodeCount}
+                        رسائل غائبة عن العقدة: {crypto.messageAbsentFromNodeCount}
                       </li>
                       <li>
-                        last success:{" "}
-                        {crypto.lastPlaintextInboundAt
-                          ? crypto.lastPlaintextInboundAt.slice(0, 19)
-                          : "—"}
+                        آخر قراءة ناجحة: {formatCairoDateTime(crypto.lastPlaintextInboundAt)}
                       </li>
                       <li>
-                        last failure:{" "}
-                        {crypto.lastDecryptFailureAt
-                          ? crypto.lastDecryptFailureAt.slice(0, 19)
-                          : "—"}
+                        آخر فشل تشفير: {formatCairoDateTime(crypto.lastDecryptFailureAt)}
                       </li>
-                      <li>crypto status: {crypto.status}</li>
+                      <li>حالة التشفير: <span className="font-mono" dir="ltr">{crypto.status}</span></li>
                     </ul>
                   ) : (
-                    <span className="text-muted-foreground">no live crypto</span>
+                    <span className="text-muted-foreground">لا توجد بيانات تشفير حية</span>
                   )}
                 </td>
                 <td className="min-w-56 px-3 py-3 text-xs">
-                  {!incidents ? <span className="text-muted-foreground">Monitoring unavailable</span> : <>
+                  {!incidents ? <span className="text-muted-foreground">المراقبة غير متاحة حاليًا</span> : <>
                     <p className={incidents.stale || incidents.active.length ? "font-bold text-warning" : "text-muted-foreground"}>
-                      {incidents.stale ? "Stale sample — refresh" : incidents.active.length ? String(incidents.active.length) + " active" : "No active incident observed"}
+                      {incidents.stale ? "عينة قديمة — حدّث الصفحة" : incidents.active.length ? String(incidents.active.length) + " حادثة نشطة" : "لا توجد حادثة نشطة ملحوظة"}
                     </p>
-                    <p className="mt-1 text-muted-foreground">Sample: {incidents.lastSampleAt.slice(0, 19)} UTC</p>
-                    {incidents.persistence !== "OK" ? <p className="mt-1 text-warning">History storage: {incidents.persistence}</p> : null}
-                    {incidents.active.map((i, index) => <div key={i.issue + index} className="mt-2 font-mono text-warning">{i.issue} · {Math.floor(i.durationMs / 1000)}s</div>)}
-                    {incidents.recent.length ? <details className="mt-2"><summary>Recent incident history ({incidents.recent.length})</summary>
-                      {incidents.recent.map((i, index) => <p key={i.startedAt + i.issue + index} className="mt-1 font-mono">{i.issue} · {Math.floor(i.durationMs / 1000)}s · {i.endedAt.slice(0, 19)} UTC · {i.outcome === "OBSERVATION_INTERRUPTED" ? "Observation interrupted" : "Condition no longer observed"}</p>)}
+                    <p className="mt-1 text-muted-foreground">آخر عينة: {formatCairoDateTime(incidents.lastSampleAt)}</p>
+                    {incidents.persistence !== "OK" ? <p className="mt-1 text-warning">تخزين سجل الحوادث: <span className="font-mono" dir="ltr">{incidents.persistence}</span></p> : null}
+                    {incidents.active.map((i, index) => <div key={i.issue + index} className="mt-2 text-warning">{incidentIssueLabel(i.issue)} <span className="font-mono text-[11px]" dir="ltr">({i.issue})</span> · منذ {formatDurationAr(i.durationMs)}</div>)}
+                    {incidents.recent.length ? <details className="mt-2"><summary>سجل الحوادث الأخيرة ({incidents.recent.length})</summary>
+                      {incidents.recent.map((i, index) => <p key={i.startedAt + i.issue + index} className="mt-1">{incidentIssueLabel(i.issue)} <span className="font-mono text-[11px]" dir="ltr">({i.issue})</span> · استمرت {formatDurationAr(i.durationMs)} · انتهت {formatCairoDateTime(i.endedAt)} · {i.outcome === "OBSERVATION_INTERRUPTED" ? "انقطعت المراقبة" : "الحالة لم تعد ملحوظة"}</p>)}
                     </details> : null}
                   </>}
                 </td>
                 <td className="px-3 py-3 font-mono text-xs">
                   {row.recommendedRuntimeEngine || "—"}
-                  <div className="mt-1 text-muted-foreground">advisory only</div>
+                  <div className="mt-1 text-muted-foreground">إرشادي فقط، بدون تبديل تلقائي</div>
                 </td>
               </tr>
             );

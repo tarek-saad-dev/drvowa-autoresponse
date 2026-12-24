@@ -29,30 +29,37 @@ export function AddonPurchasesClient() {
   try {await action();}catch(e){setError(e instanceof Error?e.message:"حدث خطأ");}
   finally {setLoading(false);}
  }
- return <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-  <div><h2 className="font-bold">إضافات الاستخدام</h2><p className="text-sm text-muted-foreground">اطلب إضافة، ثم أرسل بيانات التحويل للمراجعة. تأكيد التحويل لا يعني اعتماد الدفع.</p></div>
-  <div className="grid gap-3 sm:grid-cols-2">
-   {choices.map(c=><button type="button" key={c.code} onClick={()=>{setSelected(c.code);setDraft(null);}}
-    className={`rounded-xl border p-4 text-start transition-colors ${selected===c.code?"border-primary bg-primary/5":"border-border"}`}>
-    <span className="block font-medium">{c.label}</span><span className="text-sm text-muted-foreground">{c.price} ج</span>
+ // Same dark glass language as the billing page around it: hairlines,
+ // translucent card, neon only on the chosen pack and the primary action.
+ return <section className="mt-7 space-y-5 rounded-[1.75rem] border border-border/50 bg-surface/35 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-6">
+  <div>
+   <p className="drvo-eyebrow">إضافات الاستخدام</p>
+   <h2 className="drvo-section-title mt-1.5">ردود إضافية عند الحاجة</h2>
+   <p className="mt-1.5 text-sm leading-7 text-muted-foreground">اطلب إضافة، ثم أرسل بيانات التحويل للمراجعة. تأكيد التحويل لا يعني اعتماد الدفع.</p>
+  </div>
+  <div className="grid gap-3 sm:grid-cols-3">
+   {choices.map(c=><button type="button" key={c.code} aria-pressed={selected===c.code} onClick={()=>{setSelected(c.code);setDraft(null);}}
+    className={`min-h-24 rounded-[1.25rem] border p-4 text-start backdrop-blur transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${selected===c.code?"border-primary/60 bg-primary/10 shadow-[0_0_24px_color-mix(in_srgb,var(--primary)_22%,transparent)]":"border-border/50 bg-card/55 hover:border-primary/40"}`}>
+    <span className="block text-sm font-black">{c.label}</span>
+    <span className="drvo-data mt-2 block text-3xl font-black tabular-nums text-primary">{c.price} <span className="text-sm font-bold text-muted-foreground">ج</span></span>
    </button>)}
   </div>
-  {selected&&!draft?<button type="button" disabled={loading} className="rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground" onClick={()=>run(async()=>{
+  {selected&&!draft?<button type="button" disabled={loading} className="inline-flex min-h-12 items-center rounded-full bg-primary px-6 text-sm font-black text-primary-foreground shadow-[0_8px_28px_color-mix(in_srgb,var(--primary)_35%,transparent)] transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none" onClick={()=>run(async()=>{
    const result=await call({action:"create",addonCode:selected,idempotencyKey:crypto.randomUUID()});
    setDraft(result.orderId);
   })}>إنشاء طلب الإضافة</button>:null}
-  {draft?<form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async()=>{
+  {draft?<form className="space-y-4 rounded-[1.5rem] border border-warning/30 bg-warning-soft/30 p-5 backdrop-blur" onSubmit={e=>{e.preventDefault();void run(async()=>{
    await call({action:"confirm",orderId:draft,payerName:payer,transferReference:reference});
    setDraft(null);setSelected("");setPayer("");setReference("");
    const r=await call();setOrders(r.orders||[]);
   });}}>
-   <p className="text-sm">مرجع الطلب: <b dir="ltr">{draft}</b></p>
-   <label className="block text-sm">اسم المحوّل<input required maxLength={160} value={payer} onChange={e=>setPayer(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background p-2"/></label>
-   <label className="block text-sm">رقم عملية التحويل<input required maxLength={160} value={reference} onChange={e=>setReference(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background p-2"/></label>
-   <button disabled={loading} className="rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground">إرسال تأكيد التحويل</button>
+   <p className="text-sm">مرجع الطلب: <b dir="ltr" className="font-mono">{draft}</b></p>
+   <label className="block text-sm font-bold">اسم المحوّل<input required maxLength={160} value={payer} onChange={e=>setPayer(e.target.value)} className="mt-1.5 h-12 w-full rounded-2xl border border-border/50 bg-surface/60 px-4 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"/></label>
+   <label className="block text-sm font-bold">رقم عملية التحويل<input required maxLength={160} value={reference} onChange={e=>setReference(e.target.value)} className="mt-1.5 h-12 w-full rounded-2xl border border-border/50 bg-surface/60 px-4 font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"/></label>
+   <button disabled={loading} className="inline-flex min-h-12 items-center rounded-full bg-primary px-6 text-sm font-black text-primary-foreground shadow-[0_8px_28px_color-mix(in_srgb,var(--primary)_35%,transparent)] transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none">إرسال تأكيد التحويل</button>
   </form>:null}
-  {error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}
-  <button type="button" className="text-sm font-bold text-primary underline" disabled={loading} onClick={()=>run(async()=>{const r=await call();setOrders(r.orders||[]);})}>تحديث حالة طلباتي</button>
-  {orders.length?<ul className="space-y-2">{orders.map(o=><li className="rounded-lg border border-border p-3 text-sm" key={o.OrderID}>{o.AddonCode} · {o.AmountEgp} ج · {o.Status}{o.InvoiceNumber?` · فاتورة #${o.InvoiceNumber}`:""}{o.ReceiptNumber?` · إيصال #${o.ReceiptNumber}`:""}</li>)}</ul>:null}
+  {error?<p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive-soft/40 px-4 py-3 text-sm font-bold text-destructive">{error}</p>:null}
+  <button type="button" className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-black text-primary transition hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none" disabled={loading} onClick={()=>run(async()=>{const r=await call();setOrders(r.orders||[]);})}>تحديث حالة طلباتي</button>
+  {orders.length?<ul className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">{orders.map(o=><li className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" key={o.OrderID}><span className="font-bold">{o.AddonCode}</span><span className="tabular-nums text-muted-foreground">{o.AmountEgp} ج · {o.Status}{o.InvoiceNumber?` · فاتورة #${o.InvoiceNumber}`:""}{o.ReceiptNumber?` · إيصال #${o.ReceiptNumber}`:""}</span></li>)}</ul>:null}
  </section>;
 }

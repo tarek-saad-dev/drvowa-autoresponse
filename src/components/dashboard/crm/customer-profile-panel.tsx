@@ -15,14 +15,16 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { EmptyState } from "@/components/ui/empty-state";
+import { BrandImage } from "@/components/ui/brand-image";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CustomerFactsPanel } from "@/components/dashboard/crm/customer-facts-panel";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
+import { maskPhone } from "@/lib/ui/format";
 import type {
   CrmCustomerProfile,
   CrmCustomerStatus,
@@ -32,7 +34,7 @@ import type {
   CrmTag,
 } from "@/modules/crm/types";
 
-type TabId = "overview" | "conversations" | "timeline" | "notes" | "tasks" | "erp";
+type TabId = "overview" | "conversations" | "timeline" | "notes" | "tasks" | "memory" | "erp";
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: "overview", label: "نظرة عامة" },
@@ -40,6 +42,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "timeline", label: "الخط الزمني" },
   { id: "notes", label: "الملاحظات" },
   { id: "tasks", label: "المهام" },
+  { id: "memory", label: "ذاكرة العميل" },
   { id: "erp", label: "ERP" },
 ];
 
@@ -254,36 +257,51 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
   const openTasks = followUps.filter((item) => item.status === "OPEN" || item.status === "IN_PROGRESS");
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black text-primary">
+    <div className="mx-auto w-full max-w-[1080px] space-y-10" dir="rtl">
+      <div className="relative overflow-hidden rounded-[28px] border border-border/60">
+        <BrandImage name="ownerTeachesEmployee" className="absolute inset-0 h-full w-full opacity-40 [border-radius:0]" imgClassName="object-[center_30%]" />
+        <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: "linear-gradient(270deg, color-mix(in srgb, var(--background) 90%, transparent), color-mix(in srgb, var(--background) 50%, transparent) 58%, color-mix(in srgb, var(--background) 76%, transparent))" }} />
+        <div className="relative flex flex-wrap items-start justify-between gap-3 p-6 sm:p-8">
+        <div className="flex min-w-0 items-start gap-4">
+          <span aria-hidden="true" className={"grid h-16 w-16 shrink-0 place-items-center rounded-full font-display text-2xl font-black ring-1 backdrop-blur " + (customer.status === "ACTIVE" ? "bg-primary/15 text-primary ring-primary/35" : "bg-surface/70 text-muted-foreground ring-border/70")}>
+            {Array.from(customer.fullName.trim())[0] ?? "؟"}
+          </span>
+          <div className="min-w-0">
+          <p className="drvo-eyebrow">
             <Link href="/dashboard/contacts" className="hover:underline">العملاء</Link>
             {" · "}ملف العميل
           </p>
-          <h1 className="mt-1 text-3xl font-black tracking-[-0.035em]">{customer.fullName}</h1>
+          <h1 className="drvo-hero-title mt-2">{customer.fullName}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span dir="ltr">{customer.primaryPhoneNormalized || "بدون رقم"}</span>
+            {customer.primaryPhoneNormalized ? <bdi dir="ltr">{maskPhone(customer.primaryPhoneNormalized)}</bdi> : <span>بدون رقم</span>}
             <Badge variant={customer.status === "ACTIVE" ? "success" : "muted"}>
               {CRM_STATUS_LABELS[customer.status]}
             </Badge>
             <Badge variant="info">{CRM_SOURCE_LABELS[customer.source]}</Badge>
           </div>
+          {openTasks.length > 0 ? (
+            <p className="mt-4 flex items-end gap-2">
+              <span className="font-display text-[34px] font-black leading-none tabular-nums text-warning">{openTasks.length.toLocaleString("ar-EG-u-nu-latn")}</span>
+              <span className="pb-0.5 text-xs font-bold text-muted-foreground">متابعة مفتوحة</span>
+            </p>
+          ) : null}
+          </div>
         </div>
         <Button type="button" variant="outline" onClick={() => void load()} disabled={busy}>
           تحديث
         </Button>
+        </div>
       </div>
 
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
       {actionNotice ? <Alert variant="success">{actionNotice}</Alert> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-black">إجراءات سريعة</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={addNote} className="space-y-2 rounded-xl border border-border bg-surface/40 p-3">
+      <section className="drvo-flow-section">
+        <div>
+          <h2 className="drvo-section-title mb-5">إجراءات سريعة</h2>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={addNote} className="space-y-2 rounded-2xl bg-surface/50 p-3">
             <Label htmlFor="crm-quick-note">إضافة ملاحظة</Label>
             <Textarea
               id="crm-quick-note"
@@ -296,7 +314,7 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
             <Button type="submit" size="sm" disabled={busy || !noteBody.trim()}>حفظ الملاحظة</Button>
           </form>
 
-          <div className="space-y-3 rounded-xl border border-border bg-surface/40 p-3">
+          <div className="space-y-3 rounded-2xl bg-surface/50 p-3">
             <div>
               <Label htmlFor="crm-quick-status">تغيير الحالة</Label>
               <div className="flex gap-2">
@@ -379,7 +397,7 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
             </form>
           </div>
 
-          <form onSubmit={createFollowUp} className="space-y-2 rounded-xl border border-border bg-surface/40 p-3 lg:col-span-2">
+          <form onSubmit={createFollowUp} className="space-y-2 rounded-2xl bg-surface/50 p-3 lg:col-span-2">
             <Label>إنشاء متابعة</Label>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <Input
@@ -415,8 +433,8 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
               onChange={(event) => setFollowUpDescription(event.target.value)}
             />
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="أقسام ملف العميل">
         {TABS.map((item) => (
@@ -440,40 +458,40 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
 
       {tab === "overview" ? (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader><CardTitle className="font-black">الملخص</CardTitle></CardHeader>
-            <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
+          <section className="lg:col-span-2">
+            <div><h2 className="drvo-section-title mb-5">الملخص</h2></div>
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div><p className="text-xs text-muted-foreground">البريد</p><p className="font-bold" dir="ltr">{customer.email || "—"}</p></div>
               <div><p className="text-xs text-muted-foreground">المسؤول</p><p className="font-bold">{customer.assignedUserName || "—"}</p></div>
               <div><p className="text-xs text-muted-foreground">آخر تفاعل</p><p className="font-bold">{formatCrmDate(customer.lastInteractionAtUtc)}</p></div>
               <div><p className="text-xs text-muted-foreground">معرّف ERP</p><p className="font-bold" dir="ltr">{customer.externalErpClientId || "—"}</p></div>
-              <div><p className="text-xs text-muted-foreground">متابعات مفتوحة</p><p className="font-bold">{openTasks.length.toLocaleString("ar-EG")}</p></div>
-              <div><p className="text-xs text-muted-foreground">محادثات مرتبطة</p><p className="font-bold">{conversations.length.toLocaleString("ar-EG")}</p></div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="font-black">ERP سريع</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG")}</strong></p>
+              <div><p className="text-xs text-muted-foreground">متابعات مفتوحة</p><p className="font-bold">{openTasks.length.toLocaleString("ar-EG-u-nu-latn")}</p></div>
+              <div><p className="text-xs text-muted-foreground">محادثات مرتبطة</p><p className="font-bold">{conversations.length.toLocaleString("ar-EG-u-nu-latn")}</p></div>
+            </div>
+          </section>
+          <section className="drvo-flow-section">
+            <div><h2 className="drvo-section-title mb-5">ERP سريع</h2></div>
+            <div className="space-y-2 text-sm">
+              <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
               <p>الإنفاق: <strong>{formatCrmMoney(erp.totalSpend)}</strong></p>
               <p>آخر زيارة: <strong>{formatCrmDate(erp.lastVisitAt)}</strong></p>
               <p>الخدمة المفضلة: <strong>{erp.favoriteService || "—"}</strong></p>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
       ) : null}
 
       {tab === "conversations" ? (
-        <Card>
-          <CardHeader><CardTitle className="font-black">المحادثات</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
+        <section className="drvo-flow-section">
+          <div><h2 className="drvo-section-title mb-5">المحادثات</h2></div>
+          <div className="space-y-3">
             {conversations.length === 0 ? (
-              <EmptyState title="لا توجد محادثات مرتبطة" description="ستظهر محادثات واتساب المرتبطة بهذا العميل هنا." />
+              <EmptyState image="employeeNightShift" title="لا توجد محادثات مرتبطة" description="ستظهر محادثات واتساب المرتبطة بهذا العميل هنا." />
             ) : conversations.map((conversation) => (
               <Link
                 key={conversation.conversationId}
                 href={`/dashboard/inbox?conversationId=${conversation.conversationId}`}
-                className="block rounded-xl border border-border bg-surface/40 px-4 py-3 transition hover:border-primary/40"
+                className="block rounded-2xl bg-surface/50 px-4 py-3 transition hover:border-primary/40"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-sm">{conversation.contactDisplayName || "محادثة"}</strong>
@@ -484,18 +502,18 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
                 </p>
               </Link>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {tab === "timeline" ? (
-        <Card>
-          <CardHeader><CardTitle className="font-black">الخط الزمني</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
+        <section className="drvo-flow-section">
+          <div><h2 className="drvo-section-title mb-5">الخط الزمني</h2></div>
+          <div className="space-y-3">
             {activities.length === 0 ? (
-              <EmptyState title="لا يوجد نشاط بعد" description="ستظهر هنا الملاحظات والمتابعات والتفاعلات." />
+              <EmptyState image="employeeFirstDay" title="لا يوجد نشاط بعد" description="ستظهر هنا الملاحظات والمتابعات والتفاعلات." />
             ) : activities.map((activity) => (
-              <div key={activity.activityId} className="rounded-xl border border-border px-4 py-3">
+              <div key={activity.activityId} className="border-t border-border/60 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-sm">{activity.title}</strong>
                   <span className="text-xs text-muted-foreground">{formatCrmDate(activity.occurredAtUtc)}</span>
@@ -507,36 +525,36 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
                 </p>
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {tab === "notes" ? (
-        <Card>
-          <CardHeader><CardTitle className="font-black">الملاحظات</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
+        <section className="drvo-flow-section">
+          <div><h2 className="drvo-section-title mb-5">الملاحظات</h2></div>
+          <div className="space-y-3">
             {notes.length === 0 ? (
               <EmptyState title="لا توجد ملاحظات" description="أضف ملاحظة من الإجراءات السريعة أعلاه." />
             ) : notes.map((note) => (
-              <div key={note.noteId} className="rounded-xl border border-border px-4 py-3">
+              <div key={note.noteId} className="border-t border-border/60 px-4 py-3">
                 <p className="whitespace-pre-wrap text-sm leading-7">{note.body}</p>
                 <p className="mt-2 text-[11px] text-muted-foreground">
                   {note.createdByName || "فريق العمل"} · {formatCrmDate(note.createdAtUtc)}
                 </p>
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {tab === "tasks" ? (
-        <Card>
-          <CardHeader><CardTitle className="font-black">المتابعات والمهام</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
+        <section className="drvo-flow-section">
+          <div><h2 className="drvo-section-title mb-5">المتابعات والمهام</h2></div>
+          <div className="space-y-3">
             {followUps.length === 0 ? (
               <EmptyState title="لا توجد متابعات" description="أنشئ متابعة من الإجراءات السريعة." />
             ) : followUps.map((item) => (
-              <div key={item.followUpId} className="rounded-xl border border-border px-4 py-3">
+              <div key={item.followUpId} className="border-t border-border/60 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-sm">{item.title}</strong>
                   <div className="flex flex-wrap gap-1">
@@ -563,17 +581,19 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
                 ) : null}
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
+
+      {tab === "memory" ? <CustomerFactsPanel customerId={customerId} /> : null}
 
       {tab === "erp" ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle className="font-black">ملخص ERP</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
+          <section className="drvo-flow-section">
+            <div><h2 className="drvo-section-title mb-5">ملخص ERP</h2></div>
+            <div className="space-y-2 text-sm">
               <p>متصل بالبيانات: <strong>{erp.connected ? "نعم" : "لا"}</strong></p>
-              <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG")}</strong></p>
+              <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
               <p>إجمالي الإنفاق: <strong>{formatCrmMoney(erp.totalSpend)}</strong></p>
               <p>متوسط الفاتورة: <strong>{formatCrmMoney(erp.averageInvoice)}</strong></p>
               <p>القيمة مدى الحياة: <strong>{formatCrmMoney(erp.lifetimeValue)}</strong></p>
@@ -581,15 +601,15 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
               <p>الموظف المفضل: <strong>{erp.favoriteEmployee || "—"}</strong></p>
               <p>أكثر فرع زيارة: <strong>{erp.mostVisitedBranch || "—"}</strong></p>
               <p>آخر زيارة: <strong>{formatCrmDate(erp.lastVisitAt)}</strong></p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="font-black">فواتير مرآة</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
+            </div>
+          </section>
+          <section className="drvo-flow-section">
+            <div><h2 className="drvo-section-title mb-5">فواتير مرآة</h2></div>
+            <div className="space-y-3">
               {erpInvoices.length === 0 ? (
                 <EmptyState title="لا توجد فواتير" description="بعد مزامنة ERP ستظهر الفواتير هنا." />
               ) : erpInvoices.slice(0, 20).map((invoice) => (
-                <div key={invoice.invoiceMirrorId} className="rounded-xl border border-border px-3 py-2.5 text-sm">
+                <div key={invoice.invoiceMirrorId} className="border-t border-border/60 px-3 py-2.5 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong dir="ltr">{invoice.externalInvId}</strong>
                     <span>{formatCrmMoney(invoice.grandTotal)}</span>
@@ -599,8 +619,8 @@ export function CustomerProfilePanel({ customerId }: { customerId: string }) {
                   </p>
                 </div>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
       ) : null}
     </div>

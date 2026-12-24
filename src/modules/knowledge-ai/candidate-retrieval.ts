@@ -21,7 +21,7 @@ function factTokenMaterial(fact: ExtractedFact): string {
 }
 
 function itemTokenMaterial(item: KnowledgeItem): string {
-  return `${item.title} ${item.topicTitle ?? ""} ${item.topicKey ?? ""} ${item.content}`;
+  return `${item.title} ${(item.aliases ?? []).join(" ")} ${item.topicTitle ?? ""} ${item.topicKey ?? ""} ${item.content}`;
 }
 
 function scoreCandidate(fact: ExtractedFact, item: KnowledgeItem): number {

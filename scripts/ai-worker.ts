@@ -18,6 +18,10 @@ import { resumeDueHumanConversations } from "../src/modules/ai/bulk-resume-servi
 import { runReliabilityAudit } from "../src/modules/reliability/service";
 import { reportDataHealth } from "../src/modules/reliability/data-health";
 import { scanWhatsAppIncidentAlerts } from "../src/modules/reliability/whatsapp-alert-service";
+import {
+  deliverNextDisconnectAlert,
+  planDisconnectAlertNotifications,
+} from "../src/modules/reliability/whatsapp-disconnect-alert-service";
 import { scanPulseBatch } from "../src/modules/pulse/scanner";
 import { runPulseShadowBatch } from "../src/modules/pulse/shadow-worker";
 import { runNextResetCleanup,runNextRetentionCleanup } from "../src/modules/messaging/privacy-purge-service";
@@ -93,6 +97,9 @@ async function main(): Promise<void> {
     notificationBusy = true;
     try {
       await deliverNextEscalationNotification();
+      // WhatsApp disconnect paging shares this durable-queue tick;
+      // fail-open inside, never blocks escalation delivery.
+      await deliverNextDisconnectAlert();
     } catch (error) {
       console.error("[escalation-worker] tick_failed", {
         code: error instanceof Error ? error.name : "UNKNOWN",
@@ -163,6 +170,10 @@ async function main(): Promise<void> {
         if (!stoppingAudit && process.env.WHATSAPP_INCIDENT_ALERTS_ENABLED !== "false") {
           const result = await scanWhatsAppIncidentAlerts();
           if (result.unavailable) console.warn("[reliability] whatsapp_alert_scan_partial", result);
+          const planned = await planDisconnectAlertNotifications();
+          if (planned.planned || planned.suppressed) {
+            console.info("[reliability] disconnect_alerts_planned", planned);
+          }
         }
       } catch (error) {
         console.warn("[reliability] whatsapp_alert_scan_failed", { code: error instanceof Error ? error.name : "UNKNOWN" });

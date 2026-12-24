@@ -6,13 +6,6 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { knowledgeCategoryLabel } from "@/lib/ui/labels";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
@@ -275,7 +268,7 @@ export function KnowledgeCopilot() {
               key={`${turn.at}-${index}`}
               className={
                 turn.role === "user"
-                  ? "rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
+                  ? "border-t border-border/60 bg-surface px-4 py-3 text-sm"
                   : "rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm"
               }
             >
@@ -309,7 +302,7 @@ export function KnowledgeCopilot() {
 
       <form
         onSubmit={analyze}
-        className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6"
+        className="drvo-flow-section mx-auto max-w-3xl space-y-4"
       >
         <div>
           <p className="text-xs font-bold text-muted-foreground">ابدأ بحاجة جاهزة أو اكتب بطريقتك</p>
@@ -353,14 +346,14 @@ export function KnowledgeCopilot() {
       </form>
 
       {session?.summary ? (
-        <Card className="mx-auto max-w-3xl overflow-hidden">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg">فهمت المعلومات دي</CardTitle>
-            <CardDescription>
+        <section className="mx-auto max-w-3xl overflow-hidden">
+          <div className="pb-3">
+            <h2 className="text-lg">فهمت المعلومات دي</h2>
+            <p>
               راجع بسرعة قبل ما نعتمد أي تغيير.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </p>
+          </div>
+          <div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 ["جديدة", session.summary.create, "bg-success-soft text-success"],
@@ -368,7 +361,7 @@ export function KnowledgeCopilot() {
                 ["موجودة", session.summary.noop, "bg-secondary text-muted-foreground"],
                 ["مراجعة", session.summary.conflict, "bg-warning-soft text-warning"],
               ].map(([label, value, tone]) => (
-                <div key={String(label)} className="rounded-2xl border border-border bg-surface/40 p-3">
+                <div key={String(label)} className="border-t border-border/70 pt-3">
                   <div className={`inline-flex rounded-full px-2 py-1 text-[10px] font-bold ${tone}`}>
                     {label}
                   </div>
@@ -376,16 +369,16 @@ export function KnowledgeCopilot() {
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {proposals.length > 0 ? (
         <div className="mx-auto max-w-3xl space-y-4">
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+          <div className="border-t border-border/70 pt-5">
             <h3 className="text-sm font-bold">راجع المعلومات قبل الاعتماد</h3>
             <p className="mt-1 text-xs leading-6 text-muted-foreground">
-              كل معلومة تظهر مرة واحدة. افتح أي كارت لمراجعة محتواه والتغيير المقترح قبل الحفظ.
+              كل معلومة تظهر مرة واحدة. افتح أي معلومة لمراجعة محتواه والتغيير المقترح قبل الحفظ.
             </p>
             <div className="mt-5 space-y-3">
               {proposals.map((p) => {
@@ -399,8 +392,8 @@ export function KnowledgeCopilot() {
                       ? "border-warning/40"
                       : "border-border";
                 return (
-                  <details key={p.proposalId} className={`group rounded-2xl border bg-card ${tone}`}>
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl p-4 marker:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <details key={p.proposalId} className="group border-t border-border/70">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 marker:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                       <div className="min-w-0 flex-1">
                         <div className="mb-2 flex flex-wrap items-center gap-2">
                           <Badge variant={actionVariant(p.action)}>{actionLabel(p.action)}</Badge>
@@ -410,20 +403,20 @@ export function KnowledgeCopilot() {
                       </div>
                       <span aria-hidden="true" className="shrink-0 text-lg text-muted-foreground transition-transform group-open:rotate-180">⌄</span>
                     </summary>
-                    <div className="border-t border-border px-4 pb-4 pt-3">
+                    <div className="border-t border-border/60 pb-5 pt-4">
                       {p.action === "MERGE" || isConflict ? (
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="rounded-xl border border-border bg-surface p-3">
+                          <div className="border-s border-border/70 ps-3">
                             <p className="mb-2 text-xs font-bold text-muted-foreground">المعلومة الحالية</p>
                             <p className="whitespace-pre-wrap text-xs leading-6 text-foreground">{p.existingContent || "—"}</p>
                           </div>
-                          <div className="rounded-xl border border-border bg-surface p-3">
+                          <div className="border-s border-border/70 ps-3">
                             <p className="mb-2 text-xs font-bold text-muted-foreground">المعلومة المقترحة</p>
                             <p className="whitespace-pre-wrap text-xs leading-6 text-foreground">{p.proposedContent}</p>
                           </div>
                         </div>
                       ) : (
-                        <div className="rounded-xl border border-border bg-surface p-3">
+                        <div className="border-s border-border/70 ps-3">
                           <p className="mb-2 text-xs font-bold text-muted-foreground">
                             {isNoop ? "المعلومة الموجودة بالفعل" : "المحتوى اللي هيتضاف"}
                           </p>
@@ -464,7 +457,7 @@ export function KnowledgeCopilot() {
             </p>
           </div>
 
-          <div className="sticky bottom-20 z-10 rounded-2xl border border-border bg-card/95 p-3 shadow-md backdrop-blur md:bottom-4">
+          <div className="sticky bottom-20 z-10 rounded-3xl bg-card/95 p-3 shadow-md backdrop-blur md:bottom-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-bold">

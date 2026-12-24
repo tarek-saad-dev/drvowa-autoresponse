@@ -9,9 +9,12 @@ const logo = read("src/components/brand/brand-logo.tsx");
 
 describe("DRVO Brand V2 visual-only deployment invariants", () => {
   it("uses the approved theme palette with the current original logos", () => {
-    for (const hex of ["#0b0f14", "#151b23", "#f7f9fc", "#7bf36a"]) {
+    // Cinematic dark palette (film charcoal + neon robot green), dark by
+    // default via :root; light remains available through the toggle.
+    for (const hex of ["#070b09", "#101612", "#f2f5f0", "#4dff6a"]) {
       expect(styles.toLowerCase()).toContain(hex);
     }
+    expect(styles).toContain(':root,\nhtml[data-theme="dark"]');
     expect(logo).toContain("/brand/logo-on-dark.png");
     expect(logo).toContain("/brand/logo-on-light.png");
     expect(logo).toContain("/api/brand/assets/primary-dark");

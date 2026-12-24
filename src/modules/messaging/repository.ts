@@ -10,7 +10,12 @@ import {
   type TransactionClient,
 } from "@/lib/db";
 import { normalizeUuid } from "@/lib/ids/uuid";
-import { deriveAiReplyHealth, AI_REPLY_HEALTH_WINDOW_MS, AI_REPLY_STALL_MS } from "@/modules/ai/reply-health";
+import { deriveAiReplyHealth } from "@/modules/ai/reply-health";
+import {
+  INBOX_ANSWERED_SQL,
+  INBOX_HEALTH_JOINS,
+  NEEDS_REPLY_PREDICATE_SQL,
+} from "./inbox-review-sql";
 import type {
   ChannelConnection,
   Contact,
@@ -1149,72 +1154,18 @@ export async function getDashboardDailyActivity(params: {
   }
 }
 
-// Shared joins and predicates for the paginated review queue and its global count.
-// Match conversationStatus / deriveAiReplyHealth precedence. No writes.
-const INBOX_HEALTH_JOINS = `     LEFT JOIN TblConversationAiState ai
-       ON ai.BusinessID = c.BusinessID AND ai.ConversationID = c.ConversationID
-     LEFT JOIN TblChannelAiSetting s
-       ON s.BusinessID = c.BusinessID
-      AND s.ChannelConnectionID = c.ChannelConnectionID
-     OUTER APPLY (
-       SELECT TOP 1 m.MessageID, m.ContentType, m.ReceivedAtUtc, m.CreatedAtUtc
-       FROM TblMessage m
-       WHERE m.BusinessID = c.BusinessID
-         AND m.ConversationID = c.ConversationID
-         AND m.Direction = N'INBOUND' AND m.IsHistorical=0 AND EXISTS (SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=m.BusinessID AND cm.MessageID=m.MessageID)
-       ORDER BY m.CreatedAtUtc DESC
-     ) li
-     OUTER APPLY (
-       SELECT TOP 1 j.Status, j.LastErrorCode, j.NotBeforeUtc
-       FROM TblAiReplyJob j
-       WHERE j.BusinessID = c.BusinessID
-         AND j.ConversationID = c.ConversationID
-         AND j.TriggerMessageID = li.MessageID
-       ORDER BY j.CreatedAtUtc DESC
-     ) lj`;
-const INBOX_ANSWERED_SQL = `li.MessageID IS NOT NULL AND EXISTS (
-          SELECT 1
-          FROM TblMessage mo
-          WHERE mo.BusinessID = c.BusinessID
-            AND mo.ConversationID = c.ConversationID
-            AND mo.Direction = N'OUTBOUND' AND mo.IsHistorical=0 AND EXISTS (SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=mo.BusinessID AND cm.MessageID=mo.MessageID)
-            AND mo.CreatedAtUtc >= li.CreatedAtUtc
-            AND (mo.TextContent IS NULL OR mo.TextContent<>@otpMarker)
-        )`;
-const INBOX_OPEN_CASE = `EXISTS (SELECT 1 FROM dbo.TblHumanEscalation e
-  WHERE e.BusinessID=c.BusinessID AND e.ConversationID=c.ConversationID AND ${OPEN_ESCALATION_SQL})`;
-const INBOX_PHASE = `(SELECT TOP 1 e.FollowUpPhase FROM dbo.TblHumanEscalation e
-  WHERE e.BusinessID=c.BusinessID AND e.ConversationID=c.ConversationID AND ${OPEN_ESCALATION_SQL}
-  ORDER BY e.CreatedAtUtc DESC)`;
-const INBOX_REVIEW_SQL = `(
-  -- A new human-owned inbound takes precedence over the case phase.
-  (ai.Mode=N'HUMAN_PAUSED' AND c.LastInboundAtUtc>COALESCE(ai.LastHumanReplyAtUtc,'19000101')
-    AND c.LastInboundAtUtc>COALESCE(ai.PausedAtUtc,'19000101')
-    AND c.LastInboundAtUtc>COALESCE((SELECT MAX(e.LastHumanReplyAtUtc) FROM dbo.TblHumanEscalation e
-      WHERE e.BusinessID=c.BusinessID AND e.ConversationID=c.ConversationID AND ${OPEN_ESCALATION_SQL}), '19000101')
-    AND (c.IsArchived=0 OR ${INBOX_OPEN_CASE}))
-  OR (${INBOX_OPEN_CASE} AND COALESCE(${INBOX_PHASE},N'NEEDS_ATTENTION') NOT IN(N'IN_PROGRESS',N'WAITING_CUSTOMER'))
-  OR (c.IsArchived=0 AND NOT ${INBOX_OPEN_CASE} AND (
-    ai.Mode=N'SAFETY_PAUSED'
-    OR ((ai.Mode=N'AUTO' OR ai.Mode IS NULL)
-      AND s.AutoReplyEnabled=1 AND s.EnabledAtUtc IS NOT NULL
-      AND li.ReceivedAtUtc>=s.EnabledAtUtc
-      AND li.ReceivedAtUtc>=DATEADD(millisecond,-${AI_REPLY_HEALTH_WINDOW_MS},@reviewNow)
-      AND NOT (${INBOX_ANSWERED_SQL})
-      AND (lj.Status IS NULL
-        OR (lj.Status IN(N'FAILED',N'SKIPPED') AND UPPER(COALESCE(lj.LastErrorCode,N'')) NOT IN(N'AI_DISABLED',N'AI_DISABLED_BEFORE_SEND'))
-        OR (lj.Status IN(N'PENDING',N'PROCESSING')
-          AND li.ReceivedAtUtc<DATEADD(millisecond,-${AI_REPLY_STALL_MS},@reviewNow)
-          AND (lj.NotBeforeUtc IS NULL OR lj.NotBeforeUtc<DATEADD(millisecond,-${AI_REPLY_STALL_MS},@reviewNow)))))
-  ))
-)`;
+/**
+ * Canonical live "needs reply" count (see canonical-metrics definitions):
+ * Inbox review queue UNION Pulse signals needing a reply. The REVIEW list
+ * filter uses the identical predicate, so count and list always agree.
+ */
 export async function countReviewConversationsForBusiness(params: {businessId:string; now?:Date}): Promise<number> {
   const result = await query<{ReviewCount:number}>(`
     SELECT COUNT(1) AS ReviewCount FROM dbo.TblConversation c
     ${INBOX_HEALTH_JOINS}
     WHERE c.BusinessID = @businessId
       AND EXISTS (SELECT 1 FROM dbo.VwPrivacyVisibleConversation pv WHERE pv.BusinessID=c.BusinessID AND pv.ConversationID=c.ConversationID)
-      AND ${INBOX_REVIEW_SQL}`, [
+      AND ${NEEDS_REPLY_PREDICATE_SQL}`, [
       {name:"businessId",type:sql.UniqueIdentifier,value:params.businessId},
       {name:"reviewNow",type:sql.DateTime2,value:params.now ?? new Date()},
       {name:"otpMarker",type:sql.NVarChar(200),value:OTP_INBOX_MARKER},
@@ -1235,7 +1186,7 @@ export async function listConversationsForBusiness(params: {
   const search = params.search?.trim().slice(0, 96) ?? "";
   const filter = params.filter ?? "ALL";
   const now = new Date();
-  const filterSql = filter === "REVIEW" ? `AND ${INBOX_REVIEW_SQL}`
+  const filterSql = filter === "REVIEW" ? `AND ${NEEDS_REPLY_PREDICATE_SQL}`
     : filter === "ARCHIVED" ? "AND c.IsArchived=1"
     : filter === "PINNED" ? "AND c.IsPinned=1 AND c.IsArchived=0"
     : filter === "UNREAD"

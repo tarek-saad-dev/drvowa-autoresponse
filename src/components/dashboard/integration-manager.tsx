@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { AdvancedSection } from "@/components/ui/advanced-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -136,13 +137,19 @@ export function IntegrationManager({
     <div className="space-y-5">
       {error ? <Alert variant="error">{error}</Alert> : null}
 
-      <section className="rounded-[26px] border border-primary/20 bg-primary/[0.025] p-5 shadow-sm sm:p-6">
+      <section className="relative isolate overflow-hidden rounded-[2rem] border border-primary/30 bg-card/55 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-black text-primary">الربط السريع</p>
-            <h2 className="mt-1 text-xl font-black">Pairing Code</h2>
+            <h2 className="mt-1 font-display text-3xl font-black" dir="ltr">Pairing Code</h2>
             <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
-              ولّد كود مؤقت وحطه في صفحة DRVOWA داخل الـ ERP. النظامين هيتبادلوا المفاتيح ويعملوا الربط تلقائيًا من غير نقل API keys يدوي.
+              ولّد كود مؤقت وحطه في صفحة الربط داخل سيستم نشاطك. النظامين هيتبادلوا المفاتيح ويعملوا الربط تلقائيًا من غير نقل مفاتيح يدوي.
+            </p>
+            <p className="mt-3 text-xs font-bold text-muted-foreground">
+              حالة الربط الحالية:{" "}
+              <span className={integration?.status === "ACTIVE" ? "text-success" : "text-warning"}>
+                {integration?.status === "ACTIVE" ? "متصل" : "غير متصل"}
+              </span>
             </p>
           </div>
           <Button
@@ -155,33 +162,34 @@ export function IntegrationManager({
         </div>
 
         {pairingCode ? (
-          <div className="mt-5 rounded-2xl border border-primary/20 bg-card p-4">
+          <div className="mt-5 rounded-[1.5rem] border border-primary/40 bg-primary/[0.08] p-6 text-center shadow-[0_0_36px_color-mix(in_srgb,var(--primary)_20%,transparent)] backdrop-blur">
             <div className="text-[11px] font-black text-muted-foreground">
               الكود صالح لمدة 15 دقيقة ولمرة واحدة
             </div>
-            <div dir="ltr" className="mt-2 font-mono text-2xl font-black tracking-[0.16em] text-primary sm:text-3xl">
+            <div dir="ltr" className="drvo-data mt-3 select-all text-4xl font-black tracking-[0.18em] text-primary sm:text-5xl">
               {pairingCode}
             </div>
             {pairingExpiresAt ? (
               <div className="mt-2 text-[11px] text-muted-foreground">
-                ينتهي: {new Date(pairingExpiresAt).toLocaleTimeString("ar-EG", {
+                ينتهي: {new Date(pairingExpiresAt).toLocaleTimeString("ar-EG-u-nu-latn", {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
               </div>
             ) : null}
-            <div className="mt-4 rounded-xl bg-surface/60 px-3 py-2.5 text-xs leading-6 text-muted-foreground">
-              افتح في الـ ERP: <b>الإدارة ← Integrations ← DRVOWA</b>، والصق الكود ده واضغط ربط.
+            <div className="mt-4 rounded-2xl border border-border/50 bg-surface/40 px-4 py-3 text-xs leading-6 text-muted-foreground backdrop-blur">
+              افتح في سيستم نشاطك صفحة ربط درڤو، والصق الكود ده واضغط ربط.
             </div>
           </div>
         ) : null}
       </section>
 
-      <section className="rounded-[26px] border border-border bg-card p-5 shadow-sm sm:p-6">
+      <AdvancedSection warning="الربط اليدوي بالمفاتيح وقائمة الأدوات للمطور. الطريقة الآمنة لمعظم الأنشطة هي كود الربط السريع فوق — تغيير المفاتيح هنا ممكن يوقف الربط الحالي.">
+      <section className="rounded-[1.75rem] border border-border/60 bg-card/50 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-black text-primary">DRVO ERP Connector</p>
-            <h2 className="mt-1 text-xl font-black">اربط DRVOWA بالـ ERP</h2>
+            <h2 className="mt-1 font-display text-3xl font-black">اربط DRVOWA بالـ ERP</h2>
             <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
               الـ ERP يقدر يبعت Events ورسائل، وDRVOWA يقدر يقرأ بيانات وينفذ Actions من خلال Tools محددة.
             </p>
@@ -259,14 +267,14 @@ export function IntegrationManager({
           <p className="text-xs leading-6">
             المفتاح بيتعرض مرة واحدة فقط. حطه في <code>DRVOWA_INBOUND_API_KEY</code> داخل الـ ERP.
           </p>
-          <div dir="ltr" className="mt-3 overflow-x-auto rounded-xl bg-card p-3 text-xs font-mono">
+          <div dir="ltr" className="mt-3 overflow-x-auto rounded-2xl border border-border/50 bg-card/60 p-4 text-xs font-mono backdrop-blur">
             {inboundKey}
           </div>
         </Alert>
       ) : null}
 
       {integration ? (
-        <section className="rounded-[26px] border border-border bg-card p-5 shadow-sm sm:p-6">
+        <section className="rounded-[1.75rem] border border-border/60 bg-card/50 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-black">Capabilities</p>
@@ -281,7 +289,7 @@ export function IntegrationManager({
 
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {tools.length > 0 ? tools.map((tool) => (
-              <div key={tool.name} className="rounded-2xl border border-border bg-surface/40 p-4">
+              <div key={tool.name} className="rounded-[1.25rem] border border-border/50 bg-surface/40 p-4 backdrop-blur transition hover:border-primary/40">
                 <div className="flex items-center justify-between gap-2">
                   <code className="text-xs font-black">{tool.name}</code>
                   <span className={
@@ -310,6 +318,7 @@ export function IntegrationManager({
           </div>
         </section>
       ) : null}
+      </AdvancedSection>
     </div>
   );
 }

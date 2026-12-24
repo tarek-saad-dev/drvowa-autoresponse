@@ -7,7 +7,6 @@ import { formatCrmDate, readApiJson } from "@/components/dashboard/crm/labels";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
@@ -124,8 +123,8 @@ export function ErpSyncPanel() {
           requests += 1;
           setBatchProgress(
             "جاري مزامنة " + resourceLabel(resource) +
-            " — الدفعة " + requests.toLocaleString("ar-EG") +
-            " من " + MAX_REQUESTS_PER_CLICK.toLocaleString("ar-EG") +
+            " — الدفعة " + requests.toLocaleString("ar-EG-u-nu-latn") +
+            " من " + MAX_REQUESTS_PER_CLICK.toLocaleString("ar-EG-u-nu-latn") +
             " كحد أقصى. يتم حفظ مؤشر الاستكمال بعد كل دفعة.",
           );
           const response = await fetch("/api/crm/erp/sync", {
@@ -162,7 +161,7 @@ export function ErpSyncPanel() {
         if (stopRequested.current) break;
       }
       const totals = resources.map((name) =>
-        resourceLabel(name) + ": " + syncedTotals[name].toLocaleString("ar-EG"),
+        resourceLabel(name) + ": " + syncedTotals[name].toLocaleString("ar-EG-u-nu-latn"),
       ).join(" · ");
       if (completed.size === resources.length) {
         setNotice(
@@ -224,10 +223,16 @@ export function ErpSyncPanel() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-black text-primary">CRM</p>
-          <h1 className="mt-1 text-3xl font-black tracking-[-0.035em]">مزامنة ERP</h1>
+          <h1 className="drvo-hero-title mt-2">مزامنة ERP</h1>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
-            راقب اتصال DRVO ERP وشغّل مزامنة يدوية للعملاء والفواتير والكتالوج.
+            راقب اتصال درڤو ERP وشغّل مزامنة يدوية للعملاء والفواتير والكتالوج.
           </p>
+          {status ? (
+            <p className={"mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold backdrop-blur " + (status.connected ? "border-success/30 bg-success-soft/60 text-success" : "border-warning/30 bg-warning-soft/50 text-warning")}>
+              <span aria-hidden="true" className={"h-1.5 w-1.5 rounded-full " + (status.connected ? "animate-pulse bg-success shadow-[0_0_8px_var(--success)] motion-reduce:animate-none" : "bg-warning")} />
+              {status.connected ? "ERP متصل" : "ERP غير متصل"}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={loading || busy} onClick={() => void load()}>
@@ -251,11 +256,11 @@ export function ErpSyncPanel() {
       {batchProgress ? <Alert variant="warning">{batchProgress}</Alert> : null}
       {notice ? <Alert variant={notice.startsWith("اكتملت") ? "success" : "warning"}>{notice}</Alert> : null}
       {probe ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-black">نتيجة فحص Cashier المباشر — بدون نسخ بيانات</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
+        <section>
+          <div>
+            <h2 className="font-black">نتيجة فحص Cashier المباشر — بدون نسخ بيانات</h2>
+          </div>
+          <div className="space-y-3">
             <Alert variant={probe.allToolsReachable && probe.anySourceRows ? "success" : "warning"}>
               {!probe.connected
                 ? "التكامل ظاهر Active، لكن تعذّر الوصول لمصدر Cashier باستخدام بيانات الربط الحالية."
@@ -267,7 +272,7 @@ export function ErpSyncPanel() {
             </Alert>
             <div className="grid gap-2 sm:grid-cols-3">
               {probe.resources.map((item) => (
-                <div key={item.resource} className="rounded-xl border border-border p-3 text-sm">
+                <div key={item.resource} className="border-t border-border/60 p-3 text-sm">
                   <strong>{resourceLabel(item.resource)}</strong>
                   <p className="mt-2 text-muted-foreground">
                     {item.ok ? "وصول ناجح" : "فشل الاتصال/الأداة"}
@@ -281,8 +286,8 @@ export function ErpSyncPanel() {
             <p className="text-xs text-muted-foreground">
               كل أداة بتقرأ صفحة محدودة بحد أقصى سجل واحد. الأعداد هنا ليست إجمالي بيانات Cashier، ومفيش بيانات عملاء أو فواتير اتعرضت من المصدر.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {loading ? (
@@ -299,14 +304,14 @@ export function ErpSyncPanel() {
         />
       ) : (
         <>
-          <Card>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle className="font-black">حالة الاتصال</CardTitle>
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-black">حالة الاتصال</h2>
               <Badge variant={status.connected ? "success" : "warning"}>
                 {status.connected ? "متصل" : "غير متصل"}
               </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            </div>
+            <div className="space-y-3 text-sm">
               <p>حالة التكامل: <strong>{status.integrationStatus || "—"}</strong></p>
               <div className="flex flex-wrap gap-2">
                 <Badge variant={status.availableTools.customers ? "success" : "muted"}>عملاء</Badge>
@@ -315,20 +320,20 @@ export function ErpSyncPanel() {
               </div>
               {!status.connected ? (
                 <p className="text-xs leading-6 text-muted-foreground">
-                  اربط DRVO ERP أولاً من صفحة التكاملات قبل تشغيل المزامنة.{" "}
+                  اربط درڤو ERP أولاً من صفحة التكاملات قبل تشغيل المزامنة.{" "}
                   <Link href="/dashboard/integrations" className="font-bold text-primary hover:underline">
                     التكاملات
                   </Link>
                 </p>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-black">الداتا الموجودة فعليًا في CRM</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <section>
+            <div>
+              <h2 className="font-black">الداتا الموجودة فعليًا في CRM</h2>
+            </div>
+            <div className="space-y-3">
               {status.mirrorCounts ? (
                 <>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -340,15 +345,15 @@ export function ErpSyncPanel() {
                       { label: "خدمات الكتالوج", value: status.mirrorCounts.catalogServices },
                       { label: "فواتير بلا عميل مربوط", value: status.mirrorCounts.unlinkedInvoices },
                     ].map((item) => (
-                      <div key={item.label} className="rounded-xl border border-border p-3">
+                      <div key={item.label} className="border-t border-border/60 p-3">
                         <p className="text-xs text-muted-foreground">{item.label}</p>
-                        <p className="mt-1 text-lg font-bold">{item.value.toLocaleString("ar-EG")}</p>
+                        <p className="mt-1 text-lg font-bold">{item.value.toLocaleString("ar-EG-u-nu-latn")}</p>
                       </div>
                     ))}
                   </div>
                   {status.mirrorCounts.erpCustomersWithoutPhone > 0 ? (
                     <Alert variant="warning">
-                      فيه {status.mirrorCounts.erpCustomersWithoutPhone.toLocaleString("ar-EG")} عميل من Cashier بدون رقم هاتف صالح محفوظ. العملاء دول لسه موجودين في CRM بمعرّف ERP، لكن مش ممكن إرسال واتساب ليهم إلا بعد تصحيح الرقم وموافقة التسويق.
+                      فيه {status.mirrorCounts.erpCustomersWithoutPhone.toLocaleString("ar-EG-u-nu-latn")} عميل من Cashier بدون رقم هاتف صالح محفوظ. العملاء دول لسه موجودين في CRM بمعرّف ERP، لكن مش ممكن إرسال واتساب ليهم إلا بعد تصحيح الرقم وموافقة التسويق.
                     </Alert>
                   ) : null}
                   {status.mirrorCounts.validInvoices === 0 ? (
@@ -358,21 +363,21 @@ export function ErpSyncPanel() {
                   ) : null}
                   {status.mirrorCounts.unlinkedInvoices > 0 ? (
                     <Alert variant="warning">
-                      فيه {status.mirrorCounts.unlinkedInvoices.toLocaleString("ar-EG")} فاتورة غير مربوطة بعميل CRM. الفواتير دي مش هتظهر في جمهور العملاء لحد ما يتصلح الربط.
+                      فيه {status.mirrorCounts.unlinkedInvoices.toLocaleString("ar-EG-u-nu-latn")} فاتورة غير مربوطة بعميل CRM. الفواتير دي مش هتظهر في جمهور العملاء لحد ما يتصلح الربط.
                     </Alert>
                   ) : null}
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">إحصاءات نسخة ERP غير متاحة.</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-black">موارد المزامنة</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <section>
+            <div>
+              <h2 className="font-black">موارد المزامنة</h2>
+            </div>
+            <div>
               {status.resources.length === 0 ? (
                 <EmptyState
                   title="لا يوجد سجل مزامنة بعد"
@@ -381,7 +386,7 @@ export function ErpSyncPanel() {
               ) : (
                 <div className="space-y-3">
                   {status.resources.map((resource) => (
-                    <div key={resource.syncStateId} className="rounded-xl border border-border px-4 py-3 text-sm">
+                    <div key={resource.syncStateId} className="border-t border-border/60 px-4 py-3 text-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <strong>{resourceLabel(resource.resource)}</strong>
                         <Badge variant={resource.status === "ERROR" || resource.status === "PARTIAL" ? "warning" : resource.status === "SUCCESS" ? "success" : "muted"}>
@@ -404,8 +409,8 @@ export function ErpSyncPanel() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </>
       )}
     </div>

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { HumanOwnedChat, HumanOwnershipSnapshot } from "@/modules/ai/human-ownership";
 import { TeamChatDrawer } from "./team-chat-drawer";
+import { AppIcon } from "@/components/ui/app-icon";
+import { contactDisplay, maskPhone } from "@/lib/ui/format";
 
 type InboxTeamRow = {
   conversationId: string;
@@ -56,7 +58,7 @@ export function LiveOwnership({
         .filter(item => item.aiMode === "HUMAN_PAUSED")
         .map(item => ({
           conversationId: item.conversationId,
-          name: item.contactDisplayName?.trim() || item.contactPhoneNormalized || "عميل",
+          name: contactDisplay(item.contactDisplayName, item.contactPhoneNormalized).title,
           waitingForTeam: Boolean(item.awaitingHumanReply),
           lastInboundAtUtc: null,
         }))
@@ -108,50 +110,50 @@ export function LiveOwnership({
   const inboxHref = "/dashboard/inbox?filter=HUMAN";
 
   return (
-    <section aria-label="المحادثات مع الفريق" className="min-w-0 overflow-hidden rounded-[24px] border border-border bg-card shadow-sm" dir="rtl">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
+    <section aria-label="المحادثات مع الفريق" className="drvo-flow-section min-w-0" dir="rtl">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">◉</span>
             <div>
-              <h2 className="font-display text-base font-bold sm:text-lg">المحادثات مع الفريق</h2>
-              <p className="mt-1 text-xs text-muted-foreground">شوف الشات ورد، وبعد الحل رجّعه للموظف الذكي من هنا.</p>
+              <h2 className="drvo-section-title">المحادثات مع الفريق</h2>
+              <p className="mt-1.5 text-[13px] leading-6 text-muted-foreground">شوف الشات ورد، وبعد الحل رجّعه للموظف الذكي من هنا.</p>
             </div>
           </div>
         </div>
-        <Link href={inboxHref} className="inline-flex min-h-9 items-center rounded-xl px-3 text-xs font-bold text-primary hover:bg-primary/10">
-          صندوق المحادثات ↗
+        <Link href={inboxHref} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-black text-primary hover:bg-primary/10">
+          صندوق المحادثات
+          <AppIcon name="arrow-up-left" className="h-3.5 w-3.5" />
         </Link>
       </header>
 
       {snapshot === null ? (
-        <p className="p-5 text-xs text-muted-foreground">حالة محادثات الفريق غير متاحة حاليًا. الأرقام مش هتتصفّر لمجرد تعذّر التحميل.</p>
+        <p className="py-4 text-sm text-muted-foreground">حالة محادثات الفريق غير متاحة حاليًا. الأرقام مش هتتصفّر لمجرد تعذّر التحميل.</p>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 px-4 pt-4 sm:grid-cols-3 sm:px-5">
-            <div className="rounded-2xl border border-border bg-surface px-3 py-3 sm:px-4">
-              <p className="text-[11px] font-semibold text-muted-foreground">مع الفريق</p>
-              <p className="mt-2 text-2xl font-bold tabular-nums">{snapshot.withTeam.toLocaleString("ar-EG")}</p>
+          <div className="grid grid-cols-3 gap-y-4 [&>*+*]:border-s [&>*+*]:border-border/60">
+            <div className="min-w-0 px-4 first:ps-0">
+              <p className="text-xs font-bold text-muted-foreground">مع الفريق</p>
+              <p className="drvo-stat-value mt-1.5">{snapshot.withTeam.toLocaleString("ar-EG-u-nu-latn")}</p>
             </div>
-            <div className={"rounded-2xl border px-3 py-3 sm:px-4 " +
-              (snapshot.awaitingTeamReply ? "border-warning/35 bg-warning-soft" : "border-border bg-surface")}>
-              <p className={"text-[11px] font-semibold " + (snapshot.awaitingTeamReply ? "text-warning" : "text-muted-foreground")}>مستنيين رد الفريق</p>
-              <p className={"mt-2 text-2xl font-bold tabular-nums " + (snapshot.awaitingTeamReply ? "text-warning" : "")}>
-                {snapshot.awaitingTeamReply.toLocaleString("ar-EG")}
+            <div className="min-w-0 px-4">
+              <p className={"text-xs font-bold " + (snapshot.awaitingTeamReply ? "text-warning" : "text-muted-foreground")}>مستنيين رد الفريق</p>
+              <p className={"drvo-stat-value mt-1.5 " + (snapshot.awaitingTeamReply ? "text-warning" : "")}>
+                {snapshot.awaitingTeamReply.toLocaleString("ar-EG-u-nu-latn")}
               </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">من اللي مع الفريق حاليًا</p>
             </div>
-            <div className="col-span-2 rounded-2xl border border-border bg-surface px-3 py-3 sm:col-span-1 sm:px-4">
-              <p className="text-[11px] font-semibold text-muted-foreground">متابعة جارية</p>
-              <p className="mt-2 text-2xl font-bold tabular-nums">{snapshot.waitingCustomer.toLocaleString("ar-EG")}</p>
+            <div className="min-w-0 px-4">
+              <p className="text-xs font-bold text-muted-foreground">متابعة جارية</p>
+              <p className="drvo-stat-value mt-1.5">{snapshot.waitingCustomer.toLocaleString("ar-EG-u-nu-latn")}</p>
             </div>
           </div>
-          <div className="px-4 pb-4 pt-5 sm:px-5 sm:pb-5">
+          <div className="pt-7">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold">{expanded ? "كل المحادثات مع الفريق" : "محادثات محتاجة متابعة"}</h3>
               {snapshot.withTeam > 4 ? (
                 <button type="button" aria-expanded={expanded} onClick={toggleExpanded}
                   className="min-h-9 rounded-xl px-2 text-xs font-bold text-primary hover:bg-primary/10">
-                  {expanded ? "عرض أقل" : "عرض الكل (" + snapshot.withTeam.toLocaleString("ar-EG") + ")"}
+                  {expanded ? "عرض أقل" : "عرض الكل (" + snapshot.withTeam.toLocaleString("ar-EG-u-nu-latn") + ")"}
                 </button>
               ) : null}
             </div>
@@ -159,41 +161,43 @@ export function LiveOwnership({
               <div className="mb-3">
                 <input type="search" value={search} onChange={event => setSearch(event.target.value)}
                   aria-label="ابحث في محادثات الفريق" placeholder="ابحث باسم العميل..."
-                  className="min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" />
+                  className="min-h-12 w-full rounded-full bg-card px-5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" />
               </div>
             ) : null}
             {loadingAll ? <p role="status" className="mb-2 text-xs text-muted-foreground">بنحمّل باقي المحادثات...</p> : null}
             {allError ? <p role="alert" className="mb-2 text-xs text-warning">{allError}</p> : null}
             {snapshot.withTeam === 0 ? (
-              <div className="rounded-xl bg-success-soft/40 px-4 py-6 text-center">
+              <div className="py-4">
                 <p className="text-sm font-bold">مفيش شاتات مسلّمة للفريق حاليًا</p>
-                <p className="mt-1 text-xs text-muted-foreground">الموظف الذكي متابع المحادثات اللي اتسلّمت له.</p>
+                <p className="mt-1 text-[13px] text-muted-foreground">الموظف الذكي متابع المحادثات اللي اتسلّمت له.</p>
               </div>
             ) : filtered.length === 0 ? (
               <p className="py-4 text-xs text-muted-foreground">{search ? "مفيش نتائج للبحث." : "مفيش محادثات في المعاينة."}</p>
             ) : (
-              <div className={"space-y-2 " + (expanded ? "max-h-[360px] overflow-y-auto pe-1" : "")}>
+              <div className={"divide-y divide-border/60 " + (expanded ? "max-h-[360px] overflow-y-auto pe-1" : "")}>
                 {filtered.map(chat => (
                   <button key={chat.conversationId} type="button" onClick={() => setActiveChat(chat)}
                     aria-label={"افتح محادثة " + chat.name}
-                    className="group flex w-full min-w-0 items-center gap-3 rounded-2xl border border-border/80 bg-background/50 px-3 py-3 text-right transition-colors hover:border-primary/40 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    className="group flex w-full min-w-0 items-center gap-3 py-3.5 text-right transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                     <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                      {chat.name.trim().charAt(0).toUpperCase() || "؟"}
+                      {/\p{L}/u.test(chat.name.trim()) ? chat.name.trim().charAt(0).toUpperCase() : "؟"}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span dir="auto" className="block truncate text-sm font-semibold">{chat.name}</span>
+                      <span dir="auto" className="block truncate text-sm font-bold">{/^[+\d][\d\s-]{6,}$/.test(chat.name.trim()) ? "عميل" : chat.name}</span>
+                      {/^[+\d][\d\s-]{6,}$/.test(chat.name.trim()) ? <bdi dir="ltr" className="mt-0.5 block text-[11px] text-muted-foreground">{maskPhone(chat.name)}</bdi> : null}
                       <span className={"mt-1 block text-[11px] " + (chat.waitingForTeam ? "text-warning" : "text-muted-foreground")}>
                         {chat.waitingForTeam ? "محتاج رد من الفريق" : "جاري التعامل · لسه مع الفريق"}
                       </span>
                     </span>
-                    <span aria-hidden="true" className="shrink-0 text-lg text-primary">↗</span>
+                    <AppIcon name="arrow-up-left" className="h-4 w-4 shrink-0 text-primary" />
                   </button>
                 ))}
               </div>
             )}
             {expanded && hasMore ? (
-              <Link href={inboxHref} className="mt-3 block text-center text-xs font-bold text-primary hover:underline">
-                اعرض باقي المحادثات في صندوق الوارد ↗
+              <Link href={inboxHref} className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-xs font-black text-primary hover:underline">
+                اعرض باقي المحادثات في صندوق الوارد
+                <AppIcon name="arrow-up-left" className="h-3.5 w-3.5" />
               </Link>
             ) : null}
             <p className="mt-3 text-[11px] leading-5 text-muted-foreground">

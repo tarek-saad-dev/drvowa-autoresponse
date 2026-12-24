@@ -10,7 +10,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-2xl border border-border bg-card text-card-foreground shadow-sm",
+        "min-w-0 rounded-3xl bg-card text-card-foreground",
         className,
       )}
       {...props}
@@ -26,7 +26,7 @@ export function CardHeader({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn("min-w-0 border-b border-border px-5 py-4", className)} {...props}>
+    <div className={cn("min-w-0 px-5 pt-5 pb-1 sm:px-6 sm:pt-6", className)} {...props}>
       {children}
     </div>
   );
@@ -39,7 +39,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement> & { children: ReactNode }) {
   return (
     <h3
-      className={cn("text-base font-bold leading-6 tracking-tight", className)}
+      className={cn("font-display text-lg font-extrabold leading-7", className)}
       {...props}
     >
       {children}
@@ -65,7 +65,7 @@ export function CardContent({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn("px-5 py-4", className)} {...props}>
+    <div className={cn("px-5 py-4 sm:px-6 sm:py-5", className)} {...props}>
       {children}
     </div>
   );

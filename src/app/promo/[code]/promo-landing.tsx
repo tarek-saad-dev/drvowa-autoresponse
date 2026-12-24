@@ -47,7 +47,7 @@ export function PromoLanding({code,kind,value,partnerName,planCode,billingInterv
        <div className={styles.offerMeta}>
          <span>✓ خصم على أول اشتراك مدفوع</span>
          <span>✓ دفع بعد تجهيز نشاطك</span>
-         {expiresAtUtc?<span>✓ صالح حتى {new Date(expiresAtUtc).toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"})}</span>:null}
+         {expiresAtUtc?<span>✓ صالح حتى {new Date(expiresAtUtc).toLocaleDateString("ar-EG-u-nu-latn",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"})}</span>:null}
          {remaining!==null?<span>✓ متاح لـ {remaining.toLocaleString("en-US")} طلب جديد</span>:null}
        </div>
      </div>

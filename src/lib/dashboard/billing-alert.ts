@@ -19,11 +19,11 @@ type BillingInput = {
 
 function formatDate(date: Date, timezone: string): string {
   try {
-    return new Intl.DateTimeFormat("ar-EG", {
+    return new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
       timeZone: timezone, day: "numeric", month: "long", year: "numeric",
     }).format(date);
   } catch {
-    return new Intl.DateTimeFormat("ar-EG", {
+    return new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
       timeZone: "Africa/Cairo", day: "numeric", month: "long", year: "numeric",
     }).format(date);
   }

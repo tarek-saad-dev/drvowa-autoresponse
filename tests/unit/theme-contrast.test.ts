@@ -24,12 +24,15 @@ function tokens(block: string): Record<string, string> {
   );
 }
 
-const light = tokens(stylesheet.slice(
-  stylesheet.indexOf(":root,"),
-  stylesheet.indexOf('html[data-theme="dark"]'),
-));
+// Cinematic dark is the default (:root + [data-theme="dark"]); light is
+// the override block after it. Slice each real block so both palettes are
+// asserted as shipped, not merged.
 const dark = tokens(stylesheet.slice(
-  stylesheet.indexOf('html[data-theme="dark"]'),
+  stylesheet.indexOf(":root,"),
+  stylesheet.indexOf('html[data-theme="light"]'),
+));
+const light = tokens(stylesheet.slice(
+  stylesheet.indexOf('html[data-theme="light"]'),
   stylesheet.indexOf("@theme inline"),
 ));
 

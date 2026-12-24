@@ -13,9 +13,10 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { EmptyState } from "@/components/ui/empty-state";
+import { BrandImage } from "@/components/ui/brand-image";
+import { maskPhone } from "@/lib/ui/format";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -81,13 +82,13 @@ function CustomerDialog({
   if (!open) return null;
 
   return (
-    <div className="ui-backdrop-enter fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center" dir="rtl">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 sm:items-center" dir="rtl">
       <button type="button" className="absolute inset-0" aria-label="إغلاق" onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="crm-customer-dialog-title"
-        className="ui-modal-enter relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-md sm:p-6"
+        className="relative z-10 w-full max-w-lg rounded-[28px] bg-card p-6 shadow-md sm:p-7"
       >
         <h2 id="crm-customer-dialog-title" className="text-lg font-black">
           {title}
@@ -362,33 +363,45 @@ export function CustomersPanel() {
   }
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black text-primary">CRM</p>
-          <h1 className="mt-1 text-3xl font-black tracking-[-0.035em]">العملاء</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
-            ابحث وصنّف عملاءك، وعدّل بياناتهم، وافتح ملف كل عميل للمتابعة.
-          </p>
+    <div className="mx-auto w-full max-w-[1080px] space-y-8" dir="rtl">
+      <div className="relative overflow-hidden rounded-[28px] border border-border/60">
+        <BrandImage name="welcomeHandshake" className="absolute inset-0 h-full w-full opacity-45 [border-radius:0]" imgClassName="object-[center_32%]" />
+        <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: "linear-gradient(270deg, color-mix(in srgb, var(--background) 88%, transparent), color-mix(in srgb, var(--background) 45%, transparent) 58%, color-mix(in srgb, var(--background) 72%, transparent))" }} />
+        <div className="relative flex flex-wrap items-end justify-between gap-4 p-6 sm:p-8">
+          <div className="min-w-0">
+            <p className="drvo-eyebrow">عملاؤك</p>
+            <h1 className="drvo-hero-title mt-2">العملاء</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
+              ابحث وصنّف عملاءك، وعدّل بياناتهم، وافتح ملف كل عميل للمتابعة.
+            </p>
+            <p className="mt-4 flex items-end gap-2">
+              <span className="drvo-big-number text-primary">{total.toLocaleString("ar-EG-u-nu-latn")}</span>
+              <span className="pb-1 text-xs font-bold text-muted-foreground">عميل محفوظ</span>
+            </p>
+          </div>
+          <Button type="button" onClick={() => { setFormError(null); setCreateOpen(true); }}>
+            + عميل جديد
+          </Button>
         </div>
-        <Button type="button" onClick={() => { setFormError(null); setCreateOpen(true); }}>
-          + عميل جديد
-        </Button>
       </div>
 
-      <Card>
-        <CardHeader className="space-y-4">
-          <CardTitle className="text-base font-black">بحث وتصفية</CardTitle>
+      <section aria-label="بحث وتصفية العملاء" className="space-y-4">
           <form onSubmit={onSearchSubmit} className="grid gap-3 lg:grid-cols-[1fr_auto]">
             <Input
               value={q}
               onChange={(event) => setQ(event.target.value)}
               placeholder="ابحث بالاسم أو الهاتف أو البريد…"
+              className="h-13 rounded-full border-border/60 bg-card/60 px-5 backdrop-blur focus-visible:border-primary/50"
               aria-label="بحث العملاء"
             />
             <Button type="submit" variant="secondary">بحث</Button>
           </form>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between border-t border-border/60 py-2 text-sm font-bold text-muted-foreground transition hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <span>فلاتر وفرز</span>
+              <span aria-hidden className="text-xs transition group-open:rotate-180">▾</span>
+            </summary>
+          <div className="mt-3 grid gap-3 [&>*]:min-w-0 sm:grid-cols-2 xl:grid-cols-3">
             <div>
               <Label htmlFor="crm-filter-status">الحالة</Label>
               <Select
@@ -486,46 +499,75 @@ export function CustomersPanel() {
               </Select>
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
+          </details>
+        <div className="pt-2">
           {error ? <Alert variant="error" className="mb-4">{error}</Alert> : null}
           {loading ? (
             <DrvoLoading variant="inline" label="جاري تحميل العملاء…" />
           ) : items.length === 0 ? (
+            (q.trim() || status || source || tagId || assignedUserId || lastInteractionFrom || lastInteractionTo) ? (
             <EmptyState
-              title="لا يوجد عملاء مطابقون"
-              description="جرّب تعديل البحث أو الفلاتر، أو أضف عميلاً يدوياً."
+              image="employeeNightShift"
+              title="مفيش عملاء مطابقين للبحث أو الفلاتر"
+              description="جرّب مسح الفلاتر لعرض كل العملاء، أو أضف عميلاً يدوياً."
               action={
-                <Button type="button" onClick={() => setCreateOpen(true)}>
-                  إضافة عميل
-                </Button>
+                <span className="flex flex-wrap items-center justify-center gap-2">
+                  <Button type="button" onClick={() => {
+                    setQ(""); setDebouncedQ(""); setStatus(""); setSource("");
+                    setTagId(""); setAssignedUserId("");
+                    setLastInteractionFrom(""); setLastInteractionTo("");
+                  }}>
+                    مسح الفلاتر
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setCreateOpen(true)}>
+                    إضافة عميل
+                  </Button>
+                </span>
               }
             />
+            ) : (
+            <EmptyState
+              image="employeeFirstDay"
+              title="لسه مفيش عملاء محفوظين هنا"
+              description="محادثات واتساب موجودة في «المحادثات» حتى لو العميل مش محفوظ هنا. حفظ العميل في القائمة دي خطوة منفصلة تقدر تعملها يدويًا وقت ما تحب."
+              action={
+                <span className="flex flex-wrap items-center justify-center gap-2">
+                  <Link href="/dashboard/inbox" className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 py-2 text-sm font-black text-primary-foreground transition hover:bg-primary-hover">
+                    فتح المحادثات
+                  </Link>
+                  <Button type="button" variant="outline" onClick={() => setCreateOpen(true)}>
+                    إضافة عميل يدويًا
+                  </Button>
+                </span>
+              }
+            />
+            )
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-start text-xs text-muted-foreground">
-                    <th className="px-2 py-3 font-bold">العميل</th>
-                    <th className="px-2 py-3 font-bold">الحالة</th>
-                    <th className="px-2 py-3 font-bold">المصدر</th>
-                    <th className="px-2 py-3 font-bold">المسؤول</th>
-                    <th className="px-2 py-3 font-bold">آخر تفاعل</th>
-                    <th className="px-2 py-3 font-bold">إجراءات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((customer) => (
-                    <tr key={customer.customerId} className="border-b border-border/70 align-top">
-                      <td className="px-2 py-3">
-                        <Link
-                          href={`/dashboard/contacts/${customer.customerId}`}
-                          className="font-bold text-foreground hover:text-primary"
-                        >
-                          {customer.fullName}
-                        </Link>
-                        <p className="mt-1 text-xs text-muted-foreground" dir="ltr">
-                          {customer.primaryPhoneNormalized || "بدون رقم"}
+            <div>
+              <ul className="divide-y divide-border/45">
+                {items.map((customer) => (
+                  <li key={customer.customerId} className="group -mx-3 grid min-w-0 gap-x-4 gap-y-3 rounded-3xl px-3 py-5 transition-colors hover:bg-card/60 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                    <div className="flex min-w-0 items-start gap-3.5">
+                      <span aria-hidden="true" className={"grid h-12 w-12 shrink-0 place-items-center rounded-full font-display text-lg font-black ring-1 " + (customer.status === "ACTIVE" ? "bg-primary/12 text-primary ring-primary/30" : "bg-surface text-muted-foreground ring-border/70")}>
+                        {Array.from(customer.fullName.trim())[0] ?? "؟"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/dashboard/contacts/${customer.customerId}`}
+                            className="text-[17px] font-black text-foreground transition-colors hover:text-primary"
+                          >
+                            {customer.fullName}
+                          </Link>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
+                            <span aria-hidden="true" className={"h-1.5 w-1.5 rounded-full " + (customer.status === "ACTIVE" ? "bg-success shadow-[0_0_8px_var(--success)]" : "bg-muted-foreground")} />
+                            {CRM_STATUS_LABELS[customer.status]}
+                          </span>
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                          {customer.primaryPhoneNormalized ? <bdi dir="ltr">{maskPhone(customer.primaryPhoneNormalized)}</bdi> : <span>بدون رقم</span>}
+                          <span aria-hidden="true">·</span><span>{CRM_SOURCE_LABELS[customer.source]}</span>
+                          {customer.assignedUserName ? <><span aria-hidden="true">·</span><span>المسؤول: {customer.assignedUserName}</span></> : null}
                         </p>
                         {customer.tags?.length ? (
                           <div className="mt-2 flex flex-wrap gap-1">
@@ -534,55 +576,44 @@ export function CustomersPanel() {
                             ))}
                           </div>
                         ) : null}
-                      </td>
-                      <td className="px-2 py-3">
-                        <Badge variant={customer.status === "ACTIVE" ? "success" : "muted"}>
-                          {CRM_STATUS_LABELS[customer.status]}
-                        </Badge>
-                      </td>
-                      <td className="px-2 py-3 text-muted-foreground">
-                        {CRM_SOURCE_LABELS[customer.source]}
-                      </td>
-                      <td className="px-2 py-3 text-muted-foreground">
-                        {customer.assignedUserName || "—"}
-                      </td>
-                      <td className="px-2 py-3 text-muted-foreground">
-                        {formatCrmDate(customer.lastInteractionAtUtc)}
-                      </td>
-                      <td className="px-2 py-3">
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => router.push(`/dashboard/contacts/${customer.customerId}`)}
-                          >
-                            فتح
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setFormError(null);
-                              setEditTarget(customer);
-                            }}
-                          >
-                            تعديل
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 md:flex-col md:items-end">
+                      <p className="text-xs text-muted-foreground md:text-end">
+                        <span className="block text-[10px] font-bold">آخر تفاعل</span>
+                        <span className="mt-0.5 block text-sm font-extrabold text-foreground">{formatCrmDate(customer.lastInteractionAtUtc)}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => router.push(`/dashboard/contacts/${customer.customerId}`)}
+                      >
+                        فتح
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setFormError(null);
+                          setEditTarget(customer);
+                        }}
+                      >
+                        تعديل
+                      </Button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
             <span>
-              {total.toLocaleString("ar-EG")} عميل · صفحة {page.toLocaleString("ar-EG")} من{" "}
-              {totalPages.toLocaleString("ar-EG")}
+              {total.toLocaleString("ar-EG-u-nu-latn")} عميل · صفحة {page.toLocaleString("ar-EG-u-nu-latn")} من{" "}
+              {totalPages.toLocaleString("ar-EG-u-nu-latn")}
             </span>
             <div className="flex gap-2">
               <Button
@@ -605,8 +636,8 @@ export function CustomersPanel() {
               </Button>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <CustomerDialog
         open={createOpen}

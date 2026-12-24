@@ -3,17 +3,39 @@ import { z } from "zod";
 import { ALL_KNOWLEDGE_CATEGORIES } from "@/constants/knowledge";
 
 /**
- * Workspace Snapshot v1 — portable JSON of everything the model has learned
+ * Workspace Snapshot — portable JSON of everything the model has learned
  * for one business workspace, so the owner can download it, wipe/recreate
  * the workspace, and upload it back.
+ *
+ * v2 (current export): knowledge items carry their Milestone 2 validity
+ * fields — status / version / supersedes / validFromUtc / validToUtc /
+ * reviewAtUtc / aliases — so a restore no longer resurrects expired or
+ * superseded knowledge as fresh ACTIVE v1 rows. `supersedes` is a
+ * portable reference (base name + category + title + version), never a
+ * raw KnowledgeItemID: IDs are regenerated on import and the link is
+ * re-resolved against the imported/existing items.
+ * v1 files (pre-validity exports) still import: parse upgrades them with
+ * the exact defaults the old import produced in the DB (ACTIVE, version
+ * 1, no window, no aliases, no supersedes link).
  *
  * Never contains credentials: no tokens, passwords, API keys, WhatsApp
  * session material, or verification hashes. Integration config is exported
  * only after secret-key sanitization (see service.ts).
+ *
+ * Conversation memory (M1 TblConversationMemory summaries/slots) and
+ * customer fact memory (M4 TblCustomerFact + extraction watermark) are
+ * derived per-customer data and are deliberately NOT exported: the strict
+ * schema has no memory/customer-fact field, so an import can never
+ * resurrect them. They are rebuilt lazily from new conversations after a
+ * restore. Knowledge-gap events/drafts (M5 TblKnowledgeGapEvent /
+ * TblKnowledgeGapDraft) are likewise NOT exported: gap history is
+ * operational telemetry, and unreviewed drafts must never travel.
  */
 
 export const SNAPSHOT_FORMAT = "drvo-workspace-snapshot";
-export const SNAPSHOT_VERSION = 1;
+/** Version written by export. Import also accepts v1 (see header). */
+export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_SUPPORTED_VERSIONS = [1, 2] as const;
 
 const nullableText = (max: number) => z.string().max(max).nullable();
 
@@ -47,18 +69,82 @@ export const snapshotKnowledgeBaseSchema = z
   })
   .strict();
 
-export const snapshotKnowledgeItemSchema = z
+/**
+ * Portable reference to another knowledge item in the same snapshot (or
+ * already in the target workspace, for merge imports). Version is part
+ * of the identity so a version chain (same base/category/title, v1
+ * superseded by v2) resolves to the right predecessor.
+ */
+export const snapshotKnowledgeItemRefSchema = z
   .object({
     knowledgeBaseName: z.string().min(1).max(200),
     category: z.enum(
       ALL_KNOWLEDGE_CATEGORIES as [string, ...string[]],
     ),
     title: z.string().min(1).max(300),
-    content: z.string().max(200_000),
-    topicKey: nullableText(200),
-    topicTitle: nullableText(300),
-    isActive: z.boolean(),
+    version: z.number().int().min(1).max(100_000),
   })
+  .strict();
+
+export type SnapshotKnowledgeItemRef = z.infer<
+  typeof snapshotKnowledgeItemRefSchema
+>;
+
+/** Stable identity key for a knowledge item / supersedes reference. */
+export function snapshotKnowledgeItemRefKey(
+  ref: SnapshotKnowledgeItemRef,
+): string {
+  return [
+    ref.knowledgeBaseName,
+    ref.category,
+    ref.title,
+    String(ref.version),
+  ].join("\u0000");
+}
+
+const snapshotKnowledgeItemBaseShape = {
+  knowledgeBaseName: z.string().min(1).max(200),
+  category: z.enum(
+    ALL_KNOWLEDGE_CATEGORIES as [string, ...string[]],
+  ),
+  title: z.string().min(1).max(300),
+  content: z.string().max(200_000),
+  topicKey: nullableText(200),
+  topicTitle: nullableText(300),
+  isActive: z.boolean(),
+};
+
+export const snapshotKnowledgeItemSchema = z
+  .object({
+    ...snapshotKnowledgeItemBaseShape,
+    /** Milestone 2 validity/versioning (migration 118 columns). */
+    status: z.enum(["ACTIVE", "SUPERSEDED", "ARCHIVED"]),
+    version: z.number().int().min(1).max(100_000),
+    supersedes: snapshotKnowledgeItemRefSchema.nullable(),
+    validFromUtc: z.string().datetime().nullable(),
+    validToUtc: z.string().datetime().nullable(),
+    reviewAtUtc: z.string().datetime().nullable(),
+    aliases: z.array(z.string().min(1).max(100)).max(20),
+  })
+  .strict()
+  .refine(
+    (item) =>
+      !item.validFromUtc
+      || !item.validToUtc
+      || Date.parse(item.validFromUtc) <= Date.parse(item.validToUtc),
+    {
+      message: "validFromUtc must be <= validToUtc",
+      path: ["validToUtc"],
+    },
+  );
+
+export type SnapshotKnowledgeItem = z.infer<
+  typeof snapshotKnowledgeItemSchema
+>;
+
+/** v1 item shape: no validity fields (strict, so v1 files stay exact). */
+export const snapshotKnowledgeItemV1Schema = z
+  .object(snapshotKnowledgeItemBaseShape)
   .strict();
 
 export const snapshotLocationSchema = z
@@ -177,6 +263,43 @@ export const workspaceSnapshotSchema = z
   .strict();
 
 export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>;
+
+/** v1 snapshot: identical except version and validity-less items. */
+export const workspaceSnapshotV1Schema = workspaceSnapshotSchema
+  .extend({
+    version: z.literal(1),
+    knowledgeItems: z.array(snapshotKnowledgeItemV1Schema).max(100_000),
+  })
+  .strict();
+
+export type WorkspaceSnapshotV1 = z.infer<
+  typeof workspaceSnapshotV1Schema
+>;
+
+/**
+ * Upgrade a v1 file to the current shape with the exact defaults the
+ * old import produced (DB column defaults: ACTIVE / version 1 / no
+ * validity window / no aliases / no supersedes link), so restoring an
+ * old snapshot behaves exactly as it did before v2 existed.
+ */
+export function upgradeWorkspaceSnapshotV1(
+  snapshot: WorkspaceSnapshotV1,
+): WorkspaceSnapshot {
+  return {
+    ...snapshot,
+    version: SNAPSHOT_VERSION,
+    knowledgeItems: snapshot.knowledgeItems.map((item) => ({
+      ...item,
+      status: "ACTIVE" as const,
+      version: 1,
+      supersedes: null,
+      validFromUtc: null,
+      validToUtc: null,
+      reviewAtUtc: null,
+      aliases: [],
+    })),
+  };
+}
 
 export type SnapshotCounts = {
   agents: number;

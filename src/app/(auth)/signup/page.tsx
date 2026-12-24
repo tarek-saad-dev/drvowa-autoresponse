@@ -5,13 +5,13 @@ import { FormEvent, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,114 +52,75 @@ export default function SignupPage() {
   }
 
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          إنشاء حساب
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          ابدأ على الخطة المجانية وجهّز مساعد واتساب لنشاطك في دقائق.
-        </p>
-      </div>
-
-      <form className="space-y-5" onSubmit={onSubmit}>
-        {error ? <Alert variant="error">{error}</Alert> : null}
-
-        <div className="space-y-1.5">
-          <Label htmlFor="fullName" className="text-sm font-semibold text-foreground">
-            الاسم الكامل
-          </Label>
-          <Input
-            id="fullName"
-            name="fullName"
-            required
-            autoComplete="name"
-            className="min-h-12 rounded-xl bg-card px-4 text-sm"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="email" className="text-sm font-semibold text-foreground">
-            البريد الإلكتروني
-          </Label>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="name@company.com"
-            required
-            dir="ltr"
-            className="min-h-12 rounded-xl bg-card px-4 text-start text-sm"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="password" className="text-sm font-semibold text-foreground">
-            كلمة المرور
-          </Label>
-          <div className="relative">
+    <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
+      <CardHeader>
+        <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">إنشاء حساب</CardTitle>
+        <CardDescription className="leading-6">ابدأ بإعداد موظف الاستقبال لنشاطك</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={onSubmit}>
+          {error ? <Alert variant="error">{error}</Alert> : null}
+          <div>
+            <Label htmlFor="fullName">الاسم الكامل</Label>
+            <Input id="fullName" name="fullName" required autoComplete="name" />
+          </div>
+          <div>
+            <Label htmlFor="email">البريد الإلكتروني</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              dir="ltr"
+              className="text-start"
+            />
+          </div>
+          <div>
+            <Label htmlFor="password">كلمة المرور</Label>
             <Input
               id="password"
               name="password"
-              type={showPassword ? "text" : "password"}
+              type="password"
               autoComplete="new-password"
               required
               minLength={8}
               dir="ltr"
-              className="min-h-12 rounded-xl bg-card pe-16 ps-4 text-start text-sm"
+              className="text-start"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-              className="absolute inset-y-1.5 left-1.5 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              {showPassword ? "إخفاء" : "إظهار"}
-            </button>
           </div>
-          <p className="text-xs text-muted-foreground">8 أحرف على الأقل.</p>
-        </div>
-
-        <p className="text-xs leading-5 text-muted-foreground">
-          بإنشاء الحساب، أنت توافق على{" "}
-          <Link
-            href="/terms"
-            className="font-semibold text-primary hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            شروط الاستخدام
-          </Link>{" "}
-          و
-          <Link
-            href="/privacy"
-            className="font-semibold text-primary hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            سياسة الخصوصية
+          <p className="text-center text-xs leading-5 text-muted-foreground">
+            بإنشاء الحساب، أنت توافق على{" "}
+            <Link
+              href="/terms"
+              className="font-medium text-primary hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              شروط الاستخدام
+            </Link>{" "}
+            و
+            <Link
+              href="/privacy"
+              className="font-medium text-primary hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              سياسة الخصوصية
+            </Link>
+            .
+          </p>
+          <Button type="submit" size="lg" className="w-full text-base shadow-[0_0_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]" disabled={pending} loading={pending}>
+            {pending ? "جارٍ الإنشاء..." : "إنشاء الحساب"}
+          </Button>
+        </form>
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          لديك حساب؟{" "}
+          <Link href="/login" className="font-medium text-primary">
+            تسجيل الدخول
           </Link>
-          .
         </p>
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full rounded-xl text-base"
-          disabled={pending}
-          loading={pending}
-        >
-          {pending ? "جارٍ الإنشاء..." : "إنشاء الحساب"}
-        </Button>
-      </form>
-
-      <p className="mt-7 text-sm text-muted-foreground">
-        لديك حساب؟{" "}
-        <Link href="/login" className="font-semibold text-primary hover:underline">
-          تسجيل الدخول
-        </Link>
-      </p>
-    </div>
+      </CardContent>
+    </section>
   );
 }

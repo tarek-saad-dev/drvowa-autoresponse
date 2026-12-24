@@ -44,13 +44,43 @@ import {
 import {
   aiOutboundIdempotencyKey,
 } from "./outbound-policy";
+import { stripMarkdownForWhatsApp } from "./reply-text";
+import { guardUnconfirmedClaims } from "./reply-claim-guard";
 import {
   MAX_HISTORY_MESSAGES,
   MAX_KNOWLEDGE_CHARS,
   type AiReplyProvider,
 } from "./provider";
-import { selectRelevantKnowledge } from "./knowledge-retrieval";
+import {
+  selectKnowledgeForReply,
+  type KnowledgeSearchDeps,
+} from "./knowledge-search-service";
+import {
+  formatConversationMemoryBlock,
+  isConversationMemoryEnabled,
+  MAX_MEMORY_BLOCK_CHARS,
+  type ConversationMemoryContext,
+} from "./conversation-memory";
+import {
+  checkCallBudget,
+  emptyCallMeter,
+  enforceContextBudget,
+} from "./context-budget";
+import {
+  getDefaultConversationMemoryPort,
+  type ConversationMemoryPort,
+} from "./conversation-memory-service";
 import { getChannelAiSettingByConnection } from "./settings-repository";
+import { isCustomerFactMemoryEnabled } from "./customer-facts";
+import { latestCustomerQuery } from "./knowledge-retrieval";
+import {
+  getDefaultKnowledgeGapPort,
+  type KnowledgeGapPort,
+} from "./knowledge-gap-service";
+import {
+  getDefaultCustomerFactPort,
+  type CustomerFactPort,
+} from "./customer-fact-service";
 import {
   resolveLiveErpContext,
   type LiveErpContextResult,
@@ -164,6 +194,14 @@ export async function processAiReplyJob(params: {
   sendMessage?: typeof sendAccountMessage;
   lease?: AiJobLeaseContext | null;
   logger?: { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
+  /** Rolling conversation memory; null disables, undefined uses the default. */
+  conversationMemory?: ConversationMemoryPort | null;
+  /** Hybrid knowledge search deps (tests); undefined uses production defaults. */
+  knowledgeSearch?: KnowledgeSearchDeps;
+  /** Per-customer fact memory (M4); null disables, undefined uses the default. */
+  customerFacts?: CustomerFactPort | null;
+  /** Knowledge-gap recording (M5); null disables, undefined uses the default. */
+  knowledgeGaps?: KnowledgeGapPort | null;
 }): Promise<{
   status: "SENT" | "SKIPPED" | "FAILED" | "DEFERRED" | "LEASE_LOST";
   errorCode?: string;
@@ -246,6 +284,14 @@ export async function processAiReplyJob(params: {
     }
   }
 
+  const knowledgeGapPort =
+    params.knowledgeGaps === undefined
+      ? getDefaultKnowledgeGapPort()
+      : params.knowledgeGaps;
+  // Latest customer question, captured during generation so a terminal
+  // failure escalation can also record a knowledge-gap event (M5).
+  let gapQueryForEscalation = "";
+
   async function finishTerminal(
     status: "SKIPPED" | "FAILED",
     errorCode: string,
@@ -275,6 +321,25 @@ export async function processAiReplyJob(params: {
       || errorCode.includes("QUOTA_EXCEEDED")
       || errorCode.startsWith("PLAN_");
     if (importantFailure) {
+      // M5: an escalation is also a knowledge-gap signal. Fail-open:
+      // recording must never change AI job accounting.
+      if (knowledgeGapPort && gapQueryForEscalation) {
+        try {
+          await knowledgeGapPort.recordEscalationGap({
+            businessId,
+            conversationId: job.conversationId,
+            query: gapQueryForEscalation,
+            reason: errorCode,
+          });
+        } catch {
+          logAi("knowledge_gap_record_failed", {
+            businessId,
+            conversationId: job.conversationId,
+            jobId: job.aiReplyJobId,
+            phase: "escalation",
+          }, logger);
+        }
+      }
       try {
         const { createEscalation } = await import("@/modules/escalations/service");
         await createEscalation({
@@ -294,6 +359,12 @@ export async function processAiReplyJob(params: {
     return { status, errorCode };
   }
 
+  const memoryPort = isConversationMemoryEnabled()
+    ? params.conversationMemory ?? getDefaultConversationMemoryPort()
+    : null;
+  const customerFactPort = isCustomerFactMemoryEnabled()
+    ? params.customerFacts ?? getDefaultCustomerFactPort()
+    : null;
   const aiKey = aiReplyReservationKey(job.aiReplyJobId);
   const waKey = waOutboundReservationKey(job.aiReplyJobId);
   // releaseEligible: this attempt freshly reserved (RESERVED && !idempotent).
@@ -444,15 +515,74 @@ export async function processAiReplyJob(params: {
       limit: MAX_HISTORY_MESSAGES,
     });
 
+    // Rolling memory of messages older than the verbatim window above.
+    // Fail-open: a missing table (pre-migration), DB error, or disabled flag
+    // must never block the reply — it only means no summary this turn.
+    let conversationMemory: ConversationMemoryContext | null = null;
+    if (memoryPort) {
+      try {
+        conversationMemory = await memoryPort.loadForReply({
+          businessId,
+          conversationId: job.conversationId,
+          recentMessages: recentMessages.map((m) => ({
+            direction: m.direction,
+            textContent: m.textContent,
+          })),
+        });
+      } catch {
+        logAi("memory_load_failed", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+        }, logger);
+      }
+    }
+
+    // Per-customer fact memory (M4): budgeted, ranked block. Fail-open
+    // like conversation memory — a missing table (pre-migration 120) or
+    // DB error only means no customer facts this turn.
+    let customerFactsBlock: string | null = null;
+    if (customerFactPort) {
+      try {
+        customerFactsBlock = await customerFactPort.loadBlockForReply({
+          businessId,
+          contactId: job.contactId,
+        });
+      } catch {
+        logAi("customer_facts_load_failed", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+        }, logger);
+      }
+    }
+
     const knowledgeItems = orderKnowledge(
       await listItems({ businessId, includeInactive: false }),
     );
-    const relevantKnowledge = selectRelevantKnowledge({
+    // Hybrid keyword+embedding search when embeddings are available;
+    // fail-open to lexical selection on any gap (missing migration 119,
+    // no provider key, DB/provider error). Abstention returns no knowledge
+    // rather than a whole-KB dump. Mode is logged for observability.
+    const knowledgeSelection = await selectKnowledgeForReply({
+      businessId,
       items: knowledgeItems,
       recentMessages,
       maxChars: MAX_KNOWLEDGE_CHARS,
+      deps: params.knowledgeSearch,
     });
-    const knowledge = relevantKnowledge.map((item) => ({
+    const relevantKnowledge = knowledgeSelection.items;
+    logAi("knowledge_selection", {
+      businessId,
+      conversationId: job.conversationId,
+      jobId: job.aiReplyJobId,
+      mode: knowledgeSelection.mode,
+      reason: knowledgeSelection.reason ?? null,
+      selected: relevantKnowledge.length,
+      bestKeywordScore: knowledgeSelection.bestKeywordScore ?? null,
+      bestVectorSimilarity: knowledgeSelection.bestVectorSimilarity ?? null,
+    }, logger);
+    let knowledge = relevantKnowledge.map((item) => ({
       category: item.category,
       title: item.title,
       content: item.content,
@@ -493,6 +623,111 @@ export async function processAiReplyJob(params: {
       await releaseAiQuota();
       return finishTerminal("SKIPPED", "PRIVATE_CONTACT");
     }
+
+    // M5 knowledge-gap recording: miss/abstention/low-score/rephrase
+    // signals from this selection, stored as normalized+redacted question
+    // only. Fail-open (missing migration 121 / DB error never blocks the
+    // reply) and after the private-contact recheck, so private contacts
+    // never produce gap rows.
+    gapQueryForEscalation = latestCustomerQuery(recentMessages);
+    if (knowledgeGapPort) {
+      try {
+        const recorded = await knowledgeGapPort.recordSelectionGap({
+          businessId,
+          conversationId: job.conversationId,
+          query: gapQueryForEscalation,
+          mode: knowledgeSelection.mode,
+          reason: knowledgeSelection.reason,
+          selectedCount: relevantKnowledge.length,
+          bestKeywordScore: knowledgeSelection.bestKeywordScore,
+          bestVectorSimilarity: knowledgeSelection.bestVectorSimilarity,
+          recentMessages,
+        });
+        if (recorded.length > 0) {
+          logAi("knowledge_gap_recorded", {
+            businessId,
+            conversationId: job.conversationId,
+            jobId: job.aiReplyJobId,
+            eventTypes: recorded,
+          }, logger);
+        }
+      } catch {
+        logAi("knowledge_gap_record_failed", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          phase: "selection",
+        }, logger);
+      }
+    }
+    // Context budget harness: measure every injected section and enforce
+    // hard ceilings with the fixed degradation ladder (facts → summary →
+    // knowledge). History gets absolute caps so a giant message cannot
+    // bypass the ceiling. Pure trimming only — never rewrites content.
+    const budgetStartedAt = Date.now();
+    const budgeted = enforceContextBudget({
+      knowledgeItems: knowledge.map(
+        (item) =>
+          `${item.topicTitle?.trim() ? `TOPIC: ${item.topicTitle}\n` : ""}[${item.category}] ${item.title}\n${item.content}`,
+      ),
+      customerFacts: customerFactsBlock,
+      memory: conversationMemory
+        ? formatConversationMemoryBlock(
+            conversationMemory,
+            MAX_MEMORY_BLOCK_CHARS,
+          )
+        : null,
+      liveContext: liveErpContext.text,
+      history: recentMessages.map((m) => m.textContent ?? ""),
+    });
+    knowledge = budgeted.knowledgeKeptIndexes.map((index, position) => {
+      const item = knowledge[index]!;
+      const keptText = budgeted.knowledgeItems[position]!;
+      // A lone truncated survivor carries its cut in the rendered text;
+      // reflect it in content so the provider cannot re-expand it.
+      return keptText.length < item.content.length
+        ? { ...item, content: keptText }
+        : item;
+    });
+    customerFactsBlock = budgeted.sections.customerFacts;
+    const conversationMemoryBlock = budgeted.sections.memory;
+    const budgetedLiveContext = budgeted.sections.liveContext;
+    const budgetedHistory = recentMessages
+      .slice(recentMessages.length - budgeted.sections.history.length)
+      .map((message, index) => ({
+        ...message,
+        textContent: budgeted.sections.history[index] ?? message.textContent,
+      }));
+    const callMeter = {
+      ...emptyCallMeter(),
+      modelCalls: liveErpContext.replyText ? 0 : 1,
+      embeddingCalls: knowledgeSelection.meter.embeddingCalls,
+      embeddingTexts: knowledgeSelection.meter.embeddingTexts,
+      rerankerCalls: knowledgeSelection.meter.rerankerCalls,
+    };
+    const callVerdict = checkCallBudget(callMeter);
+    logAi("context_budget", {
+      businessId,
+      conversationId: job.conversationId,
+      jobId: job.aiReplyJobId,
+      injectedCharsBefore: budgeted.before.total.chars,
+      injectedChars: budgeted.after.total.chars,
+      injectedApproxTokens: budgeted.after.total.approxTokens,
+      knowledgeChars: budgeted.after.knowledge.chars,
+      customerFactsChars: budgeted.after.customerFacts.chars,
+      memoryChars: budgeted.after.memory.chars,
+      historyChars: budgeted.after.history.chars,
+      liveContextChars: budgeted.after.liveContext.chars,
+      degradationSteps: budgeted.steps,
+      stillOverBudget: budgeted.stillOverBudget,
+      modelCalls: callMeter.modelCalls,
+      embeddingCalls: callMeter.embeddingCalls,
+      embeddingTexts: callMeter.embeddingTexts,
+      rerankerCalls: callMeter.rerankerCalls,
+      callBudgetViolations: callVerdict.violations,
+      budgetEnforceMs: Date.now() - budgetStartedAt,
+    }, logger);
+
     const provider = params.provider ?? createGeminiProvider();
 
     logAi("generation_start", {
@@ -528,19 +763,44 @@ export async function processAiReplyJob(params: {
             instructions: agent.instructions,
           },
           knowledge,
-          recentMessages: recentMessages.map((m) => ({
+          recentMessages: budgetedHistory.map((m) => ({
             direction: m.direction,
             textContent: m.textContent,
             createdAtUtc: m.createdAtUtc,
             messageId: m.messageId,
           })),
           customerPhoneHint,
-          liveContext: liveErpContext.text,
+          liveContext: budgetedLiveContext,
+          conversationMemory,
+          conversationMemoryBlock,
+          customerFactsBlock,
         });
         replyText = generated.text;
         modelName = generated.model;
         genLatency = generated.latencyMs;
       }
+      if (!replyText.trim()) {
+        await releaseAiQuota();
+        return finishTerminal("FAILED", "GEMINI_EMPTY");
+      }
+      // Outbound safety normalization before persist, so the stored reply,
+      // any crash-retry reuse, and the sent message are identical: strip
+      // Markdown, and block booking/discount confirmations that no
+      // successful ERP write verified. Only the ERP-verified write reply
+      // (which bypasses generation) may confirm a booking change.
+      const guarded = guardUnconfirmedClaims(
+        stripMarkdownForWhatsApp(replyText),
+        { booking: modelName === "erp-verified-action" },
+      );
+      if (guarded.blocked.length > 0) {
+        logAi("unconfirmed_claim_blocked", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          blocked: guarded.blocked,
+        }, logger);
+      }
+      replyText = guarded.text;
       if (!replyText.trim()) {
         await releaseAiQuota();
         return finishTerminal("FAILED", "GEMINI_EMPTY");
@@ -580,6 +840,22 @@ export async function processAiReplyJob(params: {
       model: modelName,
     }, logger);
   } else {
+    // Reused replies were normalized before persist; re-applying is
+    // deterministic and also covers rows persisted before this guard.
+    const guarded = guardUnconfirmedClaims(
+      stripMarkdownForWhatsApp(replyText),
+      { booking: modelName === "erp-verified-action" },
+    );
+    if (guarded.blocked.length > 0) {
+      logAi("unconfirmed_claim_blocked", {
+        businessId,
+        conversationId: job.conversationId,
+        jobId: job.aiReplyJobId,
+        blocked: guarded.blocked,
+        reused: true,
+      }, logger);
+    }
+    replyText = guarded.text;
     logAi("generation_reused", {
       businessId,
       conversationId: job.conversationId,
@@ -930,6 +1206,69 @@ export async function processAiReplyJob(params: {
     latencyMs: genLatency,
     providerMessageId,
   }, logger);
+
+  // Refresh the rolling summary after the reply is durably sent, so
+  // summarization latency/cost never delays the customer and a failure here
+  // cannot change the outcome. Count-based planning makes the next reply
+  // retry automatically if this attempt is lost.
+  if (memoryPort) {
+    try {
+      const refresh = await memoryPort.refreshIfDue({
+        businessId,
+        conversationId: job.conversationId,
+        historyWindowMessages: MAX_HISTORY_MESSAGES,
+      });
+      if (refresh.status !== "not_due") {
+        logAi("memory_refreshed", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          status: refresh.status,
+          // Primary + fallback on fallback_updated; zero when not due.
+          summarizerCalls: refresh.status === "fallback_updated" ? 2 : 1,
+        }, logger);
+      }
+    } catch {
+      logAi("memory_refresh_failed", {
+        businessId,
+        conversationId: job.conversationId,
+        jobId: job.aiReplyJobId,
+      }, logger);
+    }
+  }
+
+  // Extract customer facts from the closed segment after the reply is
+  // durably sent (watermark-batched; see customer-fact-service). A
+  // failure here cannot change the outcome; the watermark simply does
+  // not advance and the next reply retries.
+  if (customerFactPort) {
+    try {
+      const extraction = await customerFactPort.extractAfterConversationClose({
+        businessId,
+        contactId: job.contactId,
+        conversationId: job.conversationId,
+      });
+      if (extraction.status !== "not_due") {
+        logAi("customer_facts_extracted", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          status: extraction.status,
+          inserted: extraction.inserted,
+          superseded: extraction.superseded,
+          invalidated: extraction.invalidated,
+          rejected: extraction.rejected,
+          extractorCalls: extraction.status === "fallback_extracted" ? 2 : 1,
+        }, logger);
+      }
+    } catch {
+      logAi("customer_facts_extract_failed", {
+        businessId,
+        conversationId: job.conversationId,
+        jobId: job.aiReplyJobId,
+      }, logger);
+    }
+  }
 
   return { status: "SENT" };
 }

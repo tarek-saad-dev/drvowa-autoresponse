@@ -59,7 +59,7 @@ describe("Dashboard horizontal top navigation", () => {
     expect(html).toContain("lg:flex");
     expect(html).toContain("flex h-16 min-w-0 items-center");
     expect(html).not.toContain("border-t border-border/70");
-    expect(html).toContain("mx-1 h-5 w-px bg-border/70");
+    expect(html).toContain("mx-1 h-5 w-px bg-[var(--hairline)]");
     expect(html).toContain('href="/dashboard"');
     expect(html).toContain('href="/dashboard/inbox"');
     expect(topbar).toContain('href="/admin"');
@@ -83,7 +83,9 @@ describe("Dashboard horizontal top navigation", () => {
     expect(topbar).not.toContain("sm:min-h-16");
     expect(topbar).not.toContain("min-h-[52px]");
     expect(topbar).toContain('aria-label="تسجيل الخروج"');
-    expect(topbar).toContain('bg-border/70');
+    // Optional tools sit behind a hairline inside Settings, not a strip.
+    expect(topbar).toContain('border-t border-[var(--hairline)]');
+    expect(topbar).not.toContain('border-t border-border/70');
   });
 
   it("keeps submenu navigation accessible with disclosure buttons and correct active state", () => {
@@ -124,6 +126,9 @@ describe("Dashboard horizontal top navigation", () => {
     expect(shell).toContain("fixed inset-0 z-40 flex h-[100dvh]");
     expect(shell).toContain("min-w-0 flex-1 overflow-hidden p-0");
     expect(shell).toContain("!isInbox || !threadOpen");
-    expect(shell).toContain('className={isInbox ? "hidden shrink-0 lg:block" : "shrink-0"}');
+    // Inbox keeps its topbar desktop-only; home floats it over the scene;
+    // every other page (incl. Agent) keeps the plain shrink-0 bar. No rail.
+    expect(shell).toContain('isInbox\n            ? "hidden shrink-0 lg:block"');
+    expect(shell).toContain(': "shrink-0"');
   });
 });

@@ -206,6 +206,63 @@ describe("Phase 3B Part 2B orchestrator outbound", () => {
     );
   });
 
+  it("strips markdown and blocks unconfirmed booking claims before send+persist", async () => {
+    const sendMock = vi.fn().mockResolvedValue({
+      success: true, status: "sent", messageId: "wa-guard",
+    });
+    const result = await processAiReplyJob({
+      job: baseJob(),
+      sendMessage: sendMock,
+      provider: {
+        async generateReply() {
+          return {
+            text: "```\n**تم تأكيد حجزك** يوم الخميس\n```",
+            model: "mock", latencyMs: 1,
+          };
+        },
+      },
+      logger: { info() {}, warn() {} },
+      conversationMemory: null, customerFacts: null, knowledgeGaps: null,
+    });
+    expect(result.status).toBe("SENT");
+    const sent = sendMock.mock.calls[0][0].message as string;
+    expect(sent).not.toContain("تم تأكيد حجزك");
+    expect(sent).not.toContain("```");
+    expect(sent).not.toContain("**");
+    expect(sent).toContain("مش مؤكد");
+    // Persisted reply is the same guarded text that was sent.
+    expect(jobsMocks.persistGeneratedReply).toHaveBeenCalledWith(
+      expect.objectContaining({ replyText: sent }),
+    );
+    expect(messagingMocks.insertMessageIdempotent).toHaveBeenCalledWith(
+      expect.objectContaining({ textContent: sent }),
+      expect.anything(),
+    );
+  });
+
+  it("strips markdown from a reused generated reply before send", async () => {
+    const sendMock = vi.fn().mockResolvedValue({
+      success: true, status: "sent", messageId: "wa-reused",
+    });
+    const result = await processAiReplyJob({
+      job: baseJob({
+        generatedReplyText: "## **أهلًا بيك**\nالسعر `350 جنيه`",
+        generatedModel: "mock",
+        generatedAtUtc: new Date(),
+      }),
+      sendMessage: sendMock,
+      provider: {
+        async generateReply() { throw new Error("must not regenerate"); },
+      },
+      logger: { info() {}, warn() {} },
+      conversationMemory: null, customerFacts: null, knowledgeGaps: null,
+    });
+    expect(result.status).toBe("SENT");
+    expect(sendMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "أهلًا بيك\nالسعر 350 جنيه" }),
+    );
+  });
+
   it("4/5/6/7. duplicate status uses original messageId once", async () => {
     const job = baseJob({
       generatedReplyText: "حاضر",
@@ -727,5 +784,72 @@ describe("Phase 3B Part 2B orchestrator outbound", () => {
     expect(result.status).toBe("DEFERRED");
     expect(billingMocks.markQuotaReservationUncertain).toHaveBeenCalled();
     expect(billingMocks.releaseQuotaReservation).not.toHaveBeenCalled();
+  });
+
+  it("conversation memory is injected into generation and refreshed after send", async () => {
+    const job = baseJob();
+    const loadForReply = vi.fn(async () => ({
+      summaryText: "طلب العميل: قص شعر\nما تقرر: لا شيء مؤكد بعد\nالمفتوح: الموعد",
+      slots: { branch: "جليم" },
+    }));
+    const refreshIfDue = vi.fn(async () => ({ status: "updated" as const }));
+    let seenMemory: unknown = "unset";
+    const result = await processAiReplyJob({
+      job,
+      sendMessage: vi.fn().mockResolvedValue({
+        success: true,
+        status: "sent",
+        messageId: "wa-mem-1",
+      }),
+      provider: {
+        async generateReply(request) {
+          seenMemory = request.conversationMemory;
+          return { text: "حاضر", model: "mock", latencyMs: 1 };
+        },
+      },
+      conversationMemory: { loadForReply, refreshIfDue },
+      logger: { info() {}, warn() {} },
+    });
+    expect(result.status).toBe("SENT");
+    expect(loadForReply).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: job.conversationId }),
+    );
+    expect(seenMemory).toEqual(
+      expect.objectContaining({ slots: { branch: "جليم" } }),
+    );
+    expect(refreshIfDue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: job.conversationId,
+        historyWindowMessages: 16,
+      }),
+    );
+  });
+
+  it("conversation memory failures never block the reply (fail-open)", async () => {
+    const job = baseJob();
+    const result = await processAiReplyJob({
+      job,
+      sendMessage: vi.fn().mockResolvedValue({
+        success: true,
+        status: "sent",
+        messageId: "wa-mem-2",
+      }),
+      provider: {
+        async generateReply(request) {
+          expect(request.conversationMemory).toBeNull();
+          return { text: "حاضر", model: "mock", latencyMs: 1 };
+        },
+      },
+      conversationMemory: {
+        loadForReply: vi.fn(async () => {
+          throw new Error("memory table missing");
+        }),
+        refreshIfDue: vi.fn(async () => {
+          throw new Error("memory table missing");
+        }),
+      },
+      logger: { info() {}, warn() {} },
+    });
+    expect(result.status).toBe("SENT");
   });
 });

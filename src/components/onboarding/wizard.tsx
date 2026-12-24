@@ -237,7 +237,7 @@ export function OnboardingWizard() {
   }
 
   return (
-    <Card className="mx-auto w-full max-w-2xl">
+    <Card className="mx-auto w-full max-w-2xl border border-border/60 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)]">
       <CardHeader>
         <CardTitle>إعداد مساحة العمل</CardTitle>
         <CardDescription>
@@ -476,7 +476,7 @@ export function OnboardingWizard() {
               {knowledgeItems.map((item, index) => (
                 <div
                   key={index}
-                  className="space-y-3 rounded-xl border border-border p-4"
+                  className="space-y-3 rounded-[1.25rem] border border-border/50 bg-surface/40 p-4 backdrop-blur"
                 >
                   <div>
                     <Label>التصنيف</Label>

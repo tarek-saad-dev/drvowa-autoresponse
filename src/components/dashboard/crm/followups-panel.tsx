@@ -12,7 +12,6 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -138,22 +137,28 @@ export function FollowUpsPanel() {
 
   return (
     <div className="space-y-5" dir="rtl">
-      <div>
-        <p className="text-xs font-black text-primary">CRM</p>
-        <h1 className="mt-1 text-3xl font-black tracking-[-0.035em]">المتابعات</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
-          راقب المهام المفتوحة والمكتملة وأنشئ متابعات جديدة للعملاء.
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-black text-primary">CRM</p>
+          <h1 className="drvo-hero-title mt-2">المتابعات</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
+            راقب المهام المفتوحة والمكتملة وأنشئ متابعات جديدة للعملاء.
+          </p>
+        </div>
+        <p className="flex items-end gap-2">
+          <span className="drvo-big-number text-primary">{total.toLocaleString("ar-EG-u-nu-latn")}</span>
+          <span className="pb-1 text-xs font-bold text-muted-foreground">متابعة</span>
         </p>
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-black">إنشاء متابعة</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <section>
+        <div>
+          <h2 className="font-black">إنشاء متابعة</h2>
+        </div>
+        <div>
           <form onSubmit={createFollowUp} className="grid gap-3 lg:grid-cols-2">
             <div>
               <Label htmlFor="followup-customer">معرّف العميل</Label>
@@ -212,12 +217,12 @@ export function FollowUpsPanel() {
               <Button type="submit" disabled={busy}>إنشاء متابعة</Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="font-black">قائمة المتابعات</CardTitle>
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-black">قائمة المتابعات</h2>
           <div className="flex gap-2">
             {([
               { value: "OPEN", label: "مفتوحة" },
@@ -239,22 +244,23 @@ export function FollowUpsPanel() {
               </button>
             ))}
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+        <div>
           {loading ? (
             <DrvoLoading variant="inline" label="جاري تحميل المتابعات…" />
           ) : items.length === 0 ? (
             <EmptyState
+              image="employeeNightShift"
               title="لا توجد متابعات"
               description="أنشئ متابعة جديدة أو غيّر فلتر الحالة."
             />
           ) : (
             <div className="space-y-3">
               {items.map((item) => (
-                <div key={item.followUpId} className="rounded-xl border border-border px-4 py-3">
+                <div key={item.followUpId} className={"rounded-3xl border px-4 py-4 backdrop-blur transition-colors " + ((item.status === "OPEN" || item.status === "IN_PROGRESS") && (item.priority === "URGENT" || item.priority === "HIGH") ? "border-warning/30 bg-warning-soft/35" : item.status === "OPEN" || item.status === "IN_PROGRESS" ? "border-border/50 bg-card/55 hover:bg-card/75" : "border-transparent opacity-75")}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-black">{item.title}</h3>
+                      <h3 className="text-base font-black">{item.title}</h3>
                       {item.customerId ? (
                         <Link
                           href={`/dashboard/contacts/${item.customerId}`}
@@ -296,8 +302,8 @@ export function FollowUpsPanel() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
             <span>
-              {total.toLocaleString("ar-EG")} متابعة · صفحة {page.toLocaleString("ar-EG")} من{" "}
-              {totalPages.toLocaleString("ar-EG")}
+              {total.toLocaleString("ar-EG-u-nu-latn")} متابعة · صفحة {page.toLocaleString("ar-EG-u-nu-latn")} من{" "}
+              {totalPages.toLocaleString("ar-EG-u-nu-latn")}
             </span>
             <div className="flex gap-2">
               <Button
@@ -320,8 +326,8 @@ export function FollowUpsPanel() {
               </Button>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

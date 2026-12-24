@@ -20,6 +20,10 @@ import {
 import { mapDbStatusFromRuntime } from "./connection-lifecycle";
 import { buildReliabilityView, type ReliabilityView } from "./reliability-view";
 import {
+  deriveConnectionStatus,
+  type DerivedConnectionStatus,
+} from "./connection-status";
+import {
   assertMaskedPhoneIsSafe,
   maskWhatsAppPhoneForDisplay,
 } from "./phone-mask";
@@ -103,6 +107,12 @@ export type WhatsAppConnectionView = {
     status: CompatibilityStatus | null;
     messageAr: string | null;
   };
+  /**
+   * The single derived status every surface renders (headline/reason/fix
+   * in Arabic). See connection-status.ts for precedence rules; raw
+   * db/live/compatibility signals must never be shown as competing labels.
+   */
+  connectionStatus?: DerivedConnectionStatus;
   /** Never include tokens or accountKey in browser responses from higher layers when not needed */
   message?: string;
   code?: string;
@@ -537,11 +547,36 @@ function customerCompatibilitySlice(
 }
 
 function withCustomerCompatibility(
-  view: Omit<WhatsAppConnectionView, "compatibility">,
+  view: Omit<WhatsAppConnectionView, "compatibility" | "connectionStatus">,
 ): WhatsAppConnectionView {
+  const runtime = view.runtime;
   return {
     ...view,
     compatibility: customerCompatibilitySlice(view.connection, view.uiState),
+    connectionStatus: deriveConnectionStatus({
+      dbStatus: view.connection?.status ?? null,
+      isActive: view.connection?.isActive ?? null,
+      liveState: runtime?.state ?? null,
+      liveReady: runtime?.ready ?? null,
+      // A sanitized runtime view exists only after a successful live probe;
+      // its absence with a paired row means the probe failed, and without
+      // a row there was nothing to probe.
+      liveProbe: runtime
+        ? "ok"
+        : view.connection?.externalAccountKey
+          ? "failed"
+          : "not_attempted",
+      runtimeDisabled: view.uiState === "RUNTIME_DISABLED",
+      compatibilityStatus: view.connection?.compatibilityStatus ?? null,
+      compatibilityUpdatedAt:
+        view.connection?.compatibilityUpdatedAt?.toISOString() ?? null,
+      inboundHealth: runtime?.inboundDelivery?.health ?? null,
+      reliabilityIssue: runtime?.reliability?.issue ?? null,
+      reliabilityEvidence: runtime?.reliability?.evidence ?? null,
+      lastConnectedAt: runtime?.lastConnectedAt ?? null,
+      lastDisconnectAt: runtime?.lastDisconnectAt ?? null,
+      checkedAt: new Date().toISOString(),
+    }),
   };
 }
 

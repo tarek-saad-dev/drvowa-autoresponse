@@ -71,9 +71,9 @@ export function LabelCampaignLaunch({draftId,preflightId,messageText}:{
       setError(err instanceof Error?err.message:"تعذر تحديث الحملة.");
     } finally {setBusy(false);}
   }
-  if (!preview) return <p role="status" className="rounded-xl border border-border bg-surface p-4 text-sm text-muted-foreground">بنجهّز بداية الإرسال…</p>;
+  if (!preview) return <p role="status" className="rounded-2xl bg-surface/60 p-4 text-sm text-muted-foreground">بنجهّز بداية الإرسال…</p>;
 
-  return <section aria-label="حالة إرسال حملة واتساب" className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+  return <section aria-label="حالة إرسال حملة واتساب" className="drvo-flow-section space-y-4">
     <h4 className="font-display text-base font-bold">{preview.run ? "متابعة الإرسال" : "بدء الإرسال"}</h4>
     {preview.run ? <>
       <p role="status" className={"inline-flex rounded-full px-3 py-2 text-xs font-semibold " +
@@ -86,11 +86,11 @@ export function LabelCampaignLaunch({draftId,preflightId,messageText}:{
           preview.run.status==="CANCELLED"?"الحملة ملغية":"اكتملت الحملة"}
       </p>
       <p className="text-xs leading-6 text-muted-foreground">
-        {preview.run.sent.toLocaleString("ar-EG")} أرسلت لواتساب،
-        {" "}{preview.run.pending.toLocaleString("ar-EG")} منتظرة،
-        {" "}{preview.run.skipped.toLocaleString("ar-EG")} مستبعدة،
-        {" "}{preview.run.failed.toLocaleString("ar-EG")} فشلت،
-        {" "}{preview.run.unknown.toLocaleString("ar-EG")} نتائجها غير مؤكدة
+        {preview.run.sent.toLocaleString("ar-EG-u-nu-latn")} أرسلت لواتساب،
+        {" "}{preview.run.pending.toLocaleString("ar-EG-u-nu-latn")} منتظرة،
+        {" "}{preview.run.skipped.toLocaleString("ar-EG-u-nu-latn")} مستبعدة،
+        {" "}{preview.run.failed.toLocaleString("ar-EG-u-nu-latn")} فشلت،
+        {" "}{preview.run.unknown.toLocaleString("ar-EG-u-nu-latn")} نتائجها غير مؤكدة
       </p>
       {preview.run.unknown>0?
         <p role="status" className="rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs leading-6 text-warning">فيه محاولات مش معروف وصلت ولا لأ؛ مش هنعيدها تلقائيًا لمنع التكرار.</p>:null}
@@ -105,8 +105,8 @@ export function LabelCampaignLaunch({draftId,preflightId,messageText}:{
           onClick={()=>void refresh().catch(()=>setError("تعذر تحديث النتائج."))}>تحديث النتائج</Button>
       </div>
     </> : <>
-      <div className="rounded-xl border border-border bg-surface px-4 py-3">
-        <p className="text-sm font-bold">{preview.eligible.toLocaleString("ar-EG")} عميل مؤهل للإرسال</p>
+      <div className="rounded-3xl border border-border/50 bg-card/55 px-5 py-4 backdrop-blur">
+        <p className="flex items-end gap-2"><span className="drvo-big-number text-primary">{preview.eligible.toLocaleString("ar-EG-u-nu-latn")}</span><span className="pb-0.5 text-xs font-bold text-muted-foreground">عميل مؤهل للإرسال</span></p>
         <p className="mt-1 text-xs text-muted-foreground">
           بنراجع الموافقات، وطلبات الإيقاف، والتكرار والباقة تلقائيًا قبل الإرسال.
         </p>
@@ -127,15 +127,15 @@ export function LabelCampaignLaunch({draftId,preflightId,messageText}:{
       </p>:null}
       <div className="space-y-3 border-t border-border pt-4">
         <p className="text-xs leading-6 text-muted-foreground">
-          {preview.sendRate} · من ٩ صباحًا إلى ٩ مساءً بتوقيت القاهرة.
+          {preview.sendRate} · من 9 صباحًا إلى 9 مساءً بتوقيت القاهرة.
           الإرسال التدريجي بيقلل المخاطر لكنه مش ضمان ضد قيود واتساب.
         </p>
         {!confirm?
           <Button type="button" disabled={!preview.canLaunch || busy}
             onClick={()=>setConfirm(true)}>بدء الإرسال</Button>
-          :<div className="space-y-3 rounded-xl border border-primary/35 bg-primary/5 p-4">
-            <p className="text-sm font-bold">تأكيد إرسال الرسالة إلى {preview.eligible.toLocaleString("ar-EG")} عميل مؤهل</p>
-            <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-3 text-xs leading-6 text-foreground">{messageText}</p>
+          :<div className="space-y-3 rounded-3xl border border-primary/35 bg-primary/[0.07] p-4 backdrop-blur">
+            <p className="text-sm font-bold">تأكيد إرسال الرسالة إلى {preview.eligible.toLocaleString("ar-EG-u-nu-latn")} عميل مؤهل</p>
+            <p dir="auto" className="whitespace-pre-wrap break-words border-t border-border/60 bg-card p-3 text-xs leading-6 text-foreground">{messageText}</p>
             <p className="text-xs text-muted-foreground">بعد التأكيد الحملة هتدخل طابور الإرسال التدريجي. تقدر توقف الباقي في أي وقت.</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={busy || !preview.canLaunch} loading={busy} onClick={()=>void submit()}>

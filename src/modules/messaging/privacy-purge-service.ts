@@ -52,6 +52,27 @@ async function purgeBatch(businessId:string,target:PurgeTarget,online:boolean){
  WHERE m.BusinessID=@businessId AND m.MediaStorageKey IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM dbo.TblWhatsAppMediaPurge q WITH(UPDLOCK,HOLDLOCK) WHERE q.BusinessID=m.BusinessID AND q.StorageKey=m.MediaStorageKey);
  DELETE p FROM dbo.TblPulseAiAssessment p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
+ -- Conversation memory is derived from message content: purging any message
+ -- of a conversation deletes its whole summary/slots (rebuilt lazily from
+ -- what remains). Guarded so purge still runs before migration 117 lands.
+ IF OBJECT_ID(N'dbo.TblConversationMemory',N'U') IS NOT NULL
+  DELETE mem FROM dbo.TblConversationMemory mem JOIN dbo.TblMessage m ON m.BusinessID=mem.BusinessID AND m.ConversationID=mem.ConversationID JOIN @ids i ON i.MessageID=m.MessageID WHERE mem.BusinessID=@businessId;
+ -- Customer facts are derived from message content too: purging any
+ -- message of a contact hard-deletes that contact's facts + extraction
+ -- watermark (explicit privacy erasure, not temporal invalidation).
+ -- Guarded so purge still runs before migration 120 lands.
+ IF OBJECT_ID(N'dbo.TblCustomerFact',N'U') IS NOT NULL
+ BEGIN
+  UPDATE f SET f.SupersededByID=NULL FROM dbo.TblCustomerFact f WHERE f.BusinessID=@businessId AND f.ContactID IN (SELECT m.ContactID FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID WHERE m.BusinessID=@businessId);
+  DELETE f FROM dbo.TblCustomerFact f WHERE f.BusinessID=@businessId AND f.ContactID IN (SELECT m.ContactID FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID WHERE m.BusinessID=@businessId);
+ END;
+ IF OBJECT_ID(N'dbo.TblCustomerFactExtractionState',N'U') IS NOT NULL
+  DELETE st FROM dbo.TblCustomerFactExtractionState st WHERE st.BusinessID=@businessId AND st.ContactID IN (SELECT m.ContactID FROM dbo.TblMessage m JOIN @ids i ON i.MessageID=m.MessageID WHERE m.BusinessID=@businessId);
+ -- Knowledge-gap events hold normalized question text derived from
+ -- messages: purging a conversation deletes its gap events. Guarded so
+ -- purge still runs before migration 121 lands.
+ IF OBJECT_ID(N'dbo.TblKnowledgeGapEvent',N'U') IS NOT NULL
+  DELETE g FROM dbo.TblKnowledgeGapEvent g JOIN dbo.TblMessage m ON m.BusinessID=g.BusinessID AND m.ConversationID=g.ConversationID JOIN @ids i ON i.MessageID=m.MessageID WHERE g.BusinessID=@businessId;
  DELETE p FROM dbo.TblPulseSignal p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  DELETE p FROM dbo.TblPulseMessageScan p JOIN @ids i ON i.MessageID=p.MessageID WHERE p.BusinessID=@businessId;
  UPDATE j SET GeneratedReplyText=NULL FROM dbo.TblAiReplyJob j JOIN @ids i ON i.MessageID=j.TriggerMessageID WHERE j.BusinessID=@businessId;

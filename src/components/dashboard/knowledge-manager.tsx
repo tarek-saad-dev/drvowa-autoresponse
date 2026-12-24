@@ -4,17 +4,10 @@ import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/ui/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -27,6 +20,31 @@ import {
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import type { KnowledgeItem } from "@/types/domain";
 
+/** validToUtc (Date from RSC or ISO string) -> yyyy-mm-dd for <input type="date">. */
+function validToDateValue(item: KnowledgeItem | null): string {
+  const value = item?.validToUtc;
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
+
+/** Whole days until validity ends; null when permanent or unparseable. */
+function daysLeft(item: KnowledgeItem): number | null {
+  if (!item.validToUtc) return null;
+  const date = item.validToUtc instanceof Date ? item.validToUtc : new Date(item.validToUtc);
+  if (Number.isNaN(date.getTime())) return null;
+  return Math.ceil((date.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
+function isExpired(item: KnowledgeItem): boolean {
+  if (!item.validToUtc) return false;
+  const date =
+    item.validToUtc instanceof Date
+      ? item.validToUtc
+      : new Date(item.validToUtc);
+  return !Number.isNaN(date.getTime()) && date.getTime() < Date.now();
+}
+
 export function KnowledgeManager({
   items,
   activeCount,
@@ -37,7 +55,6 @@ export function KnowledgeManager({
   activeLimit: number | null;
 }) {
   const router = useRouter();
-  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -45,8 +62,9 @@ export function KnowledgeManager({
   const [filter, setFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
 
-  const limitLabel =
-    activeLimit == null ? "بلا حد" : String(activeLimit);
+  const activeLabel = activeLimit == null
+    ? `${activeCount} معلومة نشطة — بلا حد أقصى`
+    : `${activeCount} من ${activeLimit} معلومة نشطة`;
   const nearQuota =
     activeLimit != null && activeCount >= Math.max(1, activeLimit - 1);
 
@@ -57,7 +75,7 @@ export function KnowledgeManager({
         return false;
       }
       if (!q) return true;
-      const hay = `${item.title} ${item.content} ${knowledgeCategoryLabel(item.category)}`.toLowerCase();
+      const hay = `${item.title} ${item.content} ${(item.aliases ?? []).join(" ")} ${knowledgeCategoryLabel(item.category)}`.toLowerCase();
       return hay.includes(q);
     });
   }, [items, filter, categoryFilter]);
@@ -77,10 +95,18 @@ export function KnowledgeManager({
       setError(null);
       setSuccess(null);
       const form = new FormData(formEl);
+      const validToDate = String(form.get("validToDate") ?? "").trim();
       const payload = {
         category: String(form.get("category") ?? KNOWLEDGE_CATEGORIES.CUSTOM),
         title: String(form.get("title") ?? ""),
         content: String(form.get("content") ?? ""),
+        // Picked day is the last valid day (inclusive bound, end of day UTC).
+        validToUtc: validToDate ? `${validToDate}T23:59:59.999Z` : null,
+        aliases: String(form.get("aliases") ?? "")
+          .split(/[,،]/)
+          .map((alias) => alias.trim())
+          .filter(Boolean)
+          .slice(0, 20),
       };
 
       try {
@@ -117,12 +143,9 @@ export function KnowledgeManager({
 
   async function setActive(item: KnowledgeItem, nextActive: boolean) {
     if (item.isActive && !nextActive) {
-      const ok = await confirm({
-        title: "تعطيل المعلومة",
-        message: "تعطيل هذه المعلومة يمنع موظف الاستقبال من استخدامها في الردود. هل تريد المتابعة؟",
-        confirmLabel: "تعطيل",
-        tone: "destructive",
-      });
+      const ok = window.confirm(
+        "تعطيل المعلومة يعني الموظف مش هيستخدمها في ردوده الجاية، لكنها هتفضل محفوظة هنا وتقدر تفعّلها تاني. تكمل؟",
+      );
       if (!ok) return;
     }
 
@@ -163,10 +186,10 @@ export function KnowledgeManager({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className={nearQuota ? "font-medium text-warning" : "text-muted-foreground"}>
-          {activeCount} من {limitLabel} معلومة نشطة
+        <p className={nearQuota ? "font-black text-warning" : "font-bold text-muted-foreground"}>
+          {activeLabel}
         </p>
         {nearQuota && activeLimit != null ? (
           <Link
@@ -178,20 +201,20 @@ export function KnowledgeManager({
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>
+      <div className="flex flex-col gap-12 lg:grid lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
+        <section className={(editing ? "order-first " : "order-2 ") + "lg:order-2 lg:sticky lg:top-6 lg:self-start rounded-[1.75rem] border border-border/50 bg-card/70 p-5 backdrop-blur-md sm:p-6"}>
+          <div className="mb-5">
+            <h2 className="text-xl font-black">
               {editing ? "تعديل معلومة" : "إضافة معلومة"}
-            </CardTitle>
-            <CardDescription>
+            </h2>
+            <p className="mt-1.5 text-[13px] leading-6 text-muted-foreground">
               المعلومات التي يعتمد عليها موظف الاستقبال في الرد على العملاء.
               المعلومات النشطة فقط هي ما يمكنه استخدامها.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </p>
+          </div>
+          <div>
             <form
-              className="space-y-3"
+              className="space-y-4"
               onSubmit={save}
               key={editing?.knowledgeItemId ?? "new"}
             >
@@ -208,6 +231,7 @@ export function KnowledgeManager({
               <div>
                 <Label htmlFor="category">التصنيف</Label>
                 <Select
+                  className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4"
                   id="category"
                   name="category"
                   defaultValue={editing?.category ?? KNOWLEDGE_CATEGORIES.FAQ}
@@ -222,6 +246,7 @@ export function KnowledgeManager({
               <div>
                 <Label htmlFor="title">العنوان</Label>
                 <Input
+                  className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4 font-bold"
                   id="title"
                   name="title"
                   required
@@ -232,14 +257,47 @@ export function KnowledgeManager({
               <div>
                 <Label htmlFor="content">المحتوى</Label>
                 <Textarea
+                  className="rounded-2xl border-border/50 bg-surface/60 px-4 py-3 leading-7"
                   id="content"
                   name="content"
                   required
                   rows={5}
                   maxLength={4000}
                   defaultValue={editing?.content ?? ""}
-                  placeholder="مثال: نعمل من السبت إلى الخميس ٩ صباحاً – ٩ مساءً."
+                  placeholder="مثال: نعمل من السبت إلى الخميس 9 صباحاً – 9 مساءً."
                 />
+              </div>
+              <div>
+                <Label htmlFor="validToDate">
+                  صالحة حتى (آخر يوم — اختياري)
+                </Label>
+                <Input
+                  className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4"
+                  id="validToDate"
+                  name="validToDate"
+                  type="date"
+                  defaultValue={validToDateValue(editing)}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  بعد هذا اليوم لن يستخدمها الموظف في الردود أبداً، وتبقى
+                  محفوظة هنا للمراجعة. اتركها فارغة لمعلومة دائمة.
+                </p>
+              </div>
+              <div>
+                <Label htmlFor="aliases">
+                  أسماء بديلة يبحث بها العميل (اختياري)
+                </Label>
+                <Input
+                  className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4"
+                  id="aliases"
+                  name="aliases"
+                  maxLength={500}
+                  defaultValue={(editing?.aliases ?? []).join("، ")}
+                  placeholder="مثال: حلاقة، haircut، قص"
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  افصل بينها بفاصلة — بالمصري أو الفرانكو كما يكتبها العملاء.
+                </p>
               </div>
               <div className="flex gap-2">
                 <Button type="submit" disabled={pending}>
@@ -256,10 +314,10 @@ export function KnowledgeManager({
                 ) : null}
               </div>
             </form>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
-        <div className="space-y-3">
+        <div className="order-1 min-w-0 lg:order-1">
           {items.length > 0 ? (
             <div className="space-y-3">
               <Input
@@ -267,15 +325,15 @@ export function KnowledgeManager({
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="ابحث في اللي الموظف عارفه…"
                 aria-label="بحث في المعرفة"
-                className="h-11 rounded-2xl"
+                className="h-14 rounded-full border-border/50 bg-card/70 px-6 text-base font-bold shadow-[0_16px_44px_rgb(0_0_0/0.22)] backdrop-blur-md"
               />
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
                 <button
                   type="button"
                   onClick={() => setCategoryFilter("ALL")}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-black transition ${
+                  className={`min-h-9 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-black transition ${
                     categoryFilter === "ALL"
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-primary text-primary-foreground shadow-[0_8px_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]"
                       : "bg-surface text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -289,9 +347,9 @@ export function KnowledgeManager({
                       key={opt.value}
                       type="button"
                       onClick={() => setCategoryFilter(opt.value)}
-                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-black transition ${
+                      className={`min-h-9 shrink-0 rounded-full px-3.5 py-1.5 text-xs font-black transition ${
                         categoryFilter === opt.value
-                          ? "bg-primary text-primary-foreground"
+                          ? "bg-primary text-primary-foreground shadow-[0_8px_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]"
                           : "bg-surface text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -304,38 +362,80 @@ export function KnowledgeManager({
           ) : null}
 
           {items.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="py-8 text-sm text-muted-foreground">
-                لا توجد معرفة بعد. أضف أسئلة وأجوبة أو ساعات العمل أو الخدمات
-                والأسعار لتعليم موظف الاستقبال كيف يرد.
-              </CardContent>
-            </Card>
+            <EmptyState
+              image="ownerTeachesEmployee"
+              title="لسه مفيش معلومات محفوظة"
+              description="ابدأ بمعلومة واحدة بسيطة، مثال: «مواعيدنا من السبت للخميس 9 صباحًا لـ 9 مساءً» أو سعر خدمة أساسية — والموظف هيعتمد عليها في ردوده."
+            />
           ) : filtered.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="py-8 text-sm text-muted-foreground">
-                لا نتائج مطابقة لبحثك.
-              </CardContent>
-            </Card>
+            <p className="py-8 text-sm text-muted-foreground">لا نتائج مطابقة لبحثك.</p>
           ) : (
             filtered.map((item) => (
-              <Card key={item.knowledgeItemId} className="transition hover:border-primary/20 hover:shadow-sm">
-                <CardHeader>
+              <section key={item.knowledgeItemId} className={"relative border-b border-border/50 py-6 ps-5 last:border-b-0 " +
+                "before:absolute before:inset-y-6 before:start-0 before:w-[3px] before:rounded-full " +
+                (isExpired(item) || item.status === "SUPERSEDED"
+                  ? "before:bg-warning"
+                  : item.isActive
+                    ? "before:bg-primary before:shadow-[0_0_14px_color-mix(in_srgb,var(--primary)_55%,transparent)]"
+                    : "before:bg-border")}>
+                <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <CardTitle className="text-base">{item.title}</CardTitle>
-                      <CardDescription>
+                      <h2 className="text-lg font-black leading-8">{item.title}</h2>
+                      <p className="mt-0.5 text-xs font-black text-primary">
                         {knowledgeCategoryLabel(item.category)}
-                      </CardDescription>
+                      </p>
                     </div>
-                    <Badge variant={item.isActive ? "info" : "muted"}>
-                      {item.isActive ? "نشط" : "معطّل"}
+                    <Badge
+                      variant={
+                        isExpired(item) || item.status === "SUPERSEDED"
+                          ? "warning"
+                          : item.isActive
+                            ? "info"
+                            : "muted"
+                      }
+                    >
+                      {item.status === "SUPERSEDED"
+                        ? "مستبدَلة بنسخة أحدث"
+                        : isExpired(item)
+                          ? "منتهية الصلاحية"
+                          : item.isActive
+                            ? "نشط"
+                            : "معطّل"}
                     </Badge>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="line-clamp-4 text-sm text-muted-foreground">
-                    {item.content}
-                  </p>
+                </div>
+                <div className="mt-2.5 space-y-3">
+                  {item.content.length > 280 ? (
+                    <details className="group">
+                      <summary className="cursor-pointer list-none text-sm leading-7 text-muted-foreground [&::-webkit-details-marker]:hidden">
+                        <span className="line-clamp-4 group-open:line-clamp-none">{item.content}</span>
+                        <span className="mt-1 block text-xs font-bold text-primary group-open:hidden">عرض المعلومة كاملة</span>
+                        <span className="mt-1 hidden text-xs font-bold text-primary group-open:block">إخفاء</span>
+                      </summary>
+                    </details>
+                  ) : (
+                    <p className="text-sm leading-7 text-muted-foreground">{item.content}</p>
+                  )}
+                  {item.validToUtc ? (
+                    <p className={"inline-flex flex-wrap items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-black " +
+                      (isExpired(item)
+                        ? "bg-warning-soft text-warning"
+                        : (daysLeft(item) ?? 99) <= 14
+                          ? "bg-warning-soft text-warning"
+                          : "bg-surface text-muted-foreground")}>
+                      {isExpired(item)
+                        ? `انتهت صلاحيتها في ${validToDateValue(item)} — الموظف مش بيستخدمها`
+                        : (daysLeft(item) ?? 99) <= 14
+                          ? `تنتهي قريب: صالحة حتى ${validToDateValue(item)} (باقي ${daysLeft(item)} يوم)`
+                          : `صالحة حتى ${validToDateValue(item)}`}
+                    </p>
+                  ) : (
+                    <p className="inline-flex rounded-full bg-surface px-3.5 py-1.5 text-xs font-bold text-muted-foreground">معلومة دائمة — من غير تاريخ انتهاء</p>
+                  )}
+                  {(item.aliases?.length ?? 0) > 0 ? (
+                    <p className="text-xs text-muted-foreground">أسماء بديلة: {item.aliases!.join("، ")}</p>
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       size="sm"
@@ -351,7 +451,8 @@ export function KnowledgeManager({
                     {item.isActive ? (
                       <Button
                         size="sm"
-                        variant="danger"
+                        variant="outline"
+                        className="border-destructive/40 text-destructive hover:bg-destructive/10"
                         disabled={pending}
                         onClick={() => void setActive(item, false)}
                       >
@@ -368,13 +469,12 @@ export function KnowledgeManager({
                       </Button>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             ))
           )}
         </div>
       </div>
-      {confirmDialog}
     </div>
   );
 }

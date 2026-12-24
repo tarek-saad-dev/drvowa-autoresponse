@@ -92,7 +92,7 @@ export default async function AdminSubscriptionsPage({
           <div className="space-y-2">
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">العملاء والاشتراكات</h1>
             <p className="max-w-xl text-sm leading-7 text-muted-foreground">
-              كل مساحات العمل وباقاتها وتواريخ تجديدها في مكان واحد. بيانات مباشرة للمتابعة، وإدارة الباقات الخاصة بصلاحية مدير المنصة.
+              كل مساحات العمل وباقاتها وتواريخ تجديدها في مكان واحد. أرقام «تحتاج رد» و«تصعيدات مفتوحة» حية الآن، وردود AI وصادر واتساب من عداد الباقة للشهر الحالي — نفس تعريفات لوحة العميل بالضبط.
             </p>
           </div>
           <div className="rounded-2xl border border-border bg-surface/80 p-4 text-center">
@@ -169,8 +169,9 @@ export default async function AdminSubscriptionsPage({
               return <article key={item.businessId} className="space-y-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="break-words font-bold">{item.name}</p>
+                    <Link href={`/admin/subscriptions/${item.businessId}`} className="break-words font-bold text-primary hover:underline">{item.name}</Link>
                     <p className="mt-1 break-all text-xs text-muted-foreground" dir="ltr">{item.slug}</p>
+                    {item.ownerEmails.length ? <p className="mt-0.5 break-all text-xs text-muted-foreground" dir="ltr">{item.ownerEmails.join("، ")}</p> : null}
                     {item.businessStatus !== "ACTIVE" ? <p className="text-xs text-warning">النشاط: {item.businessStatus}</p> : null}
                   </div>
                   <span className={"rounded-full px-3 py-1 text-xs font-bold " + itemStatus.className}>{itemStatus.label}</span>
@@ -180,6 +181,10 @@ export default async function AdminSubscriptionsPage({
                   <div><dt className="text-xs text-muted-foreground">سعر الخطة</dt><dd className="mt-1">{item.monthlyPrice === null ? "—" : fmtMoney.format(item.monthlyPrice) + " " + (item.currency ?? "")}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">نهاية الاشتراك</dt><dd className="mt-1">{assigned ? "بدون انتهاء" : date(item.endUtc)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">تاريخ الانضمام</dt><dd className="mt-1">{date(item.joinedAtUtc)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">تحتاج رد الآن</dt><dd className="mt-1 font-bold tabular-nums">{fmt.format(item.needsReplyConversations)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">تصعيدات مفتوحة</dt><dd className="mt-1 font-bold tabular-nums">{fmt.format(item.openEscalations)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">ردود AI (عداد الشهر)</dt><dd className="mt-1 tabular-nums">{fmt.format(item.usageAiReplies)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">صادر واتساب (عداد الشهر)</dt><dd className="mt-1 tabular-nums">{fmt.format(item.usageWhatsappOutbound)}</dd></div>
                 </dl>
                 {canAssign ? <><PrivateUnlimitedAction businessId={item.businessId} businessName={item.name} assigned={assigned} /><OwnershipTransferAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} /><SetOwnerPasswordAction businessId={item.businessId} businessName={item.name} ownerEmails={item.ownerEmails} /><DeleteWorkspaceAction businessId={item.businessId} businessName={item.name} slug={item.slug} /></> : null}
               </article>;
@@ -194,6 +199,7 @@ export default async function AdminSubscriptionsPage({
                   <th scope="col" className="px-4 py-4">الحالة</th>
                   <th scope="col" className="px-4 py-4">سعر الخطة الحالي</th>
                   <th scope="col" className="px-4 py-4">نهاية الاشتراك</th>
+                  <th scope="col" className="px-4 py-4">المتابعة والاستخدام</th>
                   <th scope="col" className="px-5 py-4">تاريخ الانضمام</th>
                 </tr>
               </thead>
@@ -203,8 +209,9 @@ export default async function AdminSubscriptionsPage({
                   return (
                     <tr key={item.businessId} className="transition-colors hover:bg-surface/50">
                       <td className="max-w-64 px-5 py-4">
-                        <p className="truncate font-bold">{item.name}</p>
+                        <Link href={`/admin/subscriptions/${item.businessId}`} className="block truncate font-bold text-primary hover:underline">{item.name}</Link>
                         <p className="mt-1 truncate text-xs text-muted-foreground" dir="ltr">{item.slug}</p>
+                        {item.ownerEmails.length ? <p className="mt-0.5 truncate text-xs text-muted-foreground" dir="ltr">{item.ownerEmails.join("، ")}</p> : null}
                         {item.businessStatus !== "ACTIVE" ? <span className="mt-1 inline-block text-xs text-warning">النشاط: {item.businessStatus}</span> : null}
                       </td>
                       <td className="px-4 py-4 font-semibold">{item.planName ?? "—"}
@@ -215,6 +222,10 @@ export default async function AdminSubscriptionsPage({
                         {item.monthlyPrice === null ? "—" : fmtMoney.format(item.monthlyPrice) + " " + (item.currency ?? "")}
                       </td>
                       <td className="whitespace-nowrap px-4 py-4">{date(item.endUtc)}</td>
+                      <td className="whitespace-nowrap px-4 py-4 tabular-nums">
+                        <span className="font-bold">تحتاج رد: {fmt.format(item.needsReplyConversations)}</span>
+                        <span className="block text-xs text-muted-foreground">تصعيدات مفتوحة: {fmt.format(item.openEscalations)} · ردود AI: {fmt.format(item.usageAiReplies)} · صادر واتساب: {fmt.format(item.usageWhatsappOutbound)}</span>
+                      </td>
                       <td className="whitespace-nowrap px-5 py-4 text-muted-foreground">{date(item.joinedAtUtc)}</td>
                     </tr>
                   );

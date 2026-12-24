@@ -126,14 +126,14 @@ function PhonePairing() {
 
   return (
     <div className="space-y-4 py-3">
-      <p className="text-sm text-muted-foreground">اربط واتساب من غير كاميرا. اكتب رقم واتساب اللي عايز تربطه بكود الدولة.</p>
+      <p className="text-sm leading-7 text-muted-foreground">اربط واتساب من غير كاميرا. اكتب رقم واتساب اللي عايز تربطه بكود الدولة.</p>
       <form onSubmit={requestCode} className="space-y-3">
         <label htmlFor={id} className="block text-sm font-bold">رقم واتساب</label>
         <input id={id} type="tel" dir="ltr" autoComplete="tel" inputMode="tel"
           placeholder="+20 10 1234 5678" maxLength={30} value={phone}
           disabled={active || phase === "connected"}
           onChange={(event) => setPhone(event.target.value)}
-          className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm" required />
+          className="min-h-12 w-full rounded-2xl border border-border/70 bg-card/60 px-4 py-3 text-base font-bold backdrop-blur transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25" required />
         {phase !== "awaiting" && phase !== "connected" && (
           <Button type="submit" size="sm" loading={phase === "starting"} disabled={!phone.trim()}>
             {phase === "starting"
@@ -150,9 +150,9 @@ function PhonePairing() {
           <p className="text-sm text-muted-foreground">بنبدأ الربط وبنجهز الكود، ثواني…</p>
         )}
         {phase === "awaiting" && code && (
-          <div className="space-y-3 rounded-xl border border-border bg-surface/45 p-4 text-center">
+          <div className="space-y-3 rounded-[1.5rem] border border-primary/40 bg-primary/[0.08] p-6 text-center shadow-[0_0_36px_color-mix(in_srgb,var(--primary)_20%,transparent)] backdrop-blur-xl">
             <p className="text-sm font-bold">كود الربط المؤقت</p>
-            <p dir="ltr" className="select-all font-mono text-2xl font-bold tracking-widest sm:text-3xl">{formatPairingCode(code)}</p>
+            <p dir="ltr" className="drvo-data select-all text-4xl font-black tracking-[0.18em] text-primary sm:text-5xl">{formatPairingCode(code)}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="outline" size="sm" onClick={() => void copyCode()}>{copied ? "تم النسخ" : "نسخ الكود"}</Button>
               <p className="text-xs text-muted-foreground">بانتظار إدخال الكود في واتساب… سيب الصفحة مفتوحة.</p>
@@ -161,15 +161,15 @@ function PhonePairing() {
           </div>
         )}
         {phase === "connected" && (
-          <p className="rounded-xl border border-border bg-surface/45 p-4 text-center text-sm font-bold">
+          <p className="rounded-[1.5rem] border border-success/40 bg-success-soft/40 p-5 text-center font-display text-xl font-black backdrop-blur">
             تم الربط بنجاح. واتساب بقى متصل.
           </p>
         )}
       </div>
 
-      <ol className="list-decimal space-y-1 pe-4 ps-5 text-sm leading-7 text-muted-foreground">
+      <ol className="list-decimal space-y-1.5 rounded-[1.5rem] border border-border/50 bg-surface/35 py-4 pe-4 ps-9 text-sm leading-7 text-muted-foreground backdrop-blur">
         <li>افتح واتساب على موبايلك.</li>
-        <li>الأجهزة المرتبطة ← ربط جهاز.</li>
+        <li>الأجهزة المرتبطة، ثم ربط جهاز.</li>
         <li>اختار الربط باستخدام رقم الهاتف بدلاً من ذلك.</li>
         <li>اكتب الكود الظاهر هنا وسيب الصفحة مفتوحة لحد ما الاتصال يتم.</li>
       </ol>
@@ -182,7 +182,7 @@ export function WhatsAppPairingMethods({ children }: { children: ReactNode }) {
   const [method, setMethod] = useState<"phone" | "qr">("phone");
   return (
     <div>
-      <div className="flex flex-wrap gap-2" aria-label="طريقة ربط واتساب">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-full border border-border/60 bg-card/50 p-1.5 backdrop-blur-xl" aria-label="طريقة ربط واتساب">
         <Button size="sm" variant={method === "phone" ? "primary" : "outline"} aria-pressed={method === "phone"} onClick={() => setMethod("phone")}>الربط برقم الهاتف</Button>
         <Button size="sm" variant={method === "qr" ? "primary" : "outline"} aria-pressed={method === "qr"} onClick={() => setMethod("qr")}>مسح QR</Button>
       </div>

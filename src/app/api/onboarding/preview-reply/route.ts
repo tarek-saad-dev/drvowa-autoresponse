@@ -8,6 +8,7 @@ import { RATE_LIMITS, assertRateLimit, RateLimitError } from "@/lib/security/rat
 import { createGeminiProvider } from "@/modules/ai";
 import { listAgents } from "@/modules/agents/service";
 import { listItems } from "@/modules/knowledge/service";
+import { filterCurrentlyValidKnowledge } from "@/modules/knowledge/validity";
 
 const MAX_GENERATIONS_PER_BUSINESS = 24;
 const bodySchema = z.object({
@@ -43,10 +44,13 @@ export async function POST(request: Request) {
   try {
     const { businessId } = await requireApiBusiness();
     const { message } = bodySchema.parse(await parseJsonBody(request));
-    const [agents, knowledgeItems] = await Promise.all([
+    const [agents, allKnowledgeItems] = await Promise.all([
       listAgents({ businessId }),
       listItems({ businessId, includeInactive: false }),
     ]);
+    // Same Milestone 2 rule as live replies: expired/superseded knowledge
+    // never reaches the provider, including in onboarding preview.
+    const knowledgeItems = filterCurrentlyValidKnowledge(allKnowledgeItems);
     const agent = agents.find((item) => item.isActive) ?? agents[0];
     if (!agent) throw new Error("ONBOARDING_AGENT_MISSING");
 
