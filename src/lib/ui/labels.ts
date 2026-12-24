@@ -98,7 +98,7 @@ export function subscriptionStatusLabel(
 export function formatUsageRenewalAr(periodEndUtc: Date): string {
   const d = new Date(periodEndUtc);
   if (Number.isNaN(d.getTime())) return "بداية الشهر القادم";
-  return new Intl.DateTimeFormat("ar-SA", {
+  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
     day: "numeric",
     month: "long",
   }).format(d);

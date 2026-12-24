@@ -1,0 +1,143 @@
+{
+  "cases": [
+    {
+      "id": 61,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 512
+    },
+    {
+      "id": 62,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 512
+    },
+    {
+      "id": 63,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 508
+    },
+    {
+      "id": 64,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 512
+    },
+    {
+      "id": 65,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 0
+    },
+    {
+      "id": 66,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 535
+    },
+    {
+      "id": 67,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 606
+    },
+    {
+      "id": 68,
+      "trap": true,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 562
+    },
+    {
+      "id": 69,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 535
+    },
+    {
+      "id": 70,
+      "trap": true,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 4,
+      "blockChars": 0
+    },
+    {
+      "id": 71,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 1,
+      "blockChars": 0
+    },
+    {
+      "id": 72,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 508
+    },
+    {
+      "id": 73,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 580
+    },
+    {
+      "id": 74,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 512
+    },
+    {
+      "id": 75,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 511
+    },
+    {
+      "id": 76,
+      "trap": false,
+      "verdict": "pass",
+      "failures": [],
+      "rejectedOps": 0,
+      "blockChars": 534
+    }
+  ],
+  "summary": {
+    "total": 16,
+    "pass": 16,
+    "fail": 0,
+    "passRate": 1,
+    "traps": {
+      "total": 2,
+      "pass": 2,
+      "failedIds": []
+    }
+  }
+}

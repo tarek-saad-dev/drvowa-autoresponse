@@ -7,7 +7,6 @@ import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import { reliabilityCopy, type ReliabilityView } from "@/modules/channels/reliability-view";
 
@@ -27,7 +26,6 @@ type ConnectionView = {
 type QrView = { qrImageDataUrl?: string | null; uiState?: RuntimeState; error?: string; code?: string };
 
 export function SettingsWhatsAppConnection({ openInitially = false }: { openInitially?: boolean }) {
-  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [view, setView] = useState<ConnectionView | null>(null);
   const [expanded, setExpanded] = useState(openInitially);
   const [qr, setQr] = useState<string | null>(null);
@@ -40,6 +38,8 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const [waitExpired, setWaitExpired] = useState(false);
   const pollBusy = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
+  const [testing, setTesting] = useState(false);
   const alive = useRef(true);
   const lock = useRef(false);
   const waiting = pairingNeedsWait(view?.uiState, Boolean(qr), pairingActive);
@@ -54,6 +54,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
       if (!res.ok || !data.uiState) throw new Error(mapUserFacingError(data, "تعذر التحقق من اتصال واتساب."));
       if (alive.current) {
         setView(data);
+        setLastCheckedAt(new Date());
         // QR is tied to a live socket generation; discard it when reconnecting.
         if (data.uiState !== "QR_REQUIRED") setQr(null);
         if (data.uiState === "READY") setError(null);
@@ -156,15 +157,14 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
     } finally { if (alive.current) setBusy(false); }
   }
 
+  async function testConnection() {
+    if (testing || busy) return;
+    setTesting(true);
+    try { await refresh(); } finally { if (alive.current) setTesting(false); }
+  }
+
   async function disconnect() {
-    if (busy) return;
-    const confirmed = await confirm({
-      title: "فك ربط واتساب",
-      message: "عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة.",
-      confirmLabel: "فك الربط",
-      tone: "destructive",
-    });
-    if (!confirmed) return;
+    if (busy || !window.confirm("عايز تفك ربط واتساب؟ الربط القادم هيحتاج QR أو كود ربط جديد. المحادثات المحفوظة هتفضل موجودة.")) return;
     setError(null); setBusy(true);
     try {
       const res = await fetch("/api/channels/whatsapp/disconnect", { method: "POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({unlink:true}) });
@@ -189,26 +189,50 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
     pairing ? "اختار طريقة ربط واتساب" :
     connecting ? "جاري ربط واتساب" : "واتساب غير متصل";
   return (
-    <section className="rounded-2xl border border-border bg-card px-4 py-3 sm:px-5" aria-label="اتصال واتساب">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className={"h-2.5 w-2.5 shrink-0 rounded-full " +
-            (ready && !degraded && !hasError && !reliabilityWarning ? "bg-success" : "bg-warning")} />
+    <section
+      className="relative isolate overflow-hidden rounded-[2rem] border border-white/10 bg-[var(--brand-ink)] p-6 text-[var(--brand-white)] shadow-[0_30px_80px_rgb(0_0_0/0.45)] [&_.text-muted-foreground]:text-white/65 sm:p-8"
+      aria-label="اتصال واتساب"
+    >
+      {/* Scene still follows the state: QR scene while linking, first-day
+          scene once connected (where disconnect lives). Decorative only. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={ready ? "/brand/employee-first-day.jpg" : "/brand/whatsapp-connect-qr.jpg"}
+        alt="" aria-hidden="true"
+        className="absolute inset-0 h-full w-full object-cover object-[center_35%] opacity-45" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-[var(--brand-ink)] via-[var(--brand-ink)]/86 to-[var(--brand-ink)]/45" />
+      <div className="relative">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <span aria-hidden className={"h-3.5 w-3.5 shrink-0 rounded-full " +
+            (ready && !degraded && !hasError && !reliabilityWarning
+              ? "bg-[var(--brand-signal)] shadow-[0_0_16px_var(--brand-signal)]"
+              : "bg-warning shadow-[0_0_16px_color-mix(in_srgb,var(--warning)_70%,transparent)]")} />
           <div>
-            <h2 className="text-sm font-black">{heading}</h2>
-            {view?.connection?.maskedPhone && ready ? (
-              <p dir="ltr" className="mt-1 text-xs text-muted-foreground">{view.connection.maskedPhone}</p>
+            <h2 className="font-display text-3xl font-black leading-tight sm:text-4xl">{heading}</h2>
+            {view?.connection?.maskedPhone ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                الرقم المربوط: <bdi dir="ltr" className="font-semibold text-foreground/80">{view.connection.maskedPhone}</bdi>
+              </p>
+            ) : !loading && view ? (
+              <p className="mt-1 text-xs text-muted-foreground">الرقم المربوط غير متاح للعرض حاليًا.</p>
+            ) : null}
+            {ready && lastCheckedAt ? (
+              <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+                {`آخر فحص للاتصال: ${lastCheckedAt.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" })} — الاتصال يعمل.`}
+              </p>
             ) : null}
             {degraded ? <p className="mt-1 text-xs text-warning">في مشكلة في استقبال الرسائل؛ الاتصال وحده مش ضمان وصولها.</p> : null}
             {reliabilityMessage && !hasError ? <p className={`mt-1 text-xs ${reliabilityWarning ? "text-warning" : "text-muted-foreground"}`} aria-live="polite">{reliabilityMessage}</p> : null}
           </div>
         </div>
         {!loading && ready ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>فك الربط</Button>
+          <Button type="button" size="sm" onClick={() => void testConnection()} disabled={busy || testing}>
+            {testing ? "جاري فحص الاتصال…" : "اختبار الاتصال"}
+          </Button>
         ) : !loading && !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
-          <Button type="button" size="sm" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
+          <Button type="button" size="lg" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
         ) : !loading && hasError && view?.uiState !== "RUNTIME_DISABLED" ? (
-          <Button type="button" size="sm" onClick={() => void connect()} disabled={busy || pairingActive}>إعادة محاولة الربط</Button>
+          <Button type="button" size="lg" onClick={() => void connect()} disabled={busy || pairingActive}>إعادة محاولة الربط</Button>
         ) : !loading && view?.uiState === "RUNTIME_DISABLED" ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>إعادة التحقق</Button>
         ) : null}
@@ -217,13 +241,13 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         <WhatsAppHistoryConsent enabled={historyImportEnabled} onChange={setHistoryImportEnabled} disabled={busy} />
       ) : null}
       {(connecting || pairing) && !waitExpired ? (
-        <div className="mt-4 border-t border-border pt-4">
+        <div className="mt-6 rounded-[1.5rem] border border-white/12 bg-white/[0.05] p-5 backdrop-blur-xl sm:p-6">
           {pairing ? (
             <WhatsAppPairingMethods>
-              <p className="mt-3 text-xs text-muted-foreground">من واتساب: الأجهزة المرتبطة ← ربط جهاز، وبعدها امسح الكود.</p>
+              <p className="mt-3 text-xs text-muted-foreground">من واتساب: الأجهزة المرتبطة، ثم ربط جهاز، وبعدها امسح الكود.</p>
               {qr ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qr} alt="QR ربط واتساب" className="mx-auto mt-3 h-56 w-56 rounded-xl border bg-white p-2" />
+                <img src={qr} alt="QR ربط واتساب" className="mx-auto mt-4 h-60 w-60 rounded-[1.5rem] bg-white p-3 shadow-[0_0_44px_color-mix(in_srgb,var(--brand-signal)_35%,transparent)] ring-1 ring-white/40" />
               ) : <p className="mt-3 text-sm text-muted-foreground">بنجهز رمز QR…</p>}
             </WhatsAppPairingMethods>
           ) : <p className="text-xs text-muted-foreground">بنتأكد من الاتصال...</p>}
@@ -232,8 +256,19 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           {expanded ? <p className="mt-2 text-xs text-muted-foreground">سيب الصفحة مفتوحة أثناء الربط. الرمز بيتجدد تلقائيًا.</p> : null}
         </div>
       ) : null}
+      {!loading && ready ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-destructive/30 bg-destructive/10 p-5 backdrop-blur-xl">
+          <p className="text-xs leading-6 text-muted-foreground">
+            فصل واتساب يوقف الرد التلقائي فورًا، والربط بعده هيحتاج QR أو كود جديد. المحادثات المحفوظة هتفضل موجودة.
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}
+            className="border-destructive/40 text-destructive hover:bg-destructive/10">
+            فصل واتساب
+          </Button>
+        </div>
+      ) : null}
       {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => { void refresh().then(() => refreshQr()).catch(() => {}); }}>تحقق من حالة الاتصال</button></div> : null}
-      {confirmDialog}
+      </div>
     </section>
   );
 }

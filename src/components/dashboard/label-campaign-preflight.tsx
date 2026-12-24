@@ -74,7 +74,7 @@ export function LabelCampaignPreflight({
   }, [loadPlan, retry]);
 
   if (busy) return (
-    <div role="status" className="rounded-xl border border-border bg-surface p-4 text-sm text-muted-foreground">
+    <div role="status" className="rounded-3xl border border-border/50 bg-card/55 p-4 text-sm text-muted-foreground backdrop-blur">
       بنجهّز الإرسال ونراجع المستلمين تلقائيًا…
     </div>
   );

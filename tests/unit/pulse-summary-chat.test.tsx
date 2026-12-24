@@ -24,13 +24,17 @@ const snapshot: PulseSnapshot = {
   reviews: [],
 };
 
-describe("floating Pulse activity summary", () => {
-  it("keeps the dashboard top clean and offers a bottom chat-style prompt", () => {
+describe("inline Pulse activity summary", () => {
+  it("keeps the summary in the page flow instead of floating over content", () => {
     const html = renderToStaticMarkup(
       <PulseOverview data={snapshot} businessName="Cut Salon" businessId="business-1" />,
     );
     expect(html).toContain("ملخص الشهر");
-    expect(html).toContain("محادثات واردة");
+    // PulseOverview is details under home's three big numbers now: no
+    // repeated needs-reply hero or incoming/AI-handled stats.
+    expect(html).toContain("تصعيدات مفتوحة الآن");
+    expect(html).toContain("رسائل واردة خلال الشهر الحالي");
+    expect(html).not.toContain("يحتاج رد منك الآن");
     expect(html).toContain("إيه اللي حصل الشهر ده؟");
     expect(html).not.toContain("<h1");
     expect(html).not.toContain("خلال الشهر الحالي وصلتك");
@@ -39,17 +43,17 @@ describe("floating Pulse activity summary", () => {
 
   it("preserves the existing factual summary in the chat response", () => {
     const copy = getPulseSummaryCopy(snapshot, "month");
-    expect(copy.question).toBe("✦ إيه اللي حصل الشهر ده؟");
-    expect(copy.summary).toContain("١٧٣ رسالة واردة");
-    expect(copy.summary).toContain("٣٦ محادثة");
-    expect(copy.summary).toContain("١١ متابعة");
-    expect(copy.handling).toContain("١٥ متابعة");
+    expect(copy.question).toBe("إيه اللي حصل الشهر ده؟");
+    expect(copy.summary).toContain("173 رسالة واردة");
+    expect(copy.summary).toContain("36 محادثة");
+    expect(copy.summary).toContain("11 متابعة");
+    expect(copy.handling).toContain("15 متابعة");
     expect(copy.coverage).toContain("160 من 160");
   });
 
   it("adapts the prompt to the selected period and handles unavailable data", () => {
-    expect(getPulseSummaryCopy(snapshot, "today").question).toBe("✦ إيه اللي حصل النهارده؟");
-    expect(getPulseSummaryCopy(snapshot, "yesterday").question).toBe("✦ إيه اللي حصل أمس؟");
+    expect(getPulseSummaryCopy(snapshot, "today").question).toBe("إيه اللي حصل النهارده؟");
+    expect(getPulseSummaryCopy(snapshot, "yesterday").question).toBe("إيه اللي حصل أمس؟");
     const offlineMarkup = renderToStaticMarkup(
       <PulseOverview data={null} selectedPeriod="yesterday" businessName="Cut Salon" businessId="business-1" />,
     );
@@ -63,10 +67,11 @@ describe("floating Pulse activity summary", () => {
     expect(html).not.toContain('role="dialog"');
   });
 
-  it("keeps the bubble above the mobile navigation and away from the desktop sidebar", () => {
+  it("never renders as a fixed overlay covering the dashboard", () => {
     const html = renderToStaticMarkup(<PulseSummaryChat data={snapshot} period="month" businessName="Cut Salon" />);
-    expect(html).toContain("bottom-[calc(6.25rem+env(safe-area-inset-bottom))]");
-    expect(html).toContain("md:left-6");
+    expect(html).not.toContain("fixed");
+    expect(html).not.toContain('role="dialog"');
     expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("إيه اللي حصل الشهر ده؟");
   });
 });

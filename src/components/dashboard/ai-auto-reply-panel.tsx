@@ -6,13 +6,6 @@ import { useRouter } from "next/navigation";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { whatsappStatusLabel } from "@/lib/ui/labels";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 
@@ -160,15 +153,15 @@ export function AiAutoReplyPanel({
       : "ربط واتساب";
 
   return (
-    <Card className={enabled ? "border-success/20 bg-success-soft/20" : ""}>
-      <CardHeader className="pb-4">
+    <section className={enabled ? "border-success/20 bg-success-soft/20" : ""}>
+      <div className="pb-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-bold text-primary">تشغيل الموظف</p>
-            <CardTitle className="mt-1 text-xl">الرد التلقائي على واتساب</CardTitle>
-            <CardDescription className="mt-2 max-w-xl leading-6">
+            <h2 className="mt-1 text-xl">الرد التلقائي على واتساب</h2>
+            <p className="mt-2 max-w-xl leading-6">
               لما يكون شغال، الموظف يرد على الرسائل الجديدة. ولو حد من فريقك رد يدويًا، يسيب المحادثة ليكم مؤقتًا ويرجع حسب المدة اللي تختارها.
-            </CardDescription>
+            </p>
           </div>
           <div
             className={`inline-flex items-center gap-2 self-start rounded-full px-3 py-2 text-xs font-bold ${
@@ -181,11 +174,11 @@ export function AiAutoReplyPanel({
             {enabled ? "شغال" : "متوقف"}
           </div>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent className="space-y-5">
+      <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <div className="border-t border-border/70 pt-5">
             <p className="text-[11px] font-bold text-muted-foreground">واتساب</p>
             <p className="mt-1 text-sm font-bold">{whatsappStatusLabel(whatsapp.uiState)}</p>
             {whatsapp.maskedPhone ? (
@@ -194,7 +187,7 @@ export function AiAutoReplyPanel({
               </p>
             ) : null}
           </div>
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <div className="border-t border-border/70 pt-5">
             <p className="text-[11px] font-bold text-muted-foreground">الموظف</p>
             <p className="mt-1 text-sm font-bold">
               {hasAgent
@@ -202,7 +195,7 @@ export function AiAutoReplyPanel({
                 : "لسه مش جاهز"}
             </p>
           </div>
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <div className="border-t border-border/70 pt-5">
             <p className="text-[11px] font-bold text-muted-foreground">المعرفة</p>
             <p className="mt-1 text-sm font-bold">
               {knowledgeActiveCount > 0 ? `${knowledgeActiveCount} معلومة` : "مفيش معلومات"}
@@ -229,7 +222,7 @@ export function AiAutoReplyPanel({
             اعمل شخصية لموظف الاستقبال الأول قبل التشغيل.
           </Alert>
         ) : (
-          <div className="rounded-2xl border border-border bg-surface/45 p-4">
+          <div className="rounded-3xl bg-surface/50 p-4">
             <label className="block text-sm font-bold" htmlFor="active-agent">
               مين الموظف اللي يرد؟
             </label>
@@ -253,7 +246,7 @@ export function AiAutoReplyPanel({
         )}
 
         {waReady && hasAgent ? (
-          <div className="rounded-2xl border border-border bg-surface/45 p-4">
+          <div className="rounded-3xl bg-surface/50 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <label className="block text-sm font-bold">
@@ -279,7 +272,7 @@ export function AiAutoReplyPanel({
                     onClick={() => setHumanTakeoverResumePolicy(option.value)}
                     aria-pressed={selected}
                     className={`min-h-14 rounded-2xl border-2 p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${selected
-                      ? "border-primary bg-primary/5 shadow-sm"
+                      ? "border-primary bg-primary/5"
                       : "border-border bg-card hover:border-primary/30"
                     }`}
                   >
@@ -360,11 +353,11 @@ export function AiAutoReplyPanel({
 
           {enabled && enabledAtUtc ? (
             <span className="text-[11px] text-muted-foreground sm:ms-auto">
-              شغال من {new Date(enabledAtUtc).toLocaleString("ar-SA")}
+              شغال من {new Date(enabledAtUtc).toLocaleString("ar-EG-u-nu-latn")}
             </span>
           ) : null}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

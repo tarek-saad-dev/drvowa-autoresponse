@@ -107,9 +107,9 @@ describe("inbox viewport and UX layout contract", () => {
     expect(html).toContain("مواعيد العمل؟");
     expect(html).toContain("aria-label=\"رسالة غير مقروءة\"");
     expect(html).toContain('viewBox="0 0 24 24"');
-    expect(html).toContain("min-h-[70px]");
+    expect(html).toContain("min-h-[72px]");
     expect(html).toContain("bg-background");
-    expect(html).toContain("bg-card");
+    expect(html).toContain("/brand/employee-at-work.jpg");
     expect(html).toContain("bg-primary");
     expect(html).toContain("/api/brand/assets/primary-light");
     expect(html).not.toContain('aria-label="التنقل السريع"');

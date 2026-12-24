@@ -5,16 +5,16 @@ import type { ReceptionistStatus } from "@/lib/dashboard/receptionist-status";
 import { cn } from "@/lib/utils/cn";
 
 const toneStyles: Record<ReceptionistStatus["tone"], string> = {
-  success: "border-success/20 bg-success-soft/35",
-  warning: "border-warning/25 bg-warning-soft/40",
-  danger: "border-destructive/25 bg-destructive-soft/50",
-  neutral: "border-border bg-card",
+  success: "border-success/35",
+  warning: "border-warning/45",
+  danger: "border-destructive/45",
+  neutral: "",
 };
 
 const dotStyles: Record<ReceptionistStatus["tone"], string> = {
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-destructive",
+  success: "bg-success shadow-[0_0_12px_var(--success)]",
+  warning: "bg-warning shadow-[0_0_12px_var(--warning)]",
+  danger: "bg-destructive shadow-[0_0_12px_var(--destructive)]",
   neutral: "bg-muted-foreground",
 };
 
@@ -27,7 +27,7 @@ export function ReceptionistStatusCard({
     <section
       aria-live="polite"
       className={cn(
-        "rounded-2xl border px-4 py-4 sm:px-5 sm:py-5",
+        "drvo-glass rounded-[1.375rem] px-5 py-5 sm:px-6",
         toneStyles[status.tone],
       )}
     >
@@ -42,7 +42,7 @@ export function ReceptionistStatusCard({
               )}
               aria-hidden
             />
-            <h1 className="text-xl font-black tracking-tight sm:text-2xl">
+            <h1 className="font-display text-2xl font-extrabold leading-snug sm:text-3xl">
               {status.headline}
             </h1>
           </div>

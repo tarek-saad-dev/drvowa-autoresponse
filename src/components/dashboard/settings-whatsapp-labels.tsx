@@ -53,7 +53,7 @@ export function SettingsWhatsAppLabels() {
   const unnamedCount = visible.filter(label => !label.name).length;
 
   return (
-    <section className="rounded-2xl border border-border bg-card px-4 py-3 sm:px-5"
+    <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl"
       aria-label="قوائم واتساب">
       <button type="button" aria-expanded={open}
         onClick={() => {
@@ -61,7 +61,7 @@ export function SettingsWhatsAppLabels() {
           if (!open && !loaded && !loading) void refresh();
         }}
         className="flex w-full items-center justify-between gap-3 text-right">
-        <span className="text-sm font-black">قوائم واتساب (Labels)</span>
+        <span className="font-display text-xl font-black">قوائم واتساب (Labels)</span>
         <span className="text-xs font-bold text-muted-foreground" aria-hidden>
           {open ? "إخفاء" : "عرض"}
         </span>
@@ -79,12 +79,12 @@ export function SettingsWhatsAppLabels() {
               مش قادرين نقرأ القوائم حاليًا. راجع الاتصال وحاول تاني.
             </p>
           ) : !loaded ? null : visible.length === 0 ? (
-            <p className="rounded-xl bg-surface p-3 text-xs text-muted-foreground">
+            <p className="rounded-2xl border border-border/50 bg-card/45 p-4 text-xs leading-6 text-muted-foreground backdrop-blur">
               لسه ما رصدناش قوائم. لو عندك Labels قديمة، لازم نتحقق من مزامنتها
               قبل ما نستخدمها.
             </p>
           ) : (
-            <ul className="divide-y divide-border rounded-xl border border-border">
+            <ul className="divide-y divide-border border-t border-border/60">
               {visible.map(label => (
                 <li key={label.channelConnectionId + ":" + label.id}
                   className="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -93,11 +93,11 @@ export function SettingsWhatsAppLabels() {
                       {label.name || "قائمة غير معروفة الاسم"}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      {label.source === "DRVO" ? "قائمة DRVO داخلية، مش على تطبيق واتساب" : label.name ? "مزامنة واتساب جزئية" : "الاسم لم يصل من واتساب"}
+                      {label.source === "DRVO" ? "قائمة درڤو داخلية، مش على تطبيق واتساب" : label.name ? "مزامنة واتساب جزئية" : "الاسم لم يصل من واتساب"}
                     </p>
                   </div>
                   <p className="shrink-0 text-xs font-semibold text-muted-foreground">
-                    {label.observedContacts.toLocaleString("ar-EG")} مرصود
+                    {label.observedContacts.toLocaleString("ar-EG-u-nu-latn")} مرصود
                   </p>
                 </li>
               ))}

@@ -95,11 +95,11 @@ export function KnowledgePageClient({
 
   return (
     <div className="space-y-6">
-      <section className={`rounded-2xl border p-5 shadow-sm sm:p-6 ${health.tone}`}>
+      <section className={`rounded-2xl border p-5 sm:p-6 ${health.tone}`}>
         <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-card/90 px-3 py-1 text-[11px] font-bold text-primary shadow-sm">
+              <span className="rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold text-primary">
                 ذاكرة موظف الاستقبال
               </span>
               <span className="text-xs font-bold text-muted-foreground">
@@ -113,18 +113,18 @@ export function KnowledgePageClient({
             </p>
           </div>
 
-          <div className="grid min-w-44 grid-cols-2 gap-1.5 rounded-2xl border border-border bg-card p-1.5 shadow-sm">
+          <div className="grid min-w-44 grid-cols-2 gap-1 rounded-full bg-surface p-1">
             <button
               type="button"
               onClick={() => setMode("ai")}
-              className={`min-h-11 rounded-xl px-3 py-2.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 ${mode === "ai" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
+              className={`min-h-11 rounded-full px-3 py-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${mode === "ai" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-surface"}`}
             >
               علّمه بالذكاء
             </button>
             <button
               type="button"
               onClick={() => setMode("manual")}
-              className={`min-h-11 rounded-xl px-3 py-2.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100 ${mode === "manual" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface"}`}
+              className={`min-h-11 rounded-full px-3 py-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${mode === "manual" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-surface"}`}
             >
               إدارة المعرفة
             </button>
@@ -138,7 +138,7 @@ export function KnowledgePageClient({
             key={item.category}
             type="button"
             onClick={() => setMode("manual")}
-            className="rounded-2xl border border-border bg-card p-4 text-start shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+            className="border-t border-border/70 pt-4 text-start transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
           >
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] font-bold text-muted-foreground">
@@ -160,7 +160,7 @@ export function KnowledgePageClient({
       </section>
 
       {missingSuggestions.length > 0 && mode === "ai" ? (
-        <section className="rounded-[24px] border border-dashed border-primary/20 bg-primary/5 p-4 sm:p-5">
+        <section className="drvo-flow-section">
           <div>
             <p className="text-xs font-bold text-primary">إيه اللي ممكن تعلمه بعد كده؟</p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -169,7 +169,7 @@ export function KnowledgePageClient({
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {missingSuggestions.map((suggestion) => (
-              <div key={suggestion.title} className="rounded-2xl border border-border bg-card/90 p-4 shadow-sm">
+              <div key={suggestion.title} className="border-t border-border/70 pt-4">
                 <p className="text-sm font-bold">{suggestion.title}</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
                   {suggestion.description}
@@ -181,7 +181,7 @@ export function KnowledgePageClient({
       ) : null}
 
       {mode === "ai" ? (
-        <div className="rounded-[26px] border border-border bg-card p-4 shadow-sm sm:p-6">
+        <div className="border-t border-border/70 pt-5">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
             <div>
               <p className="text-xs font-bold text-primary">الطريقة الأسهل</p>
@@ -197,7 +197,7 @@ export function KnowledgePageClient({
           <KnowledgeCopilot />
         </div>
       ) : (
-        <div className="rounded-[26px] border border-border bg-card p-4 shadow-sm sm:p-6">
+        <div className="border-t border-border/70 pt-5">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
             <div>
               <p className="text-xs font-bold text-primary">تحكم كامل</p>

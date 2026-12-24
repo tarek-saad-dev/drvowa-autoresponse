@@ -16,8 +16,8 @@ describe("HumanInterventionBanner", () => {
     const html = renderToStaticMarkup(
       createElement(HumanInterventionBanner, { count: 2 }),
     );
-    expect(html).toContain("في 2 عملاء محتاجين متابعتك");
+    expect(html).toContain("2 عملاء مستنيين ردك");
     expect(html).toContain("/dashboard/inbox?filter=FOLLOW_UP");
-    expect(html).toContain("راجع المحادثات");
+    expect(html).toContain("رد عليهم");
   });
 });

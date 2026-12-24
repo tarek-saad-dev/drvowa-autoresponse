@@ -6,28 +6,17 @@ import { AppIcon } from "@/components/ui/app-icon";
 type ThemeMode = "light" | "dark";
 
 function currentTheme(): ThemeMode {
-  if (typeof document === "undefined") return "light";
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [theme, setTheme] = useState<ThemeMode | null>(null);
 
   useEffect(() => {
+    // Dark is the default; only the user's saved toggle choice changes
+    // it — the OS color scheme must not flip the cinematic surface.
     setTheme(currentTheme());
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onSystemThemeChange = () => {
-      const saved = localStorage.getItem("drvo-theme");
-      if (saved === "light" || saved === "dark") return;
-      const next: ThemeMode = media.matches ? "dark" : "light";
-      document.documentElement.dataset.theme = next;
-      document.documentElement.style.colorScheme = next;
-      setTheme(next);
-    };
-
-    media.addEventListener("change", onSystemThemeChange);
-    return () => media.removeEventListener("change", onSystemThemeChange);
   }, []);
 
   function toggleTheme() {
@@ -39,19 +28,20 @@ export function ThemeToggle() {
   }
 
   const dark = theme === "dark";
+  const mounted = theme !== null;
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
       aria-pressed={dark}
-      className="group grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-sm text-muted-foreground shadow-sm transition-[border-color,background-color,color] duration-150 motion-reduce:transition-none hover:border-primary/35 hover:bg-surface hover:text-primary"
-      aria-label={dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
-      title={dark ? "الوضع الفاتح" : "الوضع الداكن"}
+      className="drvo-glass group grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm text-muted-foreground transition motion-reduce:transition-none hover:border-primary/40 hover:text-primary"
+      aria-label={!mounted ? "تبديل المظهر" : dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
+      title={!mounted ? "المظهر" : dark ? "الوضع الفاتح" : "الوضع الداكن"}
     >
       <AppIcon
         name={dark ? "sun" : "moon"}
-        className="h-[18px] w-[18px] transition-transform duration-150 [transition-timing-function:var(--ease-out)] group-active:scale-90 motion-reduce:transition-none motion-reduce:group-active:scale-100"
+        className="h-[18px] w-[18px] transition-transform duration-200 group-active:scale-90 motion-reduce:transition-none"
       />
     </button>
   );

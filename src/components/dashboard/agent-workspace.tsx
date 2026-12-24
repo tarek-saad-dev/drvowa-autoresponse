@@ -241,8 +241,8 @@ export function AgentWorkspace({
         : "الرد التلقائي متوقف";
 
   const checkedAt = enabledAtUtc
-    ? `شغال من ${new Date(enabledAtUtc).toLocaleString("ar-EG")}`
-    : `آخر فحص: ${new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}`;
+    ? `شغال من ${new Date(enabledAtUtc).toLocaleString("ar-EG-u-nu-latn")}`
+    : `آخر فحص: ${new Date().toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" })}`;
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 sm:space-y-5" dir="rtl">

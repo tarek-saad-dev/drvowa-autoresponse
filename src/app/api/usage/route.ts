@@ -2,6 +2,7 @@ import { requireApiBusiness } from "@/lib/api/auth-context";
 import { handleApiError, jsonOk } from "@/lib/api/http";
 import { getEntitlementSnapshot } from "@/modules/billing/entitlements";
 import { listUsageEvents } from "@/modules/usage/service";
+import { METRIC_DEFINITIONS } from "@/modules/metrics/canonical-metrics";
 
 export async function GET(request: Request) {
   try {
@@ -38,6 +39,11 @@ export async function GET(request: Request) {
           : null,
       },
       events,
+      // Canonical definitions shared with dashboard/Inbox/admin surfaces.
+      definitions: {
+        aiReplies: METRIC_DEFINITIONS.usageAiReplies,
+        whatsappOutbound: METRIC_DEFINITIONS.usageWhatsappOutbound,
+      },
     });
   } catch (error) {
     return handleApiError(error);

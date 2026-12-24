@@ -7,18 +7,12 @@ import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
 import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { inboundIssueCopy } from "@/lib/dashboard/inbound-issue-copy";
 import type { InboundDeliveryIssue } from "@/modules/channels/whatsapp-service";
 import { reliabilityCopy, type ReliabilityView } from "@/modules/channels/reliability-view";
+import type { DerivedConnectionStatus } from "@/modules/channels/connection-status";
 
 type UiState =
   | "NOT_CONNECTED"
@@ -64,6 +58,8 @@ type ConnectionPayload = {
     status: "UNKNOWN" | "HEALTHY" | "SUSPECT" | "DEGRADED_CRYPTO" | null;
     messageAr: string | null;
   } | null;
+  /** Single derived status from the server; the only headline shown. */
+  connectionStatus?: DerivedConnectionStatus | null;
 };
 
 const ACTIVE_POLL_STATES: UiState[] = [
@@ -94,6 +90,27 @@ function stateLabel(state: UiState): string {
       return "خطأ في الاتصال";
     default:
       return "حالة غير معروفة";
+  }
+}
+
+function derivedBadgeLabel(status: DerivedConnectionStatus): string {
+  switch (status.level) {
+    case "CONNECTED":
+      return "متصل وشغال";
+    case "CONNECTED_UNVERIFIED":
+      return "متصل — بنتحقق من الاستقبال";
+    case "DEGRADED":
+      return "متصل — في مشكلة استقبال";
+    case "CONNECTING":
+      return "جارٍ إعادة الاتصال";
+    case "ACTION_REQUIRED":
+      return "محتاج إعادة ربط";
+    case "DISCONNECTED":
+      return "مفصول";
+    case "NOT_CONNECTED":
+      return "غير مربوط";
+    case "UNKNOWN":
+      return "الحالة غير مؤكدة";
   }
 }
 
@@ -234,7 +251,7 @@ export function WhatsAppConnectionPanel({
       setError(null);
       setQrImageDataUrl(null);
       setPairingActive(false);
-      setView((prev) => ({ ...prev, uiState: "READY" }));
+      setView((prev) => ({ ...prev, uiState: "READY", connectionStatus: null }));
       return data;
     }
     if (!data.qrImageDataUrl) setQrImageDataUrl(null);
@@ -248,6 +265,7 @@ export function WhatsAppConnectionPanel({
       ...prev,
       uiState: data.qrImageDataUrl ? "QR_REQUIRED" : data.uiState,
       message: data.message ?? prev.message,
+      connectionStatus: null,
     }));
     return data;
   }, []);
@@ -393,24 +411,33 @@ export function WhatsAppConnectionPanel({
     nowMs,
   );
   const compatibilityMessageAr = view.compatibility?.messageAr ?? null;
-  const explanation = stateExplanation(state, compatibilityMessageAr);
+  const derived = view.connectionStatus ?? null;
+  const explanation = derived
+    ? derived.reasonAr
+    : stateExplanation(state, compatibilityMessageAr);
 
   return (
     <div className="space-y-5">
       <section
-        className={`rounded-[28px] border p-5 shadow-sm sm:p-6 ${
-          state === "READY" && !inboundDegraded && !reliabilityWarning && !unverified
-            ? "border-success/20 bg-success-soft/35"
+        className={`relative isolate overflow-hidden rounded-[2rem] border border-white/10 bg-[var(--brand-ink)] p-6 text-[var(--brand-white)] shadow-[0_30px_80px_rgb(0_0_0/0.45)] [&_.text-muted-foreground]:text-white/65 sm:p-8 ${
+          state === "READY" && (inboundDegraded || reliabilityWarning || unverified)
+            ? "ring-1 ring-warning/40"
             : state === "READY"
-              ? "border-warning/20 bg-warning-soft/35"
-              : "border-border bg-card"
+              ? "ring-1 ring-[var(--brand-signal)]/40"
+              : ""
         }`}
       >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        {/* Scene still follows the state; decorative only. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={state === "READY" ? "/brand/employee-first-day.jpg" : "/brand/whatsapp-connect-qr.jpg"}
+          alt="" aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-[center_35%] opacity-45" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-[var(--brand-ink)] via-[var(--brand-ink)]/86 to-[var(--brand-ink)]/45" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={badgeVariant(state, inboundDegraded || reliabilityWarning || unverified)}>
-                {stateLabel(state)}
+                {derived ? derivedBadgeLabel(derived) : stateLabel(state)}
               </Badge>
               {view.connection?.maskedPhone ? (
                 <span className="text-xs font-bold text-muted-foreground" dir="ltr">
@@ -418,28 +445,45 @@ export function WhatsAppConnectionPanel({
                 </span>
               ) : null}
             </div>
-            <h2 className="mt-3 font-display text-2xl font-bold tracking-tight">
-              {state === "READY"
-                ? inboundDegraded
-                  ? inboundProblem.title
-                  : "واتساب متصل"
-                : state === "QR_REQUIRED"
-                  ? "امسح QR من موبايلك"
-                  : state === "CONNECTING" || state === "STARTING"
-                    ? "بنكمل الربط"
-                    : "وصّل رقم واتساب"}
+            <h2 className="mt-3 font-display text-4xl font-black leading-tight sm:text-5xl">
+              {derived
+                ? derived.headlineAr
+                : state === "READY"
+                  ? inboundDegraded
+                    ? inboundProblem.title
+                    : "واتساب متصل"
+                  : state === "QR_REQUIRED"
+                    ? "امسح QR من موبايلك"
+                    : state === "CONNECTING" || state === "STARTING"
+                      ? "بنكمل الربط"
+                      : "وصّل رقم واتساب"}
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">
-              {inboundDegraded ? inboundProblem.detail : inboundUnknown
-                ? "واتساب متصل، لكن لسه ما قدرناش نتأكد من فحص استقبال الرسائل."
-                : explanation}
+              {derived
+                ? explanation
+                : inboundDegraded ? inboundProblem.detail : inboundUnknown
+                  ? "واتساب متصل، لكن لسه ما قدرناش نتأكد من فحص استقبال الرسائل."
+                  : explanation}
             </p>
-            {reliabilityMessage ? (
+            {derived?.fixStepAr ? (
+              <p className="mt-2 max-w-2xl text-sm font-semibold leading-7 text-foreground">
+                خطوة الإصلاح: {derived.fixStepAr}
+              </p>
+            ) : null}
+            {derived?.checkedAt ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                آخر فحص حي: {formatRelativeAr(derived.checkedAt, nowMs) ?? "—"}
+                {derived.sinceAt
+                  ? ` · الحالة دي من ${formatRelativeAr(derived.sinceAt, nowMs) ?? "—"}`
+                  : ""}
+              </p>
+            ) : null}
+            {!derived && reliabilityMessage ? (
               <p className={`mt-2 text-sm leading-6 ${reliabilityWarning ? "text-warning" : "text-muted-foreground"}`} aria-live="polite">{reliabilityMessage}</p>
             ) : null}
           </div>
 
-          <div aria-hidden="true" className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-border bg-card text-2xl text-primary shadow-sm sm:h-20 sm:w-20">
+          <div aria-hidden="true" className="grid h-16 w-16 shrink-0 place-items-center rounded-full border border-[var(--brand-signal)]/40 bg-white/[0.06] text-2xl text-[var(--brand-signal)] shadow-[0_0_28px_color-mix(in_srgb,var(--brand-signal)_30%,transparent)] backdrop-blur sm:h-20 sm:w-20">
             {state === "READY" ? "✓" : state === "QR_REQUIRED" ? "▦" : "◉"}
           </div>
         </div>
@@ -460,21 +504,21 @@ export function WhatsAppConnectionPanel({
         <WhatsAppHistoryConsent enabled={historyImportEnabled} onChange={setHistoryImportEnabled} disabled={busy} />
       ) : null}
       {state === "NOT_CONNECTED" || state === "DISCONNECTED" ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">الربط بياخد أقل من دقيقة</CardTitle>
-            <CardDescription>
+        <section>
+          <div>
+            <h2 className="font-display text-3xl font-black">الربط بياخد أقل من دقيقة</h2>
+            <p>
               اربط واتساب بمسح QR أو برقم الهاتف من غير كاميرا.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+            </p>
+          </div>
+          <div>
             <div className="grid gap-3 sm:grid-cols-3">
               {[
                 ["1", "افتح واتساب", "من موبايل رقم البيزنس"],
                 ["2", "الأجهزة المرتبطة", "اختار ربط جهاز جديد"],
                 ["3", "اختار طريقة الربط", "QR أو كود برقم الهاتف"],
               ].map(([number, title, description]) => (
-                <div key={number} className="rounded-2xl border border-border bg-surface/45 p-4">
+                <div key={number} className="rounded-[1.5rem] border border-border/50 bg-card/45 p-5 backdrop-blur-xl">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                     {number}
                   </span>
@@ -496,8 +540,8 @@ export function WhatsAppConnectionPanel({
                   ? "اربط واتساب تاني"
                   : "ابدأ ربط واتساب"}
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {pairingActive && (state === "NOT_CONNECTED" || state === "DISCONNECTED" || state === "LOGGED_OUT") ? (
@@ -507,26 +551,26 @@ export function WhatsAppConnectionPanel({
       ) : null}
 
       {state === "STARTING" || state === "CONNECTING" ? (
-        <Card>
-          <CardContent className="py-10 text-center">
+        <section>
+          <div className="py-10 text-center">
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-2xl text-primary">
               …
             </div>
             <p className="mt-4 text-lg font-bold">{waitExpired ? "الاتصال اتأخر" : "بنجّهز الاتصال"}</p>
             {waitExpired && <div className="mt-4 flex flex-wrap justify-center gap-2"><Button onClick={() => void connect()} disabled={busy}>إعادة محاولة الربط</Button><Button variant="outline" onClick={() => void refreshStatus().catch(() => {})} disabled={busy}>تحقق من الحالة</Button></div>}
             <p className="mt-2 text-sm text-muted-foreground">{explanation}</p>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {state === "QR_REQUIRED" ? (
-        <Card className="overflow-hidden">
-          <CardContent className="p-5 sm:p-6">
+        <section className="overflow-hidden rounded-[2rem] border border-border/60 bg-card/50 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl">
+          <div className="p-6 sm:p-8">
             <WhatsAppPairingMethods>
               <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
             <div>
               <p className="text-xs font-bold text-primary">الخطوة الأخيرة</p>
-              <h3 className="mt-1 text-xl font-bold">امسح الكود من واتساب</h3>
+              <h3 className="mt-1 font-display text-3xl font-black">امسح الكود من واتساب</h3>
               <div className="mt-4 space-y-2 text-sm leading-7 text-muted-foreground">
                 <p>1. افتح واتساب على الموبايل.</p>
                 <p>2. ادخل على الأجهزة المرتبطة.</p>
@@ -547,7 +591,7 @@ export function WhatsAppConnectionPanel({
               </div>
             </div>
 
-            <div className="mx-auto w-fit rounded-2xl border border-border bg-white p-3 shadow-md sm:p-4">
+            <div className="mx-auto w-fit rounded-[1.5rem] bg-white p-3 shadow-[0_0_44px_color-mix(in_srgb,var(--primary)_35%,transparent)] ring-1 ring-white/40 sm:p-4">
               {qrImageDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -563,21 +607,21 @@ export function WhatsAppConnectionPanel({
             </div>
               </div>
             </WhatsAppPairingMethods>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {state === "READY" ? (
         <div className="grid gap-4 lg:grid-cols-[1fr_.7fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">حالة الاستقبال</CardTitle>
-              <CardDescription>
+          <section>
+            <div>
+              <h2 className="font-display text-2xl font-black">حالة الاستقبال</h2>
+              <p>
                 أهم حاجة تعرفها: هل الرسائل داخلة للسيستم بشكل طبيعي؟
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface/45 p-4">
+              </p>
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-4 rounded-[1.5rem] border border-border/50 bg-card/45 p-5 backdrop-blur-xl">
                 <div>
                   <p className="text-xs font-bold text-muted-foreground">استقبال الرسائل</p>
                   <p className="mt-1 text-sm font-bold">
@@ -588,7 +632,7 @@ export function WhatsAppConnectionPanel({
               </div>
 
               {lastDeliveryRelative ? (
-                <div className="rounded-2xl border border-border bg-surface/45 p-4">
+                <div className="rounded-[1.5rem] border border-border/50 bg-card/45 p-5 backdrop-blur-xl">
                   <p className="text-xs font-bold text-muted-foreground">آخر رسالة وصلت</p>
                   <p className="mt-1 text-sm font-bold">{lastDeliveryRelative}</p>
                 </div>
@@ -623,17 +667,17 @@ export function WhatsAppConnectionPanel({
                   اتصال واتساب وخدمة استقبال الرسائل جاهزين حسب آخر فحص.
                 </Alert>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">إدارة الاتصال</CardTitle>
-              <CardDescription>
+          <section>
+            <div>
+              <h2 className="font-display text-2xl font-black">إدارة الاتصال</h2>
+              <p>
                 مش محتاج تعمل حاجة طول ما الحالة فوق شغالة.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
+            <div>
               <Button
                 variant="outline"
                 onClick={() => void disconnect(true)}
@@ -645,20 +689,20 @@ export function WhatsAppConnectionPanel({
               <p className="mt-3 text-center text-[11px] leading-5 text-muted-foreground">
                 الربط القادم هيحتاج QR جديد. المحادثات المحفوظة هتفضل موجودة.
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
       ) : null}
 
       {state === "LOGGED_OUT" ? (
-        <Card>
-          <CardContent className="space-y-4 py-6">
+        <section>
+          <div className="space-y-4 py-6">
             <Alert variant="error">{explanation}</Alert>
             <Button onClick={() => void connect()} disabled={busy}>
               اربط واتساب من جديد
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {state === "RUNTIME_DISABLED" ? (
@@ -666,14 +710,14 @@ export function WhatsAppConnectionPanel({
       ) : null}
 
       {state === "ERROR" ? (
-        <Card>
-          <CardContent className="space-y-4 py-6">
+        <section>
+          <div className="space-y-4 py-6">
             <Alert variant="error">{explanation}</Alert>
             <Button onClick={() => void connect()} disabled={busy}>
               جرّب الربط تاني
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
     </div>
   );

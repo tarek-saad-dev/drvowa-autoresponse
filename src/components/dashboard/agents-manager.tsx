@@ -6,13 +6,6 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -353,18 +346,18 @@ export function AgentsManager({
               لسه معندكش شخصية موظف جاهزة. ابدأ من النموذج وحدد أسلوبه في دقايق.
             </p>
           ) : (
-          <Card className="border-dashed">
-            <CardContent className="py-8 text-sm text-muted-foreground">
+          <section className="border-dashed">
+            <div className="py-8 text-sm text-muted-foreground">
               لسه معندكش شخصية موظف جاهزة. ابدأ من النموذج وحدد أسلوبه في دقايق.
-            </CardContent>
-          </Card>
+            </div>
+          </section>
           )
         ) : (
           agents.map((agent) => (
             embedded ? (
               <div
                 key={agent.agentId}
-                className="rounded-xl border border-border/60 bg-surface/30 px-3 py-3"
+                className="border-t border-border/60/60 bg-surface/30 px-3 py-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -401,19 +394,19 @@ export function AgentsManager({
                 </div>
               </div>
             ) : (
-            <Card key={agent.agentId}>
-              <CardHeader>
+            <section key={agent.agentId}>
+              <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <CardTitle className="text-base">{agent.name}</CardTitle>
-                    <CardDescription>{agent.roleTitle}</CardDescription>
+                    <h2 className="text-base">{agent.name}</h2>
+                    <p>{agent.roleTitle}</p>
                   </div>
                   <Badge variant={agent.isActive ? "success" : "muted"}>
                     {agent.isActive ? "نشط" : "غير نشط"}
                   </Badge>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
+              </div>
+              <div className="space-y-3 text-sm text-muted-foreground">
                 <p>
                   اللغة: {agent.language}
                   {agent.dialect ? ` · ${agent.dialect}` : ""}
@@ -441,8 +434,8 @@ export function AgentsManager({
                     حذف
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
             )
           ))
         )}
@@ -471,17 +464,17 @@ export function AgentsManager({
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1.08fr_.92fr]">
-      <Card>
-        <CardHeader>
-          <CardTitle>
+      <section>
+        <div>
+          <h2>
             {editing ? "عدّل شخصية الموظف" : "خلّي طريقته شبه فريقك"}
-          </CardTitle>
-          <CardDescription>
+          </h2>
+          <p>
             الاسم واللهجة والنبرة والتعليمات اللي عايزه يمشي عليها مع العملاء.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>{form}</CardContent>
-      </Card>
+          </p>
+        </div>
+        <div>{form}</div>
+      </section>
       {list}
     </div>
   );

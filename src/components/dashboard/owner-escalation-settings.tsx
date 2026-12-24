@@ -46,10 +46,10 @@ export function OwnerEscalationSettings({
   const savedNumber = phone.trim() === (setting.phone ?? "");
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm" aria-label="تنبيهات التصعيد البشري">
-      <h2 className="text-lg font-black">تنبيهات التدخل البشري على واتساب</h2>
+    <section className="rounded-[1.75rem] border border-border/60 bg-card/50 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-7" aria-label="تنبيهات التصعيد البشري">
+      <h2 className="font-display text-2xl font-black">تنبيهات التدخل البشري على واتساب</h2>
       <p className="mt-1 text-xs leading-6 text-muted-foreground">
-        عند طلب تدخل بشري، هنبعت لصاحب البيزنس سبب الطلب ورابط المحادثة داخل DRVO.
+        عند طلب تدخل بشري، هنبعت لصاحب البيزنس سبب الطلب ورابط المحادثة داخل درڤو.
         وعلى محادثة رقم البوت نفسه رسالة قصيرة مع رابط يفتح شات العميل مباشرة.
         إرسال التنبيهات لا يبدأ قبل تأكيد رقم الاستقبال.
       </p>
@@ -68,12 +68,12 @@ export function OwnerEscalationSettings({
                 setNotice("تم حفظ الرقم. اضغط إرسال كود التأكيد.");
               }
             }}>حفظ الرقم</Button>
-          <span className={"text-xs font-bold " + (setting.verified ? "text-emerald-700" : "text-amber-600")}>
-            {setting.verified && savedNumber ? "✓ الرقم مؤكد" : "الرقم محتاج تأكيد"}
+          <span className={"text-xs font-bold " + (setting.verified ? "text-success" : "text-warning")}>
+            {setting.verified && savedNumber ? "الرقم مؤكد" : "الرقم محتاج تأكيد"}
           </span>
         </div>
         {savedNumber && !setting.verified ? (
-          <div className="space-y-2 rounded-xl border border-border p-3">
+          <div className="space-y-2 rounded-2xl border border-border/50 bg-surface/35 p-4 backdrop-blur">
             <Button type="button" variant="outline" disabled={busy || !setting.phone}
               onClick={async () => {
                 const result = await call(base + "/verify", "POST");
@@ -95,7 +95,7 @@ export function OwnerEscalationSettings({
             </div>
           </div>
         ) : null}
-        <label className="flex items-center gap-3 rounded-xl bg-surface px-3 py-3 text-sm font-bold">
+        <label className="flex items-center gap-3 rounded-2xl border border-border/50 bg-surface/40 px-4 py-3.5 text-sm font-bold backdrop-blur transition hover:border-primary/40">
           <input type="checkbox" className="h-4 w-4" checked={setting.enabled}
             disabled={busy || !setting.verified || !savedNumber}
             onChange={async e => {
@@ -115,7 +115,7 @@ export function OwnerEscalationSettings({
             }} />
           تفعيل إرسال إشعارات التدخل البشري
         </label>
-        <label className="flex items-center gap-3 rounded-xl bg-surface px-3 py-3 text-sm font-bold">
+        <label className="flex items-center gap-3 rounded-2xl border border-border/50 bg-surface/40 px-4 py-3.5 text-sm font-bold backdrop-blur transition hover:border-primary/40">
           <input type="checkbox" className="h-4 w-4" checked={setting.notifyBotSelf !== false}
             disabled={busy || !setting.verified || !savedNumber || !setting.enabled}
             onChange={async e => {
@@ -137,8 +137,8 @@ export function OwnerEscalationSettings({
             }} />
           نبّه كمان على محادثة رقم البوت (رسالة لنفسه)
         </label>
-        {error ? <p role="alert" className="text-xs font-bold text-red-600">{error}</p> : null}
-        {notice ? <p role="status" className="text-xs font-bold text-emerald-700">{notice}</p> : null}
+        {error ? <p role="alert" className="text-xs font-bold text-destructive">{error}</p> : null}
+        {notice ? <p role="status" className="text-xs font-bold text-success">{notice}</p> : null}
         <p className="text-xs leading-6 text-muted-foreground">
           كل محادثة ليها تصعيد مفتوح واحد فقط. لو حالة إرسال الإشعار غير مؤكدة، النظام مش هيعيد إرسالها تلقائيًا.
           البيانات مرئية لمسؤولي النشاط فقط.

@@ -50,12 +50,12 @@ export function LabelCampaignAudiencePreview({ draftId }: { draftId: string }) {
   if (!preview) return <p role="status" className="text-xs text-muted-foreground">بنراجع الجمهور المرصود…</p>;
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-surface/60 p-3 sm:p-4">
+    <div className="space-y-2 rounded-3xl border border-border/50 bg-card/55 p-4 backdrop-blur sm:p-5">
       <p className="text-xs font-bold">معاينة الجمهور المرصود — بدون إرسال</p>
       <p className="text-xs leading-6 text-muted-foreground">
-        {preview.uniquePhones.toLocaleString("ar-EG")} رقم مختلف مرصود حاليًا
-        {preview.duplicatePhoneRows > 0 ? ` • ${preview.duplicatePhoneRows.toLocaleString("ar-EG")} مكرر` : ""}
-        {preview.invalidPhoneRows > 0 ? ` • ${preview.invalidPhoneRows.toLocaleString("ar-EG")} رقم غير صالح` : ""}
+        {preview.uniquePhones.toLocaleString("ar-EG-u-nu-latn")} رقم مختلف مرصود حاليًا
+        {preview.duplicatePhoneRows > 0 ? ` • ${preview.duplicatePhoneRows.toLocaleString("ar-EG-u-nu-latn")} مكرر` : ""}
+        {preview.invalidPhoneRows > 0 ? ` • ${preview.invalidPhoneRows.toLocaleString("ar-EG-u-nu-latn")} رقم غير صالح` : ""}
       </p>
       {!preview.labelStillActive || !preview.channelActive ? (
         <p className="text-xs font-semibold text-warning">

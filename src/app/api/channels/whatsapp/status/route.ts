@@ -12,6 +12,7 @@ export async function GET() {
       code: view.code ?? null,
       runtime: view.runtime,
       compatibility: view.compatibility ?? null,
+      connectionStatus: view.connectionStatus ?? null,
       connection: view.connection
         ? {
             channelConnectionId: view.connection.channelConnectionId,

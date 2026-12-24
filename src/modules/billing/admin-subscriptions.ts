@@ -1,4 +1,14 @@
 import { query, sql, type QueryInput } from "@/lib/db";
+import {
+  canonicalMetricParams,
+  needsReplyCountSql,
+  openEscalationsCountSql,
+  usageCounterSql,
+} from "@/modules/metrics/canonical-metrics";
+import {
+  USAGE_EVENT_AI_REPLY,
+  USAGE_EVENT_WHATSAPP_OUTBOUND,
+} from "./period";
 
 export const ADMIN_SUBSCRIPTION_FILTERS = [
   "ALL", "PAID", "PRIVATE", "FREE", "TRIAL", "PAST_DUE", "EXPIRING", "EXPIRED", "NO_PLAN",
@@ -25,6 +35,12 @@ export type AdminSubscriptionItem = {
   endUtc: Date | null;
   monthlyPrice: number | null;
   currency: string | null;
+  /** Canonical metrics (shared definitions/query with client surfaces):
+   * live needs-reply + open escalations, current-UTC-month usage counters. */
+  needsReplyConversations: number;
+  openEscalations: number;
+  usageAiReplies: number;
+  usageWhatsappOutbound: number;
 };
 
 export type AdminSubscriptionsPage = {
@@ -50,6 +66,10 @@ type Row = {
   PeriodEndUtc: Date | null;
   MonthlyPriceAmount: number | null;
   CurrencyCode: string | null;
+  NeedsReplyConversations: number;
+  OpenEscalations: number;
+  UsageAiReplies: number;
+  UsageWhatsappOutbound: number;
   TotalCount: number;
 };
 
@@ -70,6 +90,7 @@ export async function listAdminSubscriptions(params: {
     { name: "status", type: sql.NVarChar(16), value: status },
     { name: "offset", type: sql.Int, value: offset },
     { name: "limit", type: sql.Int, value: pageSize },
+    ...canonicalMetricParams(),
   ];
   const result = await query<Row>(`
     WITH Subscriptions AS (
@@ -95,6 +116,10 @@ export async function listAdminSubscriptions(params: {
       (SELECT u.Email AS email FROM TblBusinessMember m JOIN TblUser u ON u.UserID = m.UserID
         WHERE m.BusinessID = Subscriptions.BusinessID AND m.Role = N'OWNER' AND m.Status = N'ACTIVE'
           AND u.Status = N'ACTIVE' ORDER BY u.Email FOR JSON PATH) AS OwnerEmailsJson,
+      ${needsReplyCountSql("Subscriptions.BusinessID")} AS NeedsReplyConversations,
+      ${openEscalationsCountSql("Subscriptions.BusinessID")} AS OpenEscalations,
+      ${usageCounterSql("Subscriptions.BusinessID", USAGE_EVENT_AI_REPLY, "@usagePeriodStartUtc")} AS UsageAiReplies,
+      ${usageCounterSql("Subscriptions.BusinessID", USAGE_EVENT_WHATSAPP_OUTBOUND, "@usagePeriodStartUtc")} AS UsageWhatsappOutbound,
       COUNT(1) OVER() AS TotalCount
     FROM Subscriptions
     WHERE (
@@ -146,6 +171,10 @@ export async function listAdminSubscriptions(params: {
       endUtc: row.PeriodEndUtc ? new Date(row.PeriodEndUtc) : null,
       monthlyPrice: row.MonthlyPriceAmount == null ? null : Number(row.MonthlyPriceAmount),
       currency: row.CurrencyCode,
+      needsReplyConversations: Number(row.NeedsReplyConversations ?? 0),
+      openEscalations: Number(row.OpenEscalations ?? 0),
+      usageAiReplies: Number(row.UsageAiReplies ?? 0),
+      usageWhatsappOutbound: Number(row.UsageWhatsappOutbound ?? 0),
     })),
   };
 }

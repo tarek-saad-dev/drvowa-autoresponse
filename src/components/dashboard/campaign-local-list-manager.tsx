@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type LocalList = {
   id: string; name: string | null; observedContacts: number;
@@ -35,7 +34,6 @@ export function CampaignLocalListManager({
   labels: LocalList[];
   onChanged: () => Promise<void>;
 }) {
-  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,7 +64,7 @@ export function CampaignLocalListManager({
       setMembers([]);
       setAction("members");
       setTestResult(null);
-      setNotice("اتعملت القائمة في DRVO. ضيف أرقام العملاء من تحت.");
+      setNotice("اتعملت القائمة في درڤو. ضيف أرقام العملاء من تحت.");
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر إنشاء القائمة.");
@@ -99,8 +97,8 @@ export function CampaignLocalListManager({
       });
       setPhones("");
       setTestResult(null);
-      setNotice("اتضاف " + result.added.toLocaleString("ar-EG") + " عميل. إجمالي القائمة: "
-        + result.total.toLocaleString("ar-EG") + ".");
+      setNotice("اتضاف " + result.added.toLocaleString("ar-EG-u-nu-latn") + " عميل. إجمالي القائمة: "
+        + result.total.toLocaleString("ar-EG-u-nu-latn") + ".");
       const next = await requestJson<{members: Member[]}>(path);
       setMembers(next.members);
       await onChanged();
@@ -123,13 +121,9 @@ export function CampaignLocalListManager({
   }
   async function deleteList() {
     if (!selected || !selectedList || busy) return;
-    const ok = await confirm({
-      title: "حذف القائمة",
-      message: "تحذف قائمة " + selectedList.name + " من DRVO؟ ده هيمنع إرسال أي رسائل جديدة لها.",
-      confirmLabel: "حذف القائمة",
-      tone: "destructive",
-    });
-    if (!ok) return;
+    if (!window.confirm("تحذف قائمة " + selectedList.name + " من درڤو؟ ده هيمنع إرسال أي رسائل جديدة لها.")) {
+      return;
+    }
     setBusy(true);setError(null);setNotice(null);
     try {
       await requestJson(
@@ -138,7 +132,7 @@ export function CampaignLocalListManager({
       );
       setSelected(null);setMembers([]);setTestResult(null);
       await onChanged();
-      setNotice("اتحذفت القائمة من DRVO.");
+      setNotice("اتحذفت القائمة من درڤو.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر حذف القائمة.");
     } finally {setBusy(false);}
@@ -161,10 +155,10 @@ export function CampaignLocalListManager({
 
   return (
     <div className="space-y-5"
-      aria-label="إدارة قوائم عملاء DRVO">
+      aria-label="إدارة قوائم عملاء درڤو">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-base font-bold">قوائم DRVO</p>
+          <p className="text-base font-bold">قوائم درڤو</p>
           <p className="mt-1 text-xs text-muted-foreground">
             اعمل قائمة مستقلة ونظّم عملاءك بدون انتظار مزامنة واتساب.
           </p>
@@ -176,7 +170,7 @@ export function CampaignLocalListManager({
       </div>
       {creating ? (
         <form onSubmit={event => void create(event)} className="flex flex-wrap gap-2">
-          <input aria-label="اسم قائمة DRVO" value={newName} maxLength={80}
+          <input aria-label="اسم قائمة درڤو" value={newName} maxLength={80}
             placeholder="مثال: عملاء البروتين"
             onChange={event => setNewName(event.target.value)}
             className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"/>
@@ -195,14 +189,14 @@ export function CampaignLocalListManager({
                 (selected === list.id
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border bg-card text-foreground hover:border-primary/50")}>
-              إدارة {list.name} · {list.observedContacts.toLocaleString("ar-EG")}
+              إدارة {list.name} · {list.observedContacts.toLocaleString("ar-EG-u-nu-latn")}
             </button>
           ))}
         </div>
       ) : null}
       {selectedList ? (
         <section aria-label={"إدارة " + selectedList.name}
-          className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+          className="drvo-flow-section space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold">{selectedList.name}</h3>
             <button type="button" onClick={() => void deleteList()} disabled={busy}
@@ -215,13 +209,13 @@ export function CampaignLocalListManager({
             <button type="button" role="tab" aria-selected={action === "members"}
               onClick={() => {setAction("members");setError(null);}}
               className={"rounded-lg px-3 py-2 text-sm font-bold " +
-                (action === "members" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}>
+                (action === "members" ? "bg-card text-foreground" : "text-muted-foreground")}>
               إضافة العملاء
             </button>
             <button type="button" role="tab" aria-selected={action === "test"}
               onClick={() => {setAction("test");setError(null);}}
               className={"rounded-lg px-3 py-2 text-sm font-bold " +
-                (action === "test" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground")}>
+                (action === "test" ? "bg-card text-foreground" : "text-muted-foreground")}>
               اختبار رقم واحد
             </button>
           </div>
@@ -241,9 +235,9 @@ export function CampaignLocalListManager({
                 </div>
               </form>
               {members.length ? (
-                <details className="rounded-xl border border-border px-3 py-3">
+                <details className="border-t border-border/60 px-3 py-3">
                   <summary className="cursor-pointer text-xs font-bold">
-                    العملاء الموجودين ({members.length.toLocaleString("ar-EG")})
+                    العملاء الموجودين ({members.length.toLocaleString("ar-EG-u-nu-latn")})
                   </summary>
                   <div className="mt-3 max-h-44 divide-y divide-border overflow-y-auto">
                     {members.map(member => (
@@ -279,9 +273,9 @@ export function CampaignLocalListManager({
                   <p className="font-bold">{testResult.eligibleForReview
                     ? "الرقم جاهز لمراجعة الحملة"
                     : "فيه خطوة ناقصة قبل الإرسال"}</p>
-                  <p>{testResult.inList ? "✓ الرقم في القائمة" : "الرقم مش في القائمة. أضفه من تبويب إضافة العملاء."}</p>
+                  <p>{testResult.inList ? "الرقم في القائمة" : "الرقم مش في القائمة. أضفه من تبويب إضافة العملاء."}</p>
                   <p>{testResult.hasPermission && !testResult.optedOut
-                    ? "✓ موافقته مسجلة"
+                    ? "موافقته مسجلة"
                     : testResult.optedOut ? "العميل طلب وقف العروض." : "موافقته على العروض مش مسجلة."}</p>
                   {!testResult.hasPermission && !testResult.optedOut ? (
                     <div className="space-y-2 border-t border-border pt-3">
@@ -305,9 +299,8 @@ export function CampaignLocalListManager({
       {notice ? <p role="status" className="text-xs font-semibold text-foreground">{notice}</p> : null}
       {error ? <p role="alert" className="text-xs text-warning">{error}</p> : null}
       <p className="text-[11px] leading-5 text-muted-foreground">
-        القوائم دي داخل DRVO فقط ومش بتظهر في تطبيق واتساب. إضافة الأرقام لا تمنح موافقة تلقائية على العروض.
+        القوائم دي داخل درڤو فقط ومش بتظهر في تطبيق واتساب. إضافة الأرقام لا تمنح موافقة تلقائية على العروض.
       </p>
-      {confirmDialog}
     </div>
   );
 }

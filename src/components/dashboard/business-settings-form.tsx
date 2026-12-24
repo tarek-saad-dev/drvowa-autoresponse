@@ -174,23 +174,23 @@ export function BusinessSettingsForm({ business }: { business: Business }) {
   }
 
   return (
-    <form onSubmit={save} className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <div className="flex items-center gap-3 border-b border-border/70 px-5 py-5 sm:px-7">
+    <form onSubmit={save} className="rounded-[1.75rem] border border-border/60 bg-card/50 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-7">
+      <div className="flex items-center gap-3 border-b border-border/70 pb-5">
         <div
           aria-hidden="true"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-base font-black text-primary"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-lg font-black text-primary shadow-[0_0_24px_color-mix(in_srgb,var(--primary)_25%,transparent)]"
         >
           {businessInitials(values.name)}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-lg font-black">{values.name.trim() || "اسم النشاط"}</p>
+          <p className="truncate font-display text-2xl font-black">{values.name.trim() || "اسم النشاط"}</p>
           <p className="mt-0.5 truncate text-sm text-muted-foreground">
             {values.category.trim() || "نوع النشاط"}
           </p>
         </div>
       </div>
 
-      <div className="space-y-5 px-5 py-5 sm:px-7 sm:py-6">
+      <div className="space-y-5 pt-6">
         <fieldset disabled={pending} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="business-name">اسم النشاط</Label>
@@ -345,7 +345,7 @@ export function BusinessSettingsForm({ business }: { business: Business }) {
         {success ? <Alert variant="success">{success}</Alert> : null}
 
         <div className="flex justify-end border-t border-border/70 pt-5">
-          <Button type="submit" disabled={pending || !dirty}>
+          <Button type="submit" size="lg" className="shadow-[0_0_24px_color-mix(in_srgb,var(--primary)_30%,transparent)]" disabled={pending || !dirty}>
             {pending ? "جارٍ الحفظ..." : "حفظ التغييرات"}
           </Button>
         </div>

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
+import { AppIcon } from "@/components/ui/app-icon";
+import { nameOrCustomer, phoneLikeMask } from "@/lib/ui/format";
 import type { HumanOwnedChat } from "@/modules/ai/human-ownership";
 
 type TeamMessage = {
@@ -43,7 +44,7 @@ function timeOf(value: string | null) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("ar-EG", {
+  return date.toLocaleTimeString("ar-EG-u-nu-latn", {
     hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo",
   });
 }
@@ -56,7 +57,6 @@ export function TeamChatDrawer({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [messages, setMessages] = useState<TeamMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusReady, setStatusReady] = useState(false);
@@ -146,18 +146,11 @@ export function TeamChatDrawer({
   }, [fetchMessages, fetchStatus]);
 
   const dismiss = useCallback(() => {
-    if (draft.trim() || uncertain) {
-      void confirm({
-        title: "إغلاق الشات",
-        message: "فيه رسالة لسه مش متأكدين إنها اتبعت. تقفل الشات وتحتفظ بالمتابعة مع الفريق؟",
-        confirmLabel: "إغلاق الشات",
-      }).then((ok) => {
-        if (ok) onClose();
-      });
-      return;
-    }
+    if ((draft.trim() || uncertain) && !window.confirm(
+      "فيه رسالة لسه مش متأكدين إنها اتبعت. تقفل الشات وتحتفظ بالمتابعة مع الفريق؟",
+    )) return;
     onClose();
-  }, [draft, uncertain, confirm, onClose]);
+  }, [draft, uncertain, onClose]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -275,17 +268,17 @@ export function TeamChatDrawer({
 
   return (
     <div className="fixed inset-0 z-[130] pointer-events-none" dir="rtl">
-      <div className="ui-backdrop-enter pointer-events-auto absolute inset-0 bg-black/45 sm:bg-black/20"
+      <div className="pointer-events-auto absolute inset-0 bg-black/45 sm:bg-black/20"
         aria-hidden="true" onClick={dismiss} />
       <section role="dialog" aria-modal="true" aria-label={"محادثة " + chat.name}
-        className="ui-drawer-enter pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-[480px] flex-col overflow-hidden border-l border-border bg-card shadow-md sm:inset-y-auto sm:bottom-5 sm:right-5 sm:h-[min(760px,calc(100dvh-40px))] sm:rounded-2xl sm:border">
+        className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-[480px] flex-col overflow-hidden border-l border-border bg-card shadow-2xl sm:inset-y-auto sm:bottom-5 sm:right-5 sm:h-[min(760px,calc(100dvh-40px))] sm:rounded-[24px] sm:border">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-base font-bold text-primary">
               {chat.name.trim().charAt(0).toUpperCase() || "؟"}
             </span>
             <div className="min-w-0">
-              <h2 dir="auto" className="truncate text-sm font-bold">{chat.name}</h2>
+              <h2 dir="auto" className="truncate text-sm font-bold">{nameOrCustomer(chat.name)}{phoneLikeMask(chat.name) ? <> · <bdi dir="ltr" className="text-[11px] font-semibold text-muted-foreground">{phoneLikeMask(chat.name)}</bdi></> : null}</h2>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {handoffDone || (!ownedByTeam && !escalation && statusReady) ? "الموظف الذكي استلم المحادثة"
                   : botBlockedForSafety ? "متوقف لأسباب أمان"
@@ -295,11 +288,12 @@ export function TeamChatDrawer({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Link href={fullChat} title="افتح الشات الكامل"
-              className="rounded-xl px-2 py-2 text-[11px] font-bold text-primary transition-colors duration-150 hover:bg-primary/10">
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 py-2 text-[11px] font-black text-primary hover:bg-primary/10">
               الشات الكامل
+              <AppIcon name="arrow-up-left" className="h-3.5 w-3.5" />
             </Link>
             <button ref={closeRef} type="button" aria-label="إغلاق الشات"
-              onClick={dismiss} className="grid size-10 place-items-center rounded-full bg-surface text-xl text-muted-foreground transition-colors duration-150 hover:text-foreground">×</button>
+              onClick={dismiss} className="grid size-10 place-items-center rounded-full bg-surface text-xl text-muted-foreground hover:text-foreground">×</button>
           </div>
         </header>
         <div className="shrink-0 border-b border-border bg-surface/60 px-4 py-2.5 text-[11px] leading-5 text-muted-foreground">
@@ -313,8 +307,8 @@ export function TeamChatDrawer({
           {!loading && messages.length === 0 ? <p className="py-10 text-center text-xs text-muted-foreground">مفيش رسائل متاحة. افتح الشات الكامل للمراجعة.</p> : null}
           {messages.map(message => (
             <div key={message.messageId} className={"flex " + (message.direction === "OUTBOUND" ? "justify-start" : "justify-end")}>
-              <div className={"max-w-[88%] rounded-2xl px-3 py-2 shadow-sm " + (message.direction === "OUTBOUND"
-                ? "rounded-tr-sm bg-primary/10 text-foreground" : "rounded-tl-sm border border-border bg-card")}>
+              <div className={"max-w-[88%] rounded-2xl px-3 py-2 " + (message.direction === "OUTBOUND"
+                ? "rounded-tr-sm bg-primary/10 text-foreground" : "rounded-tl-sm bg-card")}>
                 <p dir="auto" className="whitespace-pre-wrap break-words text-[13px] leading-6">{messageContent(message)}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">
                   {message.origin === "HUMAN" ? "الفريق · " : message.origin === "AI" ? "الموظف الذكي · " : ""}
@@ -352,7 +346,7 @@ export function TeamChatDrawer({
                 <p className="mb-2 text-xs font-bold">هل موضوع العميل اتحل؟</p>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={dismiss} disabled={saving || sending}
-                    className="min-h-11 flex-1 rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:bg-surface">
+                    className="min-h-11 flex-1 border-t border-border/60 px-3 text-xs font-semibold text-foreground hover:bg-surface">
                     لسه محتاجة متابعة
                   </button>
                   <button type="button" onClick={() => setShowResolveConfirmation(true)}
@@ -372,9 +366,9 @@ export function TeamChatDrawer({
         </footer>
       </section>
       {showResolveConfirmation ? (
-        <div className="ui-backdrop-enter pointer-events-auto absolute inset-0 z-10 grid place-items-center bg-black/60 p-4">
+        <div className="pointer-events-auto absolute inset-0 z-10 grid place-items-center bg-black/60 p-4">
           <section role="alertdialog" aria-modal="true" aria-label="تأكيد حل المشكلة وإرجاع البوت"
-            className="ui-modal-enter w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-md">
+            className="w-full max-w-sm rounded-3xl bg-card p-5 shadow-2xl">
             <h3 className="text-base font-bold">اتأكدت إن مشكلة العميل اتحلت؟</h3>
             <p className="mt-3 text-xs leading-7 text-muted-foreground">
               هنقفل حالة التدخل البشري لو مفتوحة، وبعدها نسلّم الشات للموظف الذكي.
@@ -386,12 +380,11 @@ export function TeamChatDrawer({
                 {saving ? "جارٍ تأكيد التسليم..." : "أيوه، اتحلت ورجّع البوت"}
               </button>
               <button type="button" disabled={saving} onClick={() => setShowResolveConfirmation(false)}
-                className="min-h-11 rounded-xl border border-border px-4 text-xs font-bold">لسه متابعة</button>
+                className="min-h-11 border-t border-border/60 px-4 text-xs font-bold">لسه متابعة</button>
             </div>
           </section>
         </div>
       ) : null}
-      {confirmDialog}
     </div>
   );
 }

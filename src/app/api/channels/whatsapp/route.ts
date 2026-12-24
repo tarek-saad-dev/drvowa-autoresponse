@@ -19,6 +19,8 @@ function toClientView(view: Awaited<ReturnType<typeof getWhatsAppConnectionView>
         }
       : null,
     runtime: view.runtime,
+    compatibility: view.compatibility ?? null,
+    connectionStatus: view.connectionStatus ?? null,
   };
 }
 

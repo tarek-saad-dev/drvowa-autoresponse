@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { BrandImage } from "@/components/ui/brand-image";
 import { Button } from "@/components/ui/button";
 import { CampaignLabelPicker, type MirroredWhatsAppLabel } from "@/components/dashboard/campaign-label-picker";
 import { LabelCampaignAudiencePreview } from "@/components/dashboard/label-campaign-audience-preview";
@@ -171,7 +172,9 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
   return (
     <section aria-label="محادثة حملات القوائم" className="mx-auto w-full max-w-[780px] pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
-        <div>
+        <div className="flex min-w-0 items-center gap-3">
+          <BrandImage name="employeeAtWork" className="h-11 w-11 shrink-0 rounded-full ring-1 ring-primary/35" />
+          <div className="min-w-0">
           <h2 className="font-display text-lg font-bold tracking-tight sm:text-xl">
             {view === "manage" ? "إدارة القوائم" : view === "history" ? "الحملات السابقة"
               : view === "review" ? "مراجعة الحملة" : "حملة جديدة"}
@@ -182,12 +185,13 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
                 view === "history" ? "مسودات ورسائل جهزتها قبل كده." :
                   "أضف العملاء واختبر الأرقام في مكان واحد."}
           </p>
+          </div>
         </div>
         {view === "compose" ? (
           <button type="button" onClick={() => navigate("history")}
             className="min-h-10 rounded-xl border border-input bg-card px-3 py-2 text-xs font-bold text-foreground transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             الحملات السابقة {drafts.filter(draft => draft.status !== "CANCELLED").length
-              ? "(" + drafts.filter(draft => draft.status !== "CANCELLED").length.toLocaleString("ar-EG") + ")" : ""}
+              ? "(" + drafts.filter(draft => draft.status !== "CANCELLED").length.toLocaleString("ar-EG-u-nu-latn") + ")" : ""}
           </button>
         ) : (
           <button type="button" onClick={newCampaign}
@@ -200,15 +204,15 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
       {view === "compose" || view === "review" ? (
         <div className="mb-5 grid grid-cols-3 gap-1.5" role="group" aria-label="مراحل تحضير الحملة">
           {[
-            {name:"١ · الجمهور", active: view === "compose" && !selectedLabel, done: Boolean(selectedLabel) || view === "review"},
-            {name:"٢ · الرسالة", active: view === "compose" && Boolean(selectedLabel), done: view === "review"},
-            {name:"٣ · المراجعة", active: view === "review", done: false},
+            {name:"1 · الجمهور", active: view === "compose" && !selectedLabel, done: Boolean(selectedLabel) || view === "review"},
+            {name:"2 · الرسالة", active: view === "compose" && Boolean(selectedLabel), done: view === "review"},
+            {name:"3 · المراجعة", active: view === "review", done: false},
           ].map(step => (
             <div key={step.name}
               aria-current={step.active ? "step" : undefined}
-              className={"rounded-lg px-2 py-2 text-center text-[11px] font-semibold sm:text-xs " +
-                (step.active ? "bg-primary/10 text-primary" :
-                  step.done ? "bg-surface text-foreground" : "bg-surface/55 text-muted-foreground")}>
+              className={"rounded-full border px-2 py-2 text-center text-[11px] font-bold backdrop-blur sm:text-xs " +
+                (step.active ? "border-primary/40 bg-primary/12 text-primary shadow-[0_0_14px_color-mix(in_srgb,var(--primary)_22%,transparent)]" :
+                  step.done ? "border-border/60 bg-card/70 text-foreground" : "border-transparent bg-surface/50 text-muted-foreground")}>
               {step.name}
             </div>
           ))}
@@ -219,7 +223,7 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
       {notice ? <p role="status" className="mb-4 rounded-xl bg-primary/5 px-4 py-3 text-xs font-semibold text-foreground">{notice}</p> : null}
 
       {view === "manage" ? (
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+        <div className="border-t border-border/70 pt-5">
           <CampaignLabelPicker mode="manage" onPick={label => {
             setSelectedLabel(label);
             navigate("compose");
@@ -228,7 +232,7 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
       ) : null}
 
       {view === "compose" ? (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="border-t border-border/70 pt-5">
           {!selectedLabel ? (
             <div className="p-4 sm:p-6">
               <CampaignLabelPicker onPick={label => {
@@ -244,11 +248,11 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
                   <p className="text-[11px] font-bold text-muted-foreground">إلى قائمة</p>
                   <p className="mt-1 text-base font-bold">{selectedLabel.name}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {selectedLabel.observedContacts.toLocaleString("ar-EG")} عميل{selectedLabel.source === "WHATSAPP" ? " مرصود" : ""} · {selectedLabel.source === "DRVO" ? "قائمة DRVO" : "قائمة واتساب"}
+                    {selectedLabel.observedContacts.toLocaleString("ar-EG-u-nu-latn")} عميل{selectedLabel.source === "WHATSAPP" ? " مرصود" : ""} · {selectedLabel.source === "DRVO" ? "قائمة درڤو" : "قائمة واتساب"}
                   </p>
                 </div>
                 <button type="button" onClick={() => setSelectedLabel(null)}
-                  className="rounded-xl border border-border px-3 py-2 text-xs font-bold text-muted-foreground hover:text-foreground">
+                  className="border-t border-border/60 px-3 py-2 text-xs font-bold text-muted-foreground hover:text-foreground">
                   تغيير القائمة
                 </button>
               </div>
@@ -258,7 +262,7 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
                   value={input} maxLength={3000} rows={5}
                   placeholder="مثال: عندنا عرض جديد الأسبوع ده، للحجز ابعتلنا رسالة…"
                   onChange={event => setInput(event.target.value)}
-                  className="min-h-36 w-full resize-y rounded-xl border border-input bg-card px-4 py-3 text-sm leading-7 text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" />
+                  className="min-h-36 w-full resize-y rounded-3xl border border-border/60 bg-card/65 px-4 py-3 text-sm leading-7 text-foreground outline-none backdrop-blur focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/25" />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-[11px] text-muted-foreground">مش هيتم إرسال أي رسالة دلوقتي.</span>
                   <Button type="submit" disabled={busy || input.trim().length < 4}>
@@ -291,13 +295,13 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
 
       {view === "review" ? activeDraft ? (
         <div className="space-y-4">
-          <div className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+          <div className="border-t border-border/70 pt-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs text-muted-foreground">الجمهور</p>
                 <h3 className="mt-1 text-base font-bold">{activeDraft.labelName}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {activeDraft.observedContacts.toLocaleString("ar-EG")} رقم مرصود
+                  {activeDraft.observedContacts.toLocaleString("ar-EG-u-nu-latn")} رقم مرصود
                 </p>
               </div>
               <span className={"rounded-full px-3 py-1.5 text-xs font-bold " +
@@ -356,7 +360,7 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
             ) : null}
           </div>
           {activeDraft.status === "COPY_APPROVED" && editId !== activeDraft.draftId ? (
-            <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+            <div className="border-t border-border/70 pt-5">
               <h3 className="mb-3 text-sm font-bold">إرسال الحملة</h3>
               <LabelCampaignPreflight
                 key={activeDraft.draftId} openByDefault draftId={activeDraft.draftId}
@@ -365,7 +369,7 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
           ) : null}
         </div>
       ) : (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm">
+        <div className="border-t border-border/70 pt-5 text-sm">
           المسودة مش موجودة هنا. افتح الحملات السابقة وحددها.
           <button type="button" onClick={() => navigate("history")} className="mr-2 font-bold text-primary">الحملات السابقة</button>
         </div>
@@ -375,14 +379,14 @@ export function LabelCampaignChat({ initialDraftId }: { initialDraftId?: string 
         <div className="space-y-3">
           {loading ? <p role="status" className="py-5 text-sm text-muted-foreground">بنحمّل الحملات…</p> : null}
           {!loading && !drafts.some(draft => draft.status !== "CANCELLED") ? (
-            <div className="rounded-2xl border border-border bg-card px-5 py-8 text-center">
+            <div className="text-center py-10">
               <p className="text-sm font-bold">مفيش حملات سابقة لسه.</p>
               <Button size="sm" onClick={newCampaign}>إنشاء أول حملة</Button>
             </div>
           ) : null}
           {drafts.filter(draft => draft.status !== "CANCELLED").map(draft => (
             <button key={draft.draftId} type="button" onClick={() => openDraft(draft)}
-              className="flex min-h-14 w-full items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-4 text-start transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
+              className="flex min-h-14 w-full items-center justify-between gap-4 border-t border-border/60 bg-card px-4 py-4 text-start transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
               <span className="min-w-0">
                 <span className="block truncate text-sm font-bold">{draft.labelName}</span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">{draft.messageText}</span>

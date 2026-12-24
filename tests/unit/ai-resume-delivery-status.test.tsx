@@ -34,8 +34,8 @@ describe("resume AI delivery feedback", () => {
   });
   it("flags worker stalls without attempting to resend an uncertain job", () => {
     const old = "2026-10-13T00:55:00.000Z";
-    expect(aiDeliveryNotice(job("PENDING", null, old), now)).toContain("الـAI Worker");
-    expect(aiDeliveryNotice(job("PROCESSING", null, old), now)).toContain("الـAI Worker");
+    expect(aiDeliveryNotice(job("PENDING", null, old), now)).toContain("خدمة الرد الذكي");
+    expect(aiDeliveryNotice(job("PROCESSING", null, old), now)).toContain("خدمة الرد الذكي");
   });
   it("does not claim delivered when no job exists or status is ambiguous", () => {
     expect(aiDeliveryNotice(null, now)).toContain("مفيش محاولة");

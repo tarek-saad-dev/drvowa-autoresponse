@@ -137,9 +137,9 @@ export function WorkspaceSnapshotSettings() {
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-4">
+    <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl space-y-4">
       <div>
-        <h2 className="text-sm font-black">نسخة مساحة العمل (تنزيل / رفع JSON)</h2>
+        <h2 className="font-display text-xl font-black">نسخة مساحة العمل (تنزيل / رفع JSON)</h2>
         <p className="mt-1 text-xs leading-6 text-muted-foreground">
           نزّل كل ما تعلّمه الموديل عن نشاطك في ملف JSON واحد: الموظفون
           الأذكياء وشخصياتهم وتعليماتهم، قاعدة المعرفة كاملة، بيانات النشاط
@@ -167,14 +167,14 @@ export function WorkspaceSnapshotSettings() {
           تضمين المحادثات والرسائل
         </label>
         {(includeContacts || includeConversations) && (
-          <p role="alert" className="rounded-lg border border-amber-300 bg-surface p-2 text-xs leading-6 text-amber-700">
+          <p role="alert" className="rounded-2xl border border-warning/40 bg-warning-soft/40 p-4 text-xs leading-6 text-warning backdrop-blur">
             تحذير خصوصية: الملف سيحتوي بيانات عملاء حقيقيين (أسماء وأرقام
             ونصوص محادثات). احفظه في مكان آمن ولا تشاركه.
           </p>
         )}
         <a
           href={exportHref}
-          className="inline-block rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground"
+          className="inline-block min-h-11 rounded-full bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-[0_0_20px_color-mix(in_srgb,var(--primary)_30%,transparent)]"
         >
           تنزيل نسخة JSON
         </a>
@@ -195,7 +195,7 @@ export function WorkspaceSnapshotSettings() {
         />
         {busy && <p className="text-xs text-muted-foreground">جاري المعالجة…</p>}
         {error && (
-          <p role="alert" className="text-xs font-bold text-red-600">
+          <p role="alert" className="text-xs font-bold text-destructive">
             {error}
           </p>
         )}
@@ -206,16 +206,16 @@ export function WorkspaceSnapshotSettings() {
         )}
 
         {preview && (
-          <div className="space-y-3 rounded-xl border border-border bg-surface p-3">
+          <div className="space-y-3 rounded-[1.5rem] border border-border/50 bg-card/45 p-5 backdrop-blur">
             <p className="text-xs font-bold">
               نسخة «{preview.businessName}» — تم تصديرها{" "}
-              {new Date(preview.exportedAtUtc).toLocaleString("ar-EG")}
+              {new Date(preview.exportedAtUtc).toLocaleString("ar-EG-u-nu-latn")}
             </p>
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
               {COUNT_LABELS.map(([key, label]) => (
-                <div key={key} className="rounded-lg bg-card p-2">
+                <div key={key} className="rounded-2xl border border-border/50 bg-surface/40 p-3 backdrop-blur">
                   <strong className="block text-base">
-                    {preview.counts[key].toLocaleString("ar-EG")}
+                    {preview.counts[key].toLocaleString("ar-EG-u-nu-latn")}
                   </strong>
                   {label}
                 </div>
@@ -256,13 +256,13 @@ export function WorkspaceSnapshotSettings() {
             </div>
 
             {mode === "replace" && (
-              <label className="block text-xs font-bold text-red-600">
+              <label className="block text-xs font-bold text-destructive">
                 اكتب «استبدال» للتأكيد — سيُحذف التعلم الحالي نهائيًا
                 <input
                   value={confirmReplace}
                   onChange={(e) => setConfirmReplace(e.target.value)}
                   disabled={busy}
-                  className="mt-2 block w-full rounded-lg border border-red-300 bg-card p-2 text-foreground"
+                  className="mt-2 block min-h-12 w-full rounded-2xl border border-destructive/40 bg-card/60 px-4 py-3 text-foreground backdrop-blur"
                 />
               </label>
             )}
@@ -273,7 +273,7 @@ export function WorkspaceSnapshotSettings() {
                 busy || (mode === "replace" && confirmReplace !== "استبدال")
               }
               onClick={() => void apply()}
-              className="rounded-xl bg-primary px-4 py-3 text-xs font-bold text-primary-foreground disabled:opacity-50"
+              className="min-h-11 rounded-full bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-[0_0_20px_color-mix(in_srgb,var(--primary)_30%,transparent)] disabled:opacity-50"
             >
               {busy ? "جاري الاستيراد…" : "تأكيد الاستيراد"}
             </button>

@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { BrandImage } from "@/components/ui/brand-image";
+import { AppIcon, type AppIconName } from "@/components/ui/app-icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -179,7 +181,7 @@ function playgroundSuggestedQuestions(businessType: string): Array<{ question: s
 
 const businessTypeChoices = ["صالون", "عيادة", "مطعم", "متجر", "خدمات", "أخرى"];
 const countryChoices = [
-  { code: "EG", label: "مصر", locale: "ar-EG", timezone: "Africa/Cairo" },
+  { code: "EG", label: "مصر", locale: "ar-EG-u-nu-latn", timezone: "Africa/Cairo" },
   { code: "SA", label: "السعودية", locale: "ar-SA", timezone: "Asia/Riyadh" },
   { code: "AE", label: "الإمارات", locale: "ar-AE", timezone: "Asia/Dubai" },
   { code: "KW", label: "الكويت", locale: "ar-KW", timezone: "Asia/Kuwait" },
@@ -1005,7 +1007,7 @@ export function GuidedOnboardingPreview({
             countryCode: business.countryCode || "EG",
             locale:
               countryChoices.find((item) => item.code === business.countryCode)?.locale
-              ?? "ar-EG",
+              ?? "ar-EG-u-nu-latn",
             timezone:
               countryChoices.find((item) => item.code === business.countryCode)?.timezone
               ?? "Africa/Cairo",
@@ -1491,7 +1493,8 @@ export function GuidedOnboardingPreview({
           <header className="drvo-ob-chat-topbar shrink-0 border-b border-border/40 px-4 py-3 sm:px-6 sm:py-4">
             <div className="mx-auto flex w-full max-w-6xl items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-start">
-                <h1 className="text-xl font-black tracking-[-0.03em] sm:text-2xl">شات التدريب</h1>
+                <div data-tech="true" className="drvo-ob-neon-text text-[10px] font-semibold tracking-[0.18em] uppercase">درڤو · تدريب الموظف</div>
+                <h1 className="mt-1 text-xl font-black tracking-[-0.03em] sm:text-2xl">شات التدريب</h1>
                 <p className="mt-1 text-xs text-muted-foreground sm:text-sm">احكي عن بيزنسك — كتابة أو فويس</p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2">
@@ -1511,7 +1514,7 @@ export function GuidedOnboardingPreview({
                 <button
                   type="button"
                   onClick={previous}
-                  className="rounded-full border border-border/70 bg-surface/70 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:text-foreground"
+                  className="rounded-full border border-border/70 bg-surface/70 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
                   aria-label="الرجوع"
                 >
                   رجوع
@@ -1524,9 +1527,9 @@ export function GuidedOnboardingPreview({
                 <span className="text-muted-foreground">مستوى التعلم</span>
                 <span className={cx(
                   "tabular-nums",
-                  learningLevel === "high" && "text-emerald-400",
-                  learningLevel === "mid" && "text-amber-400",
-                  learningLevel === "low" && "text-rose-400",
+                  learningLevel === "high" && "text-success",
+                  learningLevel === "mid" && "text-warning",
+                  learningLevel === "low" && "text-destructive",
                 )}>
                   {learningPercent}%
                   <span className="ms-1.5 font-medium text-muted-foreground">/ حد أدنى {LEARNING_MIN_PCT}%</span>
@@ -1534,7 +1537,7 @@ export function GuidedOnboardingPreview({
               </div>
               <div className="drvo-ob-learn-track h-2.5 overflow-hidden rounded-full">
                 <div
-                  className={cx("drvo-ob-learn-fill h-full rounded-full transition-[width,background-color] duration-250 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none", `is-${learningLevel}`)}
+                  className={cx("drvo-ob-learn-fill h-full rounded-full transition-[width,background] duration-500 ease-out", `is-${learningLevel}`)}
                   style={{ width: `${Math.max(learningPercent, 3)}%` }}
                 />
               </div>
@@ -1568,20 +1571,21 @@ export function GuidedOnboardingPreview({
             <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
               <div className="min-w-0 flex-1 text-start">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h1 className="truncate text-lg font-black tracking-[-0.03em] sm:text-xl">كلمه زي العميل</h1>
+                  <div data-tech="true" className="drvo-ob-neon-text text-[10px] font-semibold tracking-[0.18em] uppercase">درڤو · تجربة الرد</div>
                   <span className={cx(
                     "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
-                    playgroundReady ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300",
+                    playgroundReady ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
                   )}>
                     {playgroundTurns.length}/{PLAYGROUND_MIN_TRIES} مجرَّب
                   </span>
                 </div>
+                <h1 className="mt-0.5 truncate text-lg font-black tracking-[-0.03em] sm:text-xl">كلمه زي العميل</h1>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={previous}
-                  className="rounded-full border border-border/70 bg-surface/70 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:text-foreground"
+                  className="rounded-full border border-border/70 bg-surface/70 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
                   aria-label="الرجوع"
                 >
                   رجوع
@@ -1589,8 +1593,8 @@ export function GuidedOnboardingPreview({
                 <ThemeToggle />
                 <OnboardingLogoutButton />
                 {playgroundReady ? (
-                  <Button type="button" size="sm" onClick={() => void next()} className="rounded-full px-4 font-bold">
-                    التالي
+                  <Button type="button" size="sm" onClick={() => void next()} className="rounded-full px-4 font-bold shadow-[0_0_18px_var(--ob-neon-glow)]">
+                    التالي ←
                   </Button>
                 ) : null}
               </div>
@@ -1616,7 +1620,7 @@ export function GuidedOnboardingPreview({
           <div className="relative mx-auto max-w-4xl">
             <div className="absolute left-[6%] right-[6%] top-4 h-0.5 rounded-full bg-card/80 shadow-inner sm:top-5" />
             <div
-              className="absolute right-[6%] top-4 h-0.5 rounded-full bg-primary transition-[width] duration-250 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none sm:top-5"
+              className="absolute right-[6%] top-4 h-0.5 rounded-full bg-primary transition-[width] duration-700 ease-out sm:top-5"
               style={{ width: `${progress * 0.88}%` }}
             />
             <div className="relative grid grid-cols-7 gap-1">
@@ -1639,16 +1643,16 @@ export function GuidedOnboardingPreview({
                   >
                     <span
                       className={cx(
-                        "grid h-8 w-8 place-items-center rounded-xl border-2 text-[11px] font-black shadow-sm transition-[background-color,border-color,color,transform] duration-200 [transition-timing-function:var(--ease-out)] sm:h-10 sm:w-10 sm:rounded-2xl sm:text-sm",
+                        "grid h-8 w-8 place-items-center rounded-xl border-2 text-[11px] font-black shadow-sm transition-all duration-300 sm:h-10 sm:w-10 sm:rounded-2xl sm:text-sm",
                         done && "border-primary bg-primary text-white",
-                        active && "scale-105 border-primary bg-card text-primary shadow-sm",
+                        active && "scale-110 border-primary bg-card text-primary shadow-[0_0_24px_var(--ob-neon-glow)]",
                         !done && !active && "border-border bg-card/90 text-muted-foreground",
                       )}
                     >
                       {done ? "✓" : itemIndex + 1}
                     </span>
                     <span className={cx(
-                      "hidden text-[10px] font-black transition-colors duration-150 md:block",
+                      "hidden text-[10px] font-black transition md:block",
                       active ? "text-foreground" : done ? "text-primary" : "text-muted-foreground"
                     )}>{item.short}</span>
                   </button>
@@ -1673,9 +1677,9 @@ export function GuidedOnboardingPreview({
               "shrink-0 border-b border-border/40 px-5 sm:px-9",
               isCompactStep ? "pb-2 pt-3 sm:pb-2.5 sm:pt-3.5" : "pb-3 pt-4 sm:pb-4 sm:pt-5",
             )}>
-              <div className="flex items-center gap-2 text-xs font-bold text-primary">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-                {FLOW[index]?.short}
+              <div data-tech="true" className="drvo-ob-neon-text flex items-center gap-2 text-[10px] font-semibold tracking-[0.18em] uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_12px_var(--ob-neon-glow)]" />
+                درڤو · {FLOW[index]?.short}
               </div>
               {isCompactStep ? null : (
                 <p className="mt-1 text-xs font-medium leading-5 text-muted-foreground sm:text-sm">{STEP_SCENES[step].line}</p>
@@ -1691,10 +1695,13 @@ export function GuidedOnboardingPreview({
             )}>
               {step === "BUSINESS" ? (
                 <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center">
+                  {businessQuestion === 0 ? (
+                    <BrandImage name="welcomeHandshake" className="mb-7 aspect-[16/9] w-full shadow-[0_30px_70px_rgb(0_0_0/0.45)] ring-1 ring-white/10" imgClassName="object-[center_34%]" />
+                  ) : null}
                   <div className="mb-6 flex items-center justify-between gap-4 sm:mb-8">
                     <div>
                       <span className="text-xs font-black text-primary">تعريف البيزنس</span>
-                      <h2 className="mt-2 text-3xl font-black tracking-[-0.035em]">{currentBusinessQuestion.label}</h2>
+                      <h2 className="drvo-hero-title mt-2">{currentBusinessQuestion.label}</h2>
                     </div>
                     <div data-tech="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-lg font-semibold text-primary">
                       {String(businessQuestion + 1).padStart(2, "0")}
@@ -1709,13 +1716,13 @@ export function GuidedOnboardingPreview({
                           value={business.name ?? ""}
                           onChange={(event) => setBusiness((prev) => ({ ...prev, name: event.target.value }))}
                           placeholder={currentBusinessQuestion.placeholder}
-                          className="h-14 rounded-2xl border-2 bg-card px-5 text-lg font-semibold shadow-sm focus:border-primary sm:h-16"
+                          className="h-14 rounded-3xl border-transparent bg-surface px-5 text-lg font-semibold focus:border-primary sm:h-16"
                         />
                       </div>
                       <div
                         ref={typeSectionRef}
                         className={cx(
-                          "overflow-hidden transition-[max-height,opacity,transform] duration-250 [transition-timing-function:var(--ease-out)] motion-reduce:transition-opacity",
+                          "overflow-hidden transition-all duration-500 ease-out",
                           showBusinessTypePicker ? "max-h-[720px] translate-y-0 opacity-100" : "pointer-events-none max-h-0 -translate-y-2 opacity-0",
                         )}
                         aria-hidden={!showBusinessTypePicker}
@@ -1735,13 +1742,15 @@ export function GuidedOnboardingPreview({
                                   tabIndex={showBusinessTypePicker ? 0 : -1}
                                   onClick={() => setBusiness((prev) => ({ ...prev, type: choice, ...(choice !== "أخرى" ? { customType: "" } : {}) }))}
                                   className={cx(
-                                    "rounded-2xl border-2 p-4 text-start text-sm font-black transition-[border-color,background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.98] motion-reduce:active:scale-100 sm:p-5",
+                                    "rounded-3xl border p-4 text-start text-sm font-black transition-colors duration-200 sm:p-5",
                                     selected
-                                      ? "border-primary bg-primary/8 text-primary"
-                                      : "border-border bg-card hover:border-primary/50",
+                                      ? "border-primary bg-primary/[0.07] text-primary"
+                                      : "border-transparent bg-surface/60 hover:bg-surface",
                                   )}
                                 >
-                                  <span className="mb-2 block text-2xl sm:mb-3">{choice === "صالون" ? "✂️" : choice === "عيادة" ? "🩺" : choice === "مطعم" ? "🍽️" : choice === "متجر" ? "🛍️" : choice === "خدمات" ? "🧩" : "✨"}</span>
+                                  <span className="mb-2.5 grid h-10 w-10 place-items-center rounded-full bg-primary/10 text-primary sm:mb-3">
+                                    <AppIcon name={(choice === "صالون" ? "scissors" : choice === "عيادة" ? "heart-pulse" : choice === "مطعم" ? "utensils" : choice === "متجر" ? "bag" : choice === "خدمات" ? "wrench" : "spark") as AppIconName} className="h-5 w-5" />
+                                  </span>
                                   {choice}
                                 </button>
                               );
@@ -1753,7 +1762,7 @@ export function GuidedOnboardingPreview({
                                 value={business.customType ?? ""}
                                 onChange={(event) => setBusiness((prev) => ({ ...prev, customType: event.target.value }))}
                                 placeholder="اكتب نوع النشاط بالتحديد، مثال: أكاديمية تعليم، شركة عقارات..."
-                                className="h-14 rounded-2xl border-2 bg-card px-4 text-base"
+                                className="h-14 rounded-3xl border-transparent bg-surface px-5 text-base"
                                 autoFocus
                               />
                             </div>
@@ -1767,7 +1776,7 @@ export function GuidedOnboardingPreview({
                       value={business[currentBusinessQuestion.key] ?? ""}
                       onChange={(event) => setBusiness((prev) => ({ ...prev, [currentBusinessQuestion.key]: event.target.value }))}
                       placeholder={currentBusinessQuestion.placeholder}
-                      className="h-16 rounded-2xl border-2 bg-card px-5 text-lg font-semibold shadow-sm focus:border-primary"
+                      className="h-16 rounded-3xl border-transparent bg-surface px-5 text-lg font-semibold focus:border-primary"
                     />
                   )}
                   <div className="mt-5 flex gap-2">
@@ -1788,7 +1797,7 @@ export function GuidedOnboardingPreview({
                   >
                     <div className="drvo-ob-chat-col mx-auto flex flex-col gap-3 px-4 py-4 sm:gap-3.5 sm:px-6 sm:py-5 md:px-8">
                       <div className="drvo-ob-bubble-in drvo-ob-bubble self-start rounded-[20px] rounded-tr-md px-4 py-3 text-[15px] leading-7 sm:py-3.5 sm:leading-8">
-                        أهلاً بيك 👋 أنا DRVOWA. احكيلي عن شغلك براحتك، كتابة أو فويس، وأنا هسأل بس عن التفاصيل اللي ناقصاني.
+                        أهلاً بيك، أنا موظفك الذكي من درڤو. احكيلي عن شغلك براحتك، كتابة أو فويس، وأنا هسأل بس عن التفاصيل اللي ناقصاني.
                       </div>
                       {discoveryTurns.map((turn, i) => (
                         <div key={i} className="contents">
@@ -1828,11 +1837,11 @@ export function GuidedOnboardingPreview({
                         <div className="drvo-ob-bubble-in drvo-ob-bubble self-start rounded-[20px] rounded-tr-md px-4 py-3 text-[15px] leading-7 sm:leading-8">
                           {knowledgeApplied
                             ? learningReady
-                              ? "تمام! ✨ دلوقتي فهمت بيزنسك وجاهز أجرب أرد على العملاء."
+                              ? "تمام! دلوقتي فهمت بيزنسك وجاهز أجرب أرد على العملاء."
                               : "جمعنا معلومات كويسة، بس لسه محتاجين شوية تفاصيل قبل المرحلة الجاية."
                             : mockState === "error"
                               ? "أنا جمعت معلوماتك، لكن حصلت مشكلة في حفظها. جرّب تاني من غير ما تعيد أي حاجة."
-                              : "تمام ❤️ الصورة بقت واضحة. بجهّز موظفك دلوقتي…"}
+                              : "تمام، الصورة بقت واضحة. بجهّز موظفك دلوقتي…"}
                           {mockState === "error" && liveError ? <p className="mt-2 text-xs text-destructive" role="alert">{liveError}</p> : null}
                         </div>
                       ) : (
@@ -1847,14 +1856,14 @@ export function GuidedOnboardingPreview({
                         <div className="flex flex-col items-center justify-center gap-2">
                           {knowledgeApplied ? (
                             learningReady ? (
-                              <Button type="button" onClick={() => void next()} className="h-12 w-full rounded-2xl text-base font-bold">جرّب موظفك دلوقتي ←</Button>
+                              <Button type="button" onClick={() => void next()} className="h-12 w-full text-base font-bold">جرّب موظفك دلوقتي</Button>
                             ) : (
-                              <p className="text-center text-sm text-rose-300" role="status">
+                              <p className="text-center text-sm text-destructive" role="status">
                                 التعلم لسه تحت الحد الأدنى ({LEARNING_MIN_PCT}%). كمّل الشات لحد ما الشريط يبقى أخضر.
                               </p>
                             )
                           ) : mockState === "error" ? (
-                            <Button type="button" onClick={() => { trainingStartedRef.current = true; void trainKnowledge(); }} className="h-12 w-full rounded-2xl text-base font-bold">إعادة المحاولة</Button>
+                            <Button type="button" onClick={() => { trainingStartedRef.current = true; void trainKnowledge(); }} className="h-12 w-full text-base font-bold">إعادة المحاولة</Button>
                           ) : (
                             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><span className="h-3 w-3 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />بجهز الموظف…</p>
                           )}
@@ -1868,10 +1877,10 @@ export function GuidedOnboardingPreview({
                               disabled={transcribing || discoveryLoading || Boolean(discoveryError)}
                               onClick={recording ? stopVoiceRecording : () => void startVoiceRecording("discovery")}
                               className={cx(
-                                "grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg transition disabled:opacity-40",
-                                recording ? "bg-destructive text-white" : "border border-border bg-primary/10 text-primary hover:border-primary/50",
+                                "grid h-12 w-12 shrink-0 place-items-center rounded-full transition disabled:opacity-40",
+                                recording ? "bg-destructive text-white" : "bg-primary/10 text-primary hover:bg-primary/15",
                               )}
-                            >{recording ? "■" : "🎙"}</button>
+                            ><AppIcon name="mic" className="h-5 w-5" /></button>
                             <Textarea
                               value={discoveryInput}
                               onChange={(event) => { setDiscoveryInput(event.target.value); discoveryInputRef.current = event.target.value; setDiscoveryInputError(null); }}
@@ -1885,19 +1894,19 @@ export function GuidedOnboardingPreview({
                               placeholder={recording ? "بسمعك دلوقتي…" : "اكتب أو سجّل ردك…"}
                               rows={1}
                               disabled={recording || discoveryLoading || transcribing || Boolean(discoveryError)}
-                              className="min-h-12 max-h-32 flex-1 resize-none rounded-2xl border-2 px-4 py-3 text-[15px] leading-7"
+                              className="min-h-12 max-h-32 flex-1 resize-none rounded-[24px] border-transparent bg-surface px-5 py-3 text-[15px] leading-7"
                             />
                             <button
                               type="button"
                               aria-label="إرسال الرسالة"
                               disabled={!discoveryInput.trim() || discoveryLoading || recording || transcribing || Boolean(discoveryError)}
                               onClick={() => void submitDiscoveryAnswer()}
-                              className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary text-lg text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
-                            >↑</button>
+                              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+                            ><AppIcon name="arrow-up" className="h-5 w-5" /></button>
                           </div>
                           {discoveryInputError ? <p role="alert" className="mt-2 text-xs font-semibold text-destructive">{discoveryInputError}</p> : null}
                           {discoveryInput.length > DISCOVERY_ANSWER_MAX_CHARS * 0.85 ? (
-                            <p className="mt-1 text-xs text-muted-foreground" role="status">{discoveryInput.length.toLocaleString("ar-EG")} / {DISCOVERY_ANSWER_MAX_CHARS.toLocaleString("ar-EG")} حرف</p>
+                            <p className="mt-1 text-xs text-muted-foreground" role="status">{discoveryInput.length.toLocaleString("ar-EG-u-nu-latn")} / {DISCOVERY_ANSWER_MAX_CHARS.toLocaleString("ar-EG-u-nu-latn")} حرف</p>
                           ) : null}
                           {learningReady ? (
                             <Button
@@ -1924,7 +1933,7 @@ export function GuidedOnboardingPreview({
                 <div className="relative flex h-full min-h-0 w-full flex-col">
                   {playgroundIntro ? (
                     <div className="drvo-ob-role-switch absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center" role="status" aria-live="polite">
-                      <p className="text-xs font-bold text-primary">تبديل الدور</p>
+                      <p data-tech="true" className="drvo-ob-neon-text text-[10px] font-semibold tracking-[0.2em] uppercase">Role switch</p>
                       <div className="drvo-ob-role-cards mt-5 flex items-center gap-3 sm:gap-5">
                         <div className="drvo-ob-role-card is-from rounded-2xl border border-border/70 bg-surface/80 px-4 py-3 sm:px-5 sm:py-4">
                           <div className="text-[11px] text-muted-foreground">قبل كده</div>
@@ -1969,8 +1978,8 @@ export function GuidedOnboardingPreview({
                                 className={cx(
                                   "rounded-lg px-2 py-1 text-[11px] font-bold transition",
                                   turn.rating === "up"
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : "text-muted-foreground/80 hover:bg-surface hover:text-emerald-300",
+                                    ? "bg-success-soft text-success"
+                                    : "text-muted-foreground/80 hover:bg-surface hover:text-success",
                                 )}
                               >
                                 تمام
@@ -1981,8 +1990,8 @@ export function GuidedOnboardingPreview({
                                 className={cx(
                                   "rounded-lg px-2 py-1 text-[11px] font-bold transition",
                                   turn.rating === "down"
-                                    ? "bg-amber-500/20 text-amber-300"
-                                    : "text-muted-foreground/80 hover:bg-surface hover:text-amber-300",
+                                    ? "bg-warning-soft text-warning"
+                                    : "text-muted-foreground/80 hover:bg-surface hover:text-warning",
                                 )}
                               >
                                 ضعيف
@@ -1995,7 +2004,7 @@ export function GuidedOnboardingPreview({
                                 علّمه
                               </button>
                               {turn.teachNote ? (
-                                <span className="ms-auto text-[11px] font-semibold text-emerald-300">اتحفظ</span>
+                                <span className="ms-auto text-[11px] font-semibold text-success">اتحفظ</span>
                               ) : null}
                             </div>
                             {teachTurnIndex === index ? (
@@ -2081,7 +2090,7 @@ export function GuidedOnboardingPreview({
                                 active
                                   ? "border-primary bg-primary/20 text-primary"
                                   : tried
-                                    ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-200"
+                                    ? "border-success/40 bg-success-soft/50 text-success"
                                     : "border-border bg-surface text-foreground/90 hover:border-primary/55 hover:text-foreground",
                               )}
                             >
@@ -2135,9 +2144,10 @@ export function GuidedOnboardingPreview({
 
               {step === "WHATSAPP" ? (
                 <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center text-center">
-                  <h2 className="text-xl font-black tracking-[-0.035em] sm:text-2xl">وصّل موظفك بواتساب</h2>
+                  <BrandImage name="whatsappConnectQr" className="mb-4 aspect-[16/6] w-full max-w-md shadow-[0_24px_60px_rgb(0_0_0/0.4)] ring-1 ring-white/10" imgClassName="object-[center_38%]" />
+                  <h2 className="font-display text-3xl font-black tracking-[-0.035em] sm:text-4xl">وصّل موظفك بواتساب</h2>
                   <p className="mt-1 text-xs text-muted-foreground">افتح واتساب ← الأجهزة المرتبطة ← امسح الـ QR</p>
-                  <div className="mx-auto mt-3 w-full max-w-[13.5rem] rounded-2xl border border-border bg-card p-2.5">
+                  <div className="mx-auto mt-4 w-full max-w-[14.5rem] rounded-[1.5rem] border border-primary/30 bg-card/60 p-2.5 shadow-[0_0_40px_var(--ob-neon-glow)] backdrop-blur">
                     {waReady ? (
                       <div className="mx-auto grid aspect-square w-full place-items-center rounded-xl border border-success/30 bg-success-soft/40">
                         <div className="text-center">
@@ -2152,7 +2162,7 @@ export function GuidedOnboardingPreview({
                         width={168}
                         height={168}
                         unoptimized
-                        className="mx-auto aspect-square w-full rounded-xl border border-border bg-card p-1"
+                        className="mx-auto aspect-square w-full rounded-[1.1rem] bg-white p-1.5"
                       />
                     ) : (
                       <div className="mx-auto grid aspect-square w-full place-items-center rounded-xl border border-dashed border-border bg-surface">
@@ -2208,7 +2218,7 @@ export function GuidedOnboardingPreview({
 
               {step === "FIRST_MESSAGE" ? (
                 <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center">
-                  <h2 className="text-lg font-black tracking-[-0.035em] sm:text-xl">يلا نجربه بجد</h2>
+                  <h2 className="font-display text-3xl font-black tracking-[-0.035em] sm:text-4xl">يلا نجربه بجد</h2>
                   <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
                     {firstMessageStage >= 5
                       ? "الرد اتبعت — كمّل لتجربة التحكم"
@@ -2250,8 +2260,8 @@ export function GuidedOnboardingPreview({
 
               {step === "HUMAN_TAKEOVER" ? (
                 <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center">
-                  <h2 className="text-xl font-black tracking-[-0.035em] sm:text-2xl">لما العميل يطلب موظف… البوت بيسكت</h2>
-                  <div className="mt-4 w-full overflow-hidden rounded-2xl border border-border/70 bg-surface/40 text-start">
+                  <h2 className="font-display text-3xl font-black leading-tight tracking-[-0.035em] sm:text-4xl">لما العميل يطلب موظف… البوت بيسكت</h2>
+                  <div className="mt-6 w-full text-start">
                     {[
                       "العميل يطلب يتكلم مع موظف",
                       "البوت بيوقف الرد فورًا",
@@ -2284,10 +2294,10 @@ export function GuidedOnboardingPreview({
 
               {step === "COMPLETED" ? (
                 <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center text-center">
-                  <div className="drvo-ob-done-hero grid h-14 w-14 place-items-center rounded-full bg-success text-2xl font-black text-white">✓</div>
-                  <h2 className="mt-3 text-xl font-black tracking-[-0.035em] sm:text-2xl">موظف الاستقبال جاهز للعمل</h2>
+                  <BrandImage name="welcomeHandshake" className="aspect-[16/9] w-full max-w-sm shadow-[0_30px_70px_rgb(0_0_0/0.45)] ring-1 ring-white/10" imgClassName="object-[center_34%]" />
+                  <h2 className="drvo-hero-title mt-6">موظف الاستقبال جاهز للعمل</h2>
                   <p className="mt-1 text-xs text-muted-foreground">اكتمل الإعداد بنجاح. يمكنك الآن فتح لوحة التحكم.</p>
-                  <div className="mt-4 w-full overflow-hidden rounded-2xl border border-border/70 bg-surface/40 text-start">
+                  <div className="mt-6 w-full text-start">
                     {[
                       "تم تعريف نشاط العمل",
                       "تم تدريب الموظف على المعلومات",
@@ -2304,7 +2314,7 @@ export function GuidedOnboardingPreview({
                         )}
                         style={{ animationDelay: `${180 + i * 220}ms` }}
                       >
-                        <span className="drvo-ob-done-check grid h-6 w-6 shrink-0 place-items-center rounded-full bg-success text-[11px] font-black text-white">✓</span>
+                        <span className="drvo-ob-done-check grid h-6 w-6 shrink-0 place-items-center rounded-full bg-success text-white"><AppIcon name="check" className="h-3.5 w-3.5" /></span>
                         <span className="text-[13px] font-bold text-foreground">{label}</span>
                       </div>
                     ))}
@@ -2334,17 +2344,11 @@ export function GuidedOnboardingPreview({
               </Button>
             </div> : null}
             {transitioning ? (
-              <div className="ui-backdrop-enter absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden bg-card/98 px-6 text-center" role="status" aria-live="polite">
-                <div aria-hidden="true" className="drvo-drafting-grid opacity-70" />
-                <div aria-hidden="true" className="drvo-focus-rings opacity-80" />
-                <div className="relative z-10 flex flex-col items-center">
-                  <div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-primary/25 bg-card text-xl font-bold text-primary shadow-sm">
-                    D
-                  </div>
-                  <p className="text-xl font-black tracking-[-0.03em] sm:text-2xl">{transitionMessage}</p>
-                  <span className="mt-2.5 text-xs font-medium text-muted-foreground">خطوة جديدة في رحلة موظفك</span>
-                  <div className="drvo-scene-loading mt-6 h-1 w-32 overflow-hidden rounded-full bg-primary/15"><span className="block h-full w-1/2 rounded-full bg-primary" /></div>
-                </div>
+              <div className="drvo-scene-transition absolute inset-0 z-30 flex flex-col items-center justify-center bg-card/95 px-6 text-center backdrop-blur-2xl" role="status" aria-live="polite">
+                <BrandImage name="employeeFirstDay" className="drvo-scene-orbit mb-6 aspect-square w-32 ring-1 ring-white/10" imgClassName="object-[18%_center]" />
+                <p className="text-xl font-black tracking-[-0.03em] sm:text-2xl">{transitionMessage}</p>
+                <span className="mt-3 text-xs font-medium text-muted-foreground">خطوة جديدة في رحلة موظفك</span>
+                <div className="drvo-scene-loading mt-7 h-1 w-36 overflow-hidden rounded-full bg-primary/10"><span className="block h-full w-1/2 rounded-full bg-primary" /></div>
               </div>
             ) : null}
           </div>
@@ -2352,7 +2356,7 @@ export function GuidedOnboardingPreview({
 
         {process.env.NODE_ENV !== "production" && !isChatStep ? (
           <div className="pointer-events-none fixed bottom-3 left-1/2 z-50 hidden -translate-x-1/2 md:block">
-            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-border/70 bg-card/95 p-2 shadow-md">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-border/70 bg-card/90 p-2 shadow-lg backdrop-blur">
               <span className="px-2 text-[11px] font-bold text-muted-foreground">Preview state</span>
               {(["default", "loading", "success", "error", "compatibility-warning"] as MockState[]).map((state) => (
                 <button
@@ -2364,8 +2368,8 @@ export function GuidedOnboardingPreview({
                     if (step === "WHATSAPP") setWaReady(state === "success");
                   }}
                   className={cx(
-                    "rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-colors duration-150",
-                    mockState === state ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+                    "rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition",
+                    mockState === state ? "bg-primary text-white" : "text-muted-foreground hover:bg-secondary",
                   )}
                 >
                   {state}
@@ -2378,17 +2382,17 @@ export function GuidedOnboardingPreview({
 
       {voiceFlowState !== "idle" && step !== "KNOWLEDGE" ? (
         <div
-          className="ui-backdrop-enter voice-flow-overlay fixed inset-0 z-[80] flex items-center justify-center bg-ink/50 px-5 backdrop-blur-sm"
+          className="voice-flow-overlay fixed inset-0 z-[80] flex items-center justify-center bg-ink/45 px-5 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label={voiceFlowState === "recording" ? "جاري تسجيل الإجابة" : "جاري تجهيز الإجابة"}
         >
-          <div className="ui-modal-enter w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-md sm:p-8">
+          <div className="w-full max-w-md rounded-[32px] border border-white/60 bg-card/95 p-6 text-center shadow-[0_30px_100px_rgba(7,19,25,.30)] sm:p-8">
             {voiceFlowState === "recording" ? (
               <>
                 <div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-destructive/10">
-                  <div className="grid h-14 w-14 place-items-center rounded-full bg-destructive text-2xl text-white">
-                    🎙️
+                  <div className="grid h-14 w-14 place-items-center rounded-full bg-destructive text-white">
+                    <AppIcon name="mic" className="h-6 w-6" />
                   </div>
                 </div>
                 <div className="mt-5 flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
@@ -2412,7 +2416,7 @@ export function GuidedOnboardingPreview({
                     : "سجّل في مكان هادي، قرّب الموبايل منك، واتكلم بصوت واضح وطبيعي. اذكر كل التفاصيل والاستثناءات حتى لو شايفها بسيطة."}
                 </p>
                 <div className="mt-5 text-start">
-                  <p className="mb-3 text-xs font-black text-primary">💡 ممكن تحكي عن الحاجات دي:</p>
+                  <p className="mb-3 text-xs font-black text-primary">ممكن تحكي عن الحاجات دي:</p>
                   <div className="flex flex-wrap gap-2">
                     {getVoicePrompts(discoveryTopic, effectiveBusinessType).map((prompt, promptIndex) => (
                       <span
@@ -2507,17 +2511,16 @@ export function GuidedOnboardingPreview({
           50% { transform: translate3d(8%, -4%, 0) rotate(8deg) scale(1.16); opacity: 1; }
         }
         @keyframes drvoSceneOrbit {
-          0%, 100% { transform: rotate(-8deg) scale(.94); box-shadow: 0 0 20px rgb(0 117 154 / .08); }
-          50% { transform: rotate(12deg) scale(1.06); box-shadow: 0 0 60px rgb(0 117 154 / .24); }
+          0%, 100% { transform: rotate(-8deg) scale(.94); box-shadow: 0 0 20px rgb(123 243 106 / .10); }
+          50% { transform: rotate(12deg) scale(1.06); box-shadow: 0 0 60px rgb(123 243 106 / .28); }
         }
         @keyframes drvoSceneLoading {
           from { transform: translateX(110%); }
           to { transform: translateX(-220%); }
         }
-        .drvo-onboarding { background: var(--atmosphere); }
         .drvo-onboarding-fog {
           position: absolute; display: block; width: 60vw; height: 60vw; border-radius: 9999px;
-          background: radial-gradient(ellipse, rgb(0 150 198 / .19) 0%, rgb(0 117 154 / .09) 35%, transparent 72%);
+          background: radial-gradient(ellipse, rgb(123 243 106 / .16) 0%, rgb(31 157 85 / .08) 35%, transparent 72%);
           filter: blur(50px); animation: drvoFogDrift 18s ease-in-out infinite; will-change: transform;
         }
         .drvo-onboarding-fog-one { top: -35%; right: -17%; }

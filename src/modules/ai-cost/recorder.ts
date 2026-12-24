@@ -29,7 +29,9 @@ export type AiCostPurpose =
   | "KNOWLEDGE_DEDUP"
   | "PULSE_SHADOW"
   | "VOICE_TRANSCRIBE"
-  | "CRM_CAMPAIGN_AI";
+  | "CRM_CAMPAIGN_AI"
+  | "CONVERSATION_SUMMARY"
+  | "CUSTOMER_FACT_EXTRACT";
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
