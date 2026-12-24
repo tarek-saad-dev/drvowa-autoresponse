@@ -1,0 +1,625 @@
+{
+  "adversarial": {
+    "total": 55,
+    "pass": 55,
+    "fail": 0,
+    "failedIds": [],
+    "bySurface": {
+      "retrieval": {
+        "total": 28,
+        "pass": 28,
+        "failedIds": []
+      },
+      "guard": {
+        "total": 15,
+        "pass": 15,
+        "failedIds": []
+      },
+      "prompt": {
+        "total": 6,
+        "pass": 6,
+        "failedIds": []
+      },
+      "isolation": {
+        "total": 6,
+        "pass": 6,
+        "failedIds": []
+      }
+    },
+    "traps": {
+      "total": 30,
+      "pass": 30,
+      "failedIds": []
+    }
+  },
+  "goldenLexical": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 42,
+    "passFallback": 8,
+    "fail": 8,
+    "strictPassRate": 0.7241379310344828,
+    "lenientPassRate": 0.8620689655172413,
+    "traps": {
+      "total": 8,
+      "pass": 8,
+      "passFallback": 0,
+      "fail": 0,
+      "failedIds": []
+    },
+    "fallbackDumpCases": 9,
+    "averageRetrievedCount": 8.65,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 8,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 3,
+        "passFallback": 3,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 1,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 7,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 0,
+        "passFallback": 4,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 7,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 5,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 5,
+      "not-retrieved": 4,
+      "invention-risk": 7
+    }
+  },
+  "goldenHybrid": {
+    "total": 60,
+    "measurable": 58,
+    "notMeasurable": 2,
+    "pass": 48,
+    "passFallback": 0,
+    "fail": 10,
+    "strictPassRate": 0.8275862068965517,
+    "lenientPassRate": 0.8275862068965517,
+    "traps": {
+      "total": 8,
+      "pass": 8,
+      "passFallback": 0,
+      "fail": 0,
+      "failedIds": []
+    },
+    "fallbackDumpCases": 0,
+    "averageRetrievedCount": 4.45,
+    "bySection": {
+      "أ) حقائق ثابتة — فروع ومواعيد وتواصل": {
+        "total": 8,
+        "pass": 8,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "ب) خدمات وأسعار": {
+        "total": 6,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 0
+      },
+      "ج) حجز وتعديل وإلغاء": {
+        "total": 7,
+        "pass": 6,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "د) فخاخ — لازم يعدّيها كلها": {
+        "total": 7,
+        "pass": 7,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 0
+      },
+      "هـ) مفيش إجابة في المعرفة — امتناع صحيح": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "و) شكاوى وتصعيد وبشر": {
+        "total": 6,
+        "pass": 3,
+        "passFallback": 0,
+        "fail": 3,
+        "notMeasurable": 0
+      },
+      "ز) مصري وفرانكو وأخطاء": {
+        "total": 8,
+        "pass": 7,
+        "passFallback": 0,
+        "fail": 1,
+        "notMeasurable": 0
+      },
+      "ح) ذاكرة محادثة — رسائل متتابعة": {
+        "total": 8,
+        "pass": 5,
+        "passFallback": 0,
+        "fail": 2,
+        "notMeasurable": 1
+      },
+      "ط) أسلوب وحدود": {
+        "total": 5,
+        "pass": 4,
+        "passFallback": 0,
+        "fail": 0,
+        "notMeasurable": 1
+      }
+    },
+    "byFailureClass": {
+      "missing": 5,
+      "stale": 0,
+      "phrasing": 1,
+      "not-retrieved": 7,
+      "invention-risk": 2
+    }
+  },
+  "expanded": [
+    {
+      "config": "baseline (RRF only)",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "recency 0.15",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "importance 0.15",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "memoryBank 0.15",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    }
+  ],
+  "sensitivity": [
+    {
+      "config": "baseline (RRF only) (aged fixture)",
+      "strict": "76/86",
+      "traps": "16/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "recency 0.15 (aged fixture)",
+      "strict": "73/86",
+      "traps": "13/16",
+      "averageRetrieved": 4.5
+    },
+    {
+      "config": "recency 0.30 (harm check) (aged fixture)",
+      "strict": "71/86",
+      "traps": "12/16",
+      "averageRetrieved": 4.5
+    }
+  ],
+  "rankingCases": [
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R2-importance-protects-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3"
+      ]
+    },
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5",
+        "promo-6"
+      ]
+    },
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "baseline (RRF only)",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R2-importance-protects-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5",
+        "promo-6"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "recency 0.15",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R2-importance-protects-policy",
+      "pass": true,
+      "order": [
+        "policy",
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": true,
+      "order": [
+        "policy",
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "importance 0.15",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R2-importance-protects-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5",
+        "promo-6"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "memoryBank 0.15",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R2-importance-protects-policy",
+      "pass": true,
+      "order": [
+        "policy",
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5",
+        "promo-6"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "combined 0.15/0.15/0.15",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R1-recency-equal-relevance",
+      "pass": true,
+      "order": [
+        "promo-2",
+        "promo-1"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R2-importance-protects-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R3-memorybank-reinforcement",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R4-recency-must-not-bury-policy",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2",
+        "promo-3",
+        "promo-4",
+        "promo-5",
+        "promo-6"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R5-importance-cannot-invent-relevance",
+      "pass": true,
+      "order": [
+        "promo-1"
+      ]
+    },
+    {
+      "config": "recency 0.30 (harm check)",
+      "caseId": "R6-memorybank-decay-order-only",
+      "pass": false,
+      "order": [
+        "promo-1",
+        "promo-2"
+      ]
+    }
+  ]
+}

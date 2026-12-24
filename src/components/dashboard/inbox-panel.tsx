@@ -16,6 +16,8 @@ import { useInboxChrome } from "@/components/dashboard/inbox-chrome";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { messageBodyDisplay } from "@/lib/ui/labels";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
+import { BrandImage } from "@/components/ui/brand-image";
+import { contactDisplay, maskPhone } from "@/lib/ui/format";
 import type { AiReplyHealth, AiReplyHealthReason } from "@/types/domain";
 
 export type ConversationAiMode = "AUTO" | "HUMAN_PAUSED" | "SAFETY_PAUSED";
@@ -23,7 +25,7 @@ type InboxFilter = "ALL" | "UNREAD" | "HUMAN" | "FOLLOW_UP" | "REVIEW" | "AUTO" 
 type GlyphName =
   | "chat" | "back" | "search" | "refresh" | "settings" | "bot"
   | "book" | "send" | "info" | "close" | "check" | "alert"
-  | "chevron" | "menu" | "home" | "spark" | "arrow-down" | "user" | "pin";
+  | "chevron" | "menu" | "home" | "spark" | "arrow-down" | "user" | "pin" | "sent";
 
 type ConversationCursor = { beforeAt: string; beforeId: string };
 type Counts = { total: number; unread: number; followUp?: number; review?: number };
@@ -87,9 +89,9 @@ export function aiDeliveryNotice(job: InboxJobResult | null, now: number = Date.
     const started = new Date(job.createdAtUtc).getTime();
     const stalled = Number.isFinite(started) && now - started > 120_000;
     return stalled
-      ? "الرد لسه " + (job.status === "PENDING" ? "في قائمة الانتظار" : "قيد المعالجة") + " من أكتر من دقيقتين. محتاج مراجعة حالة الـAI Worker."
+      ? "الرد لسه " + (job.status === "PENDING" ? "في قائمة الانتظار" : "قيد المعالجة") + " من أكتر من دقيقتين. محتاج مراجعة حالة خدمة الرد الذكي."
       : job.status === "PENDING"
-        ? "تمت جدولة الرد، ومستني الـAI Worker يستلمه. لم يُرسل بعد."
+        ? "تمت جدولة الرد، ومستني خدمة الرد الذكي تستلمه. لم يُرسل بعد."
         : "الموظف الذكي بيجهّز الرد أو بيحاول إرساله. لم يتأكد الإرسال بعد.";
   }
   const reason = (job.errorCode ?? "").toUpperCase();
@@ -101,14 +103,14 @@ export function aiDeliveryNotice(job: InboxJobResult | null, now: number = Date.
     HUMAN_TAKEOVER_BEFORE_SEND: "المحادثة رجعت لموظف بشري قبل الإرسال",
     CONVERSATION_SAFETY_PAUSED: "تم إيقاف المحادثة لأسباب أمان",
     STALE_CONVERSATION_ACTIVATION: "تم منع Job قديم بسبب توقيت استئناف البوت",
-    STALE_ACTIVATION: "الرد أقدم من تفعيل الـAI",
+    STALE_ACTIVATION: "الرد أقدم من تفعيل الموظف الذكي",
     LOOP_GUARD_ACTIVE: "منع التكرار أوقف الإرسال",
     NOT_READY: "اتصال واتساب مش جاهز",
     LOGGED_OUT: "واتساب محتاج إعادة اتصال",
     NOT_STARTED: "WhatsApp Runtime مش شغال",
     ACCOUNT_KEY_MISSING: "إعدادات حساب واتساب ناقصة",
     SEND_FAILED: "واتساب رفض إرسال الرسالة",
-    GEMINI_EMPTY: "الـAI رجّع رد فارغ",
+    GEMINI_EMPTY: "الموظف الذكي رجّع ردًا فارغًا",
     GEMINI_FAILED: "توليد الرد فشل",
     QUOTA_EXCEEDED: "حصة الردود خلصت",
   };
@@ -136,7 +138,7 @@ const THREAD_POLL_MS = 5_000;
 const shapes: Record<GlyphName, ReactNode> = {
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
   chat: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5c-1.3 0-2.5-.3-3.6-.9L4 20l1.6-4.8A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 10h8M8 13h5" /></>,
-  back: <><path d="m15 18-6-6 6-6" /></>,
+  back: <><path d="m9 18 6-6-6-6" /></>,
   search: <><circle cx="10.7" cy="10.7" r="6.5" /><path d="m16 16 4.2 4.2" /></>,
   refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5 9a7.7 7.7 0 0 1 12.5-2.2L20 12M4 12l2.5 5.2A7.7 7.7 0 0 0 19 15" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.7l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.7-.3 1.6 1.6 0 0 0-1 1.4V20h-3v-.2a1.6 1.6 0 0 0-1-1.4 1.6 1.6 0 0 0-1.7.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.7 1.6 1.6 0 0 0-1.4-1H6v-3h.2a1.6 1.6 0 0 0 1.4-1 1.6 1.6 0 0 0-.3-1.7l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.7.3 1.6 1.6 0 0 0 1-1.4V5h3v.2a1.6 1.6 0 0 0 1 1.4 1.6 1.6 0 0 0 1.7-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.7 1.6 1.6 0 0 0 1.4 1h.2v3h-.2a1.6 1.6 0 0 0-1.4 1Z" transform="translate(-1 -1)" /></>,
@@ -153,6 +155,7 @@ const shapes: Record<GlyphName, ReactNode> = {
   spark: <><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" /></>,
   "arrow-down": <><path d="M12 4v16m-6-6 6 6 6-6" /></>,
   pin: <><path d="M15 3 21 9l-3.5 1.5-2.5 5-2 2-6.5-6.5 2-2 5-2L15 3Z" /><path d="m9 15-6 6" /></>,
+  sent: <><path d="M17 17 7 7M16 7H7v9" /></>,
 };
 
 function Glyph({
@@ -168,10 +171,15 @@ function Glyph({
 }
 
 function contactLabel(c: ConversationRow): string {
-  if (c.contactDisplayName?.trim()) return c.contactDisplayName.trim();
-  if (c.contactPhoneNormalized) return c.contactPhoneNormalized;
-  const matched = /^(\d+)@/i.exec(c.contactExternalKey);
-  return matched ? matched[1] : c.contactExternalKey;
+  // Title is the saved name or a plain "عميل" — raw phones/LIDs are shown
+  // only masked, as a secondary line (see contactPhoneLabel).
+  return contactDisplay(c.contactDisplayName, c.contactPhoneNormalized).title;
+}
+
+function contactPhoneLabel(c: ConversationRow): string | null {
+  if (c.contactPhoneNormalized) return maskPhone(c.contactPhoneNormalized);
+  const matched = /^(\d{7,})@/i.exec(c.contactExternalKey);
+  return matched ? maskPhone(matched[1]) : null;
 }
 
 function contactInitial(c: ConversationRow): string | null {
@@ -206,7 +214,7 @@ function timeLabel(iso: string | null, short = false): string {
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) return "أمس";
-  return new Intl.DateTimeFormat("ar-EG", short ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "short" }).format(date);
+  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", short ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "short" }).format(date);
 }
 
 function messageClock(iso: string) {
@@ -217,6 +225,12 @@ function messageClock(iso: string) {
 
 export function outboundEvidenceLabel(value: MessageRow["deliveryEvidence"]) {
   return value==="DELIVERED" ? "تم التسليم" : value==="UNCONFIRMED" ? "لم يتأكد التسليم بعد" : "التسليم غير مؤكد";
+}
+
+export function outboundEvidenceHint(value: MessageRow["deliveryEvidence"]) {
+  return value === "DELIVERED"
+    ? "واتساب أكّد تسليم الرسالة."
+    : "مش متأكدين إن الرسالة وصلت. راجع المحادثة على واتساب قبل ما تبعتها تاني عشان ما تتكررش.";
 }
 
 function messageDayKey(m: MessageRow) {
@@ -231,7 +245,7 @@ function messageDay(m: MessageRow) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return "أمس";
-  return new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", year: "numeric" }).format(d);
+  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(d);
 }
 
 const FAILURES: Partial<Record<AiReplyHealthReason, string>> = {
@@ -371,8 +385,8 @@ function ActionIcon({
 function Avatar({ c, size = "md" }: { c: ConversationRow; size?: "sm" | "md" | "lg" }) {
   const shape = size === "lg" ? "h-[76px] w-[76px] text-[30px]"
     : size === "sm" ? "h-10 w-10 text-base" : "h-11 w-11 text-base";
-  return <div className={
-    "grid shrink-0 place-items-center rounded-full font-bold select-none " +
+  return <div aria-hidden="true" className={
+    "grid shrink-0 place-items-center rounded-full font-bold ring-1 ring-border/70 select-none " +
     shape + " " + avatarTone(c.conversationId)
   }>{contactInitial(c) ?? <Glyph name="user" size={size === "lg" ? 32 : 20} />}</div>;
 }
@@ -985,7 +999,7 @@ export function InboxPanel({
 
   const changePrivacy = useCallback(async (action: "remove" | "private" | "approve", ids: string[]) => {
     if (!ids.length || privacyBusy) return;
-    const prompt = action === "remove" ? "إزالة المحادثات من DRVO ومنع ظهور رسائل هذه الأرقام مستقبلًا. السجل المخزن لا يُمحى نهائيًا ولا تتأثر محادثات واتساب. هل تريد المتابعة؟"
+    const prompt = action === "remove" ? "إزالة المحادثات من درڤو ومنع ظهور رسائل هذه الأرقام مستقبلًا. السجل المخزن لا يُمحى نهائيًا ولا تتأثر محادثات واتساب. هل تريد المتابعة؟"
       : action === "private" ? "استثناء هذا الرقم وإخفاء محادثاته من الصندوق. يمكن إلغاء الاستثناء من الإعدادات." : "اعتماد الرقم للسماح بالموظف الذكي حسب وضع التشغيل الحالي؟";
     if (!window.confirm(prompt)) return;
     setPrivacyBusy(true);
@@ -1128,7 +1142,7 @@ export function InboxPanel({
       if (!response.ok) throw new Error(mapUserFacingError(data, "تعذر إرجاع المحادثات للبوت"));
       const total = data.resumed ?? 0;
       setBulkFeedback(total > 0
-        ? "تم إرجاع " + total.toLocaleString("ar-EG") + " محادثة للبوت. هيرد على الرسائل الجديدة فقط."
+        ? "تم إرجاع " + total.toLocaleString("ar-EG-u-nu-latn") + " محادثة للبوت. هيرد على الرسائل الجديدة فقط."
         : "مفيش محادثات متاحة للإرجاع. حالات التدخل البشري المفتوحة وإيقاف الأمان مستثناة.");
       await loadFirstPage();
     } catch (err) {
@@ -1171,7 +1185,7 @@ export function InboxPanel({
         }
       } catch {
         if (!closed && selectedIdRef.current === conversationId) {
-          setNotice("تعذر التأكد من إرسال الرد. راجع حالة الـAI Job قبل ما تحاول تبعت تاني.");
+          setNotice("تعذر التأكد من إرسال الرد. راجع حالة مهمة الرد الذكي قبل ما تحاول تبعت تاني.");
         }
       } finally { busy = false; }
     };
@@ -1188,17 +1202,17 @@ export function InboxPanel({
       await checkAiDelivery(id);
     } catch (error) {
       if (selectedIdRef.current === id) {
-        setNotice(error instanceof Error ? error.message : "تعذر متابعة حالة الـAI");
+        setNotice(error instanceof Error ? error.message : "تعذر متابعة حالة الموظف الذكي");
       }
     } finally { setCheckingAi(false); }
   }, [checkAiDelivery, checkingAi]);
 
   const actionFilters: Array<{ id: InboxFilter; label: string; count?: number }> = [
-    { id: "ALL", label: "الكل", count: counts.total },
+    { id: "ALL", label: "النشطة", count: counts.total },
     { id: "UNREAD", label: "غير مقروء", count: counts.unread },
     { id: "REVIEW", label: "بحاجة لمراجعتك", count: counts.review },
-    { id: "FOLLOW_UP", label: "متابعة الفريق", count: counts.followUp ?? 0 },
-    { id: "HUMAN", label: "مع الفريق" },
+    { id: "FOLLOW_UP", label: "متابعة الفريق", count: counts.followUp },
+    { id: "HUMAN", label: "مع الفريق/موقوف" },
     { id: "AUTO", label: "وضع الرد الآلي" },
     { id: "PINNED", label: "المثبتة" },
     { id: "ARCHIVED", label: "المؤرشفة" },
@@ -1207,6 +1221,7 @@ export function InboxPanel({
   const grouped = useMemo(() => sortRows(conversations), [conversations]);
   const loadedCount = grouped.length;
   const failedCount = grouped.filter(c => conversationStatus(c).attention).length;
+  const reviewCount = counts.review ?? failedCount;
   const selecting = privacySelection !== null;
   const toggleSelection = (row: ConversationRow) => {
     if (!row.contactPhoneNormalized || privacyBusy) return;
@@ -1214,28 +1229,60 @@ export function InboxPanel({
   };
 
   return (
-    <div dir="rtl" className="flex h-full min-h-0 min-w-0 w-full isolate overflow-hidden overscroll-none bg-background font-sans text-foreground">
+    <div dir="rtl" className="relative flex h-full min-h-0 min-w-0 w-full isolate overflow-hidden overscroll-none bg-background font-sans text-foreground"
+      style={{ backgroundImage: "radial-gradient(720px 420px at 85% -10%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 65%), radial-gradient(560px 380px at 0% 110%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--surface) 45%, var(--background)), var(--background) 42%)" }}>
       <aside className={
-        "flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-l border-border bg-card md:w-[350px] lg:w-[370px] xl:w-[392px] " +
+        "flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-l border-border/50 bg-background/80 backdrop-blur-xl md:w-[350px] lg:w-[370px] xl:w-[392px] " +
         (mobileThread ? "hidden md:flex" : "flex") +
         (!mobileThread ? " pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" : "")
       } aria-label="قائمة المحادثات">
-        <header className="shrink-0 border-b border-border px-4 pb-3 pt-3">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <Link href="/dashboard" className="mb-2 inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden" aria-label="DRVO AutoRespond">
-                <BrandLogo className="h-6" />
-              </Link>
-              <h1 className="font-display text-[21px] font-bold tracking-tight">المحادثات</h1>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {counts.total.toLocaleString("ar-EG")} محادثة محفوظة في DRVO
-              </p>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <ActionIcon name="refresh" title="تحديث المحادثات" onClick={() => void loadFirstPage()} disabled={loadingList} />
-              <Link href="/dashboard/agent" className="grid h-10 w-10 place-items-center rounded-xl text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" title="إعدادات الموظف الذكي"><Glyph name="spark" /></Link>
+        <header className="shrink-0 px-5 pb-2 pt-5">
+          <div className="relative -mx-5 -mt-5 mb-4 overflow-hidden px-5 pb-4 pt-5">
+            <BrandImage name="employeeAtWork" className="absolute inset-0 h-full w-full opacity-50 [border-radius:0]" imgClassName="object-[center_28%]" />
+            <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: "linear-gradient(180deg, color-mix(in srgb, var(--background) 18%, transparent), color-mix(in srgb, var(--background) 66%, transparent) 55%, var(--background))" }} />
+            <div className="relative">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link href="/dashboard" className="mb-2 inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden" aria-label="DRVO AutoRespond">
+                    <BrandLogo className="h-6" />
+                  </Link>
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold text-primary">
+                    <span aria-hidden="true" className="drvo-live-dot" />
+                    {reviewCount > 0 ? "فيه عملاء مستنيين ردك" : "الموظف الذكي متابع — مفيش حاجة مستنية ردك"}
+                  </p>
+                  <h1 className="mt-1 font-display text-[34px] font-black leading-10">المحادثات</h1>
+                </div>
+                <div className="flex items-center gap-0.5 rounded-full border border-border/50 bg-background/55 p-0.5 backdrop-blur">
+                  <ActionIcon name="refresh" title="تحديث المحادثات" onClick={() => void loadFirstPage()} disabled={loadingList} />
+                  <Link href="/dashboard/agent" className="grid h-10 w-10 place-items-center rounded-xl text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" title="إعدادات الموظف الذكي"><Glyph name="spark" /></Link>
+                </div>
+              </div>
+              <div className="mt-4 flex items-end gap-6" role="group" aria-label="أرقام المحادثات">
+                <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label="عرض المحادثات بحاجة لمراجعتك">
+                  <span className={"block font-display text-[30px] font-black leading-8 tabular-nums " + (reviewCount > 0 ? "text-warning" : "text-foreground")}>{reviewCount.toLocaleString("ar-EG-u-nu-latn")}</span>
+                  <span className="mt-0.5 block text-[10px] font-bold text-muted-foreground">بحاجة لمراجعتك</span>
+                </button>
+                <button type="button" onClick={() => { setPrivacySelection(null); setFilter("UNREAD"); }} className="text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label="عرض المحادثات غير المقروءة">
+                  <span className="block font-display text-[30px] font-black leading-8 tabular-nums text-primary">{counts.unread.toLocaleString("ar-EG-u-nu-latn")}</span>
+                  <span className="mt-0.5 block text-[10px] font-bold text-muted-foreground">غير مقروء</span>
+                </button>
+                <button type="button" onClick={() => { setPrivacySelection(null); setFilter("ALL"); }} className="text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label="عرض كل المحادثات النشطة">
+                  <span className="block font-display text-[30px] font-black leading-8 tabular-nums">{counts.total.toLocaleString("ar-EG-u-nu-latn")}</span>
+                  <span className="mt-0.5 block text-[10px] font-bold text-muted-foreground">محادثة نشطة</span>
+                </button>
+              </div>
             </div>
           </div>
+          {reviewCount > 0 && filter !== "REVIEW" && (
+            <div className="drvo-waiting-strip mb-3 flex items-center gap-3 px-4 py-3">
+              <span className="font-display text-[34px] font-black leading-none tabular-nums text-warning">{reviewCount.toLocaleString("ar-EG-u-nu-latn")}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-black">عميل مستني ردك</span>
+                <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">رد بنفسك، أو رجّع الموظف الذكي يكمل</span>
+              </span>
+              <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="min-h-10 shrink-0 rounded-full bg-warning px-4 text-xs font-black text-(--brand-ink) transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">رد عليه</button>
+            </div>
+          )}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             {canManagePrivacy && <button type="button" aria-pressed={selecting} disabled={privacyBusy} onClick={() => setPrivacySelection(s => s === null ? [] : null)}
               className={"inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-ring " + (selecting ? "border-primary bg-primary/10 text-primary" : "border-border text-foreground hover:bg-surface")}>
@@ -1243,7 +1290,7 @@ export function InboxPanel({
             </button>}
             <details className="group min-w-0 flex-1">
               <summary className="flex min-h-10 cursor-pointer list-none items-center justify-end gap-2 rounded-xl px-3 text-xs font-bold text-muted-foreground hover:bg-surface [&::-webkit-details-marker]:hidden"><Glyph name="menu" size={16} />المزيد <Glyph name="chevron" size={13} /></summary>
-              <div className="mt-1 space-y-1 rounded-xl border border-border bg-surface/40 p-2">
+              <div className="mt-1 space-y-1 rounded-2xl bg-surface/50 p-2">
                 {canResumeAll && <button type="button" onClick={() => void resumeAllAi()} disabled={resumingAll} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-right text-xs font-bold text-primary hover:bg-primary/10 disabled:opacity-50"><Glyph name="bot" size={16} />{resumingAll ? "جارٍ الإرجاع…" : "إرجاع محادثات الفريق للموظف الذكي"}</button>}
                 {canResumeAll && <p className="px-2 pb-1 text-[10px] leading-5 text-muted-foreground">المحادثات ذات المتابعة المفتوحة أو إيقاف الأمان مستثناة.</p>}
                 <Link href="/dashboard/agent" className="block rounded-lg px-2 py-2 text-xs font-semibold hover:bg-surface">إعدادات الموظف الذكي</Link>
@@ -1251,14 +1298,14 @@ export function InboxPanel({
               </div>
             </details>
           </div>
-          {selecting && <section aria-label="إجراءات المحادثات المحددة" className="mb-3 rounded-xl border border-border bg-surface/50 p-3 text-xs">
+          {selecting && <section aria-label="إجراءات المحادثات المحددة" className="mb-3 rounded-2xl bg-surface/60/50 p-3 text-xs">
             <div className="flex items-center justify-between gap-2"><strong>{privacySelection.length} محادثة محددة</strong><span className="text-muted-foreground">الحد 25</span></div>
-            <p className="mt-1 leading-5 text-muted-foreground">اختار المحادثات المراد إخفاؤها ومنع رسائلها المستقبلية من الظهور في DRVO.</p>
+            <p className="mt-1 leading-5 text-muted-foreground">اختار المحادثات المراد إخفاؤها ومنع رسائلها المستقبلية من الظهور في درڤو.</p>
             <button type="button" disabled={!privacySelection.length || privacyBusy} onClick={() => void changePrivacy("remove", privacySelection)} className="mt-2 w-full rounded-lg border border-destructive/30 px-3 py-2 font-bold text-destructive hover:bg-destructive/10 disabled:opacity-40">{privacyBusy ? "جاري الإزالة…" : "إزالة المحدد ومنع إعادة الظهور"}</button>
             <p className="mt-1 text-[10px] text-muted-foreground">الإزالة لا تحذف الرسائل من واتساب.</p>
           </section>}
           {bulkFeedback && <p role="status" className="mb-2 rounded-lg bg-success-soft px-3 py-2 text-xs font-semibold text-success">{bulkFeedback}</p>}
-          <div className="flex h-11 items-center gap-2 rounded-xl border border-input bg-card px-3 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 motion-reduce:transition-none">
+          <div className="flex h-12 items-center gap-2.5 rounded-full border border-border/60 bg-card/60 px-4 backdrop-blur transition-colors focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/25 motion-reduce:transition-none">
             <Glyph name="search" size={19} className="shrink-0 text-muted-foreground" />
             <input
               ref={searchInput} type="search" value={searchText}
@@ -1269,20 +1316,22 @@ export function InboxPanel({
             />
             {searchText ? <button type="button" title="مسح البحث" aria-label="مسح البحث" onClick={() => setSearchText("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Glyph name="close" size={16} /></button> : <kbd className="hidden text-[10px] text-muted-foreground lg:block">Ctrl K</kbd>}
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="فلاتر المحادثات">
+          <div className="mt-2 flex gap-5 overflow-x-auto border-b border-border/60 [mask-image:linear-gradient(to_right,transparent,black_28px)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="فلاتر المحادثات">
             {actionFilters.map(item => (
               <button
                 key={item.id} type="button" onClick={() => { setPrivacySelection(null); setFilter(item.id); }}
                 aria-pressed={filter === item.id}
                 className={
-                  "flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none " +
+                  "relative flex min-h-11 shrink-0 items-center gap-1.5 py-2 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none " +
                   (filter === item.id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-foreground")
+                    ? "font-black text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-full after:bg-primary after:shadow-[0_0_12px_var(--primary)]"
+                    : item.id === "REVIEW" && (item.count ?? 0) > 0
+                      ? "font-bold text-warning hover:text-warning/80"
+                      : "font-semibold text-muted-foreground hover:text-foreground")
                 }
               >
                 {item.label}
-                {item.count !== undefined ? <span className="tabular-nums opacity-75">{item.count}</span> : null}
+                {item.count !== undefined ? <span className="rounded-full bg-surface/80 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">{item.count}</span> : null}
               </button>
             ))}
           </div>
@@ -1292,18 +1341,18 @@ export function InboxPanel({
           {filter === "AUTO" && <p className="mt-2 text-[10px] leading-5 text-muted-foreground">محادثات في وضع الرد الآلي؛ حالة تشغيل الرد لكل محادثة موضحة تحت اسم العميل.</p>}
         </header>
 
-        {error && !selectedId ? <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div> : null}
+        {error && !selectedId ? <div role="alert" className="border-b border-destructive/25 bg-destructive-soft px-4 py-2 text-xs font-semibold text-destructive">{error}</div> : null}
         <div ref={listScroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]" aria-live="polite">
           {loadingList && grouped.length === 0 ? (
             <div className="space-y-1 p-3" aria-label="جاري تحميل المحادثات">
               {Array.from({ length: 7 }, (_,i) => <div key={i} className="flex animate-pulse gap-3 rounded-xl p-3 motion-reduce:animate-none"><span className="h-11 w-11 rounded-full bg-surface" /><span className="flex-1 space-y-2 pt-1"><span className="block h-3 w-1/2 rounded bg-surface" /><span className="block h-2 w-5/6 rounded bg-surface" /></span></div>)}
             </div>
           ) : grouped.length === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center px-8 text-center">
-              <span className="mb-3 grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary"><Glyph name="chat" size={26} /></span>
-              <p className="text-sm font-bold">{debouncedSearch ? "مفيش نتائج مطابقة" : filter === "REVIEW" ? "مفيش محادثات بحاجة لمراجعتك" : filter === "FOLLOW_UP" ? "مفيش حالات متابعة مفتوحة" : "مفيش محادثات في الفلتر ده"}</p>
-              <p className="mt-1.5 text-xs leading-6 text-muted-foreground">جرّب اسم تاني أو غيّر الفلتر لعرض محادثات أكتر.</p>
-              {(debouncedSearch || filter !== "ALL") && <button type="button" onClick={() => { setSearchText(""); setFilter("ALL"); }} className="mt-3 min-h-10 rounded-lg bg-primary/10 px-4 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">اعرض الكل</button>}
+            <div className="flex flex-col items-start px-5 py-8">
+              <BrandImage name="employeeNightShift" className="mb-5 aspect-[16/10] w-full ring-1 ring-border/50" />
+              <p className="font-display text-xl font-black">{debouncedSearch ? "مفيش نتائج مطابقة" : filter === "REVIEW" ? "مفيش محادثات بحاجة لمراجعتك" : filter === "FOLLOW_UP" ? "مفيش حالات متابعة مفتوحة" : "مفيش محادثات في الفلتر ده"}</p>
+              <p className="mt-1.5 text-sm leading-7 text-muted-foreground">جرّب اسم تاني أو غيّر الفلتر لعرض محادثات أكتر.</p>
+              {(debouncedSearch || filter !== "ALL") && <button type="button" onClick={() => { setSearchText(""); setFilter("ALL"); }} className="mt-4 min-h-11 rounded-full bg-primary/10 px-5 py-2 text-sm font-black text-primary transition-colors hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">اعرض الكل</button>}
             </div>
           ) : (
             <ul>
@@ -1323,15 +1372,16 @@ export function InboxPanel({
                       aria-pressed={selecting ? Boolean(privacySelection?.includes(c.conversationId)) : undefined}
                       disabled={selecting && (privacyBusy || !c.contactPhoneNormalized || (!privacySelection?.includes(c.conversationId) && (privacySelection?.length ?? 0) >= 25))}
                       className={
-                        "group flex min-h-[70px] w-full items-center gap-3 border-b border-s-[3px] border-b-border/70 border-s-transparent px-4 py-2.5 text-right transition-colors hover:bg-surface focus-visible:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring motion-reduce:transition-none " +
-                        (active ? "border-s-primary bg-primary/10" : "") +
+                        "group mx-2 my-0.5 flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-2xl border border-transparent px-3 py-3 text-right transition-colors hover:bg-card/70 focus-visible:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring motion-reduce:transition-none " +
+                        (active ? "border-primary/30 bg-primary/[0.08] backdrop-blur " : s.attention ? "border-warning/25 bg-warning-soft/35 backdrop-blur " : "") +
                         (c.unread ? " font-bold" : "")
                       }
                     >
                       <Avatar c={c} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate text-[14px] font-semibold" dir="auto">{contactLabel(c)}</span>
+                          <span className="min-w-0 truncate text-[15px] font-bold" dir="auto">{contactLabel(c)}</span>
+                          {!c.contactDisplayName?.trim() && contactPhoneLabel(c) ? <bdi dir="ltr" className="shrink-0 text-[11px] font-medium text-muted-foreground">{contactPhoneLabel(c)}</bdi> : null}
                           {c.isPinned && <span title="محادثة مثبتة" aria-label="محادثة مثبتة" className="text-primary"><Glyph name="pin" size={14} /></span>}
                           {s.attention ? (
                             <span className={"h-2 w-2 shrink-0 rounded-full " + s.dot} title={s.label} aria-label={s.label} />
@@ -1346,10 +1396,10 @@ export function InboxPanel({
                             "min-w-0 flex-1 truncate text-[12.5px] leading-5 " +
                             (c.unread ? "text-foreground" : "text-muted-foreground")
                           } dir="auto">
-                            {c.lastMessageDirection === "OUTBOUND" ? "↗ " : ""}
+                            {c.lastMessageDirection === "OUTBOUND" ? <Glyph name="sent" size={12} className="me-1 inline shrink-0 text-primary" /> : null}
                             {c.lastMessagePreview?.trim() || "مرفق أو رسالة بدون نص"}
                           </p>
-                          {c.unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" aria-label="رسالة غير مقروءة" title="رسالة غير مقروءة" /> : null}
+                          {c.unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary shadow-[0_0_10px_var(--primary)]" aria-label="رسالة غير مقروءة" title="رسالة غير مقروءة" /> : null}
                         </div>
                         {showOwnership && (
                           <span className={"mt-1 inline-flex items-center gap-1 text-[10px] font-semibold " + s.color}>
@@ -1374,19 +1424,19 @@ export function InboxPanel({
             ) : null}
           </div>
         </div>
-        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-t border-border bg-surface/80 px-4 text-[10px] text-muted-foreground">
+        <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/60 px-5 text-[11px] text-muted-foreground">
           <span>{filter === "ALL" && !debouncedSearch ? "معروض " + loadedCount + " من " + counts.total : "معروض " + loadedCount + " نتيجة"}</span>
           {(counts.review ?? failedCount) > 0 ? <button type="button" onClick={() => { setPrivacySelection(null); setFilter("REVIEW"); }} className="font-bold text-warning hover:underline">{counts.review ?? failedCount} بحاجة لمراجعتك{counts.review === undefined ? " من المعروض" : ""}</button> : <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />متابعة مباشرة</span>}
         </div>
       </aside>
 
       <main className={
-        "relative h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface " +
+        "relative h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent " +
         (mobileThread ? "flex" : "hidden md:flex")
       } aria-label="محتوى المحادثة">
         {selected && status ? (
           <>
-            <header className="z-10 flex h-[64px] shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 sm:px-5">
+            <header className="z-10 flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-border/50 bg-background/70 px-3 backdrop-blur-xl sm:px-5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <button type="button" onClick={() => setMobileThread(false)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden" aria-label="رجوع لقائمة المحادثات"><Glyph name="back" /></button>
                 <Avatar c={selected} size="sm" />
@@ -1395,7 +1445,7 @@ export function InboxPanel({
                   <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                     <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + status.dot} />
                     <span className={"truncate " + status.color}>{status.label}</span>
-                    {selected.contactPhoneNormalized && <span className="hidden truncate opacity-75 sm:inline" dir="ltr">{selected.contactPhoneNormalized}</span>}
+                    {contactPhoneLabel(selected) && <bdi dir="ltr" className="hidden shrink-0 opacity-75 sm:inline">{contactPhoneLabel(selected)}</bdi>}
                   </p>
                 </div>
               </div>
@@ -1403,14 +1453,14 @@ export function InboxPanel({
                 {selected.aiMode !== "AUTO" && !selected.hasOpenEscalation && !escalation ? (
                   <button
                     type="button" onClick={() => void resumeAi()} disabled={resuming}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3 text-[11px] font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none sm:px-4"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-[11px] font-black text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
                   >
                     <Glyph name="spark" size={16} /><span className="hidden sm:inline">{resuming ? "جارٍ التشغيل" : "تشغيل الرد الآلي"}</span><span className="sm:hidden">AI</span>
                   </button>
-                ) : !escalation && !selected.hasOpenEscalation && !status.attention && selected.aiReplyHealth?.state !== "DISABLED" && selected.aiReplyHealth?.reason !== "AI_DISABLED" ? <div className="hidden items-center gap-1.5 rounded-full bg-success-soft px-3 py-2 text-[10px] font-bold text-success sm:flex"><Glyph name="bot" size={15} />{status.label}</div> : null}
+                ) : !escalation && !selected.hasOpenEscalation && !status.attention && selected.aiReplyHealth?.state !== "DISABLED" && selected.aiReplyHealth?.reason !== "AI_DISABLED" ? <div className="hidden items-center gap-2 rounded-full border border-success/30 bg-success-soft/60 py-1 pe-3 ps-1 text-[10px] font-bold text-success backdrop-blur sm:flex"><BrandImage name="employeeAtWork" className="h-7 w-7 rounded-full ring-1 ring-success/40" />{status.label}<span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-success shadow-[0_0_8px_var(--success)] motion-reduce:animate-none" /></div> : null}
                 {!escalation && !selected.hasOpenEscalation ? (
                   <button type="button" onClick={() => void escalateConversation()} disabled={escalating}
-                    className="min-h-10 rounded-xl border border-warning/40 bg-warning-soft px-2 py-2 text-[11px] font-bold text-warning transition-colors hover:border-warning/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
+                    className="min-h-10 rounded-full bg-warning-soft px-4 py-2 text-[11px] font-black text-warning transition-colors hover:bg-warning-soft/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
                     title="فتح متابعة للفريق وإخطار المالك">طلب متابعة</button>
                 ) : null}
                 <ActionIcon name="info" title="تفاصيل العميل" active={detailsOpen} onClick={() => setDetailsOpen(v => !v)} />
@@ -1418,7 +1468,7 @@ export function InboxPanel({
             </header>
 
             {escalation && (
-              <details className="group shrink-0 border-b border-border bg-card" aria-label="متابعة العميل">
+              <details className="group mx-3 mt-3 shrink-0 overflow-hidden rounded-[20px] border border-warning/30 bg-warning-soft/35 backdrop-blur sm:mx-5" aria-label="متابعة العميل">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs [&::-webkit-details-marker]:hidden sm:px-5">
                   <span className={"h-2 w-2 shrink-0 rounded-full " +
                     (escalation.phase === "NEEDS_ATTENTION" ? "bg-warning" : "bg-info")} />
@@ -1431,7 +1481,7 @@ export function InboxPanel({
                   <span className="ms-auto shrink-0 text-[10px] font-bold text-primary">التفاصيل</span>
                   <Glyph name="chevron" size={14} className="shrink-0 text-muted-foreground transition-transform group-open:-rotate-90" />
                 </summary>
-                <div className="space-y-3 border-t border-border bg-surface/40 px-4 py-3 text-xs sm:px-5">
+                <div className="space-y-3 border-t border-warning/20 px-4 py-3 text-xs sm:px-5">
                   <p className="font-bold text-foreground">سبب المتابعة</p>
                   <p className="whitespace-pre-wrap break-words leading-6 text-muted-foreground">
                     {escalation.reasonCode === "CUSTOMER_REQUEST"
@@ -1444,7 +1494,7 @@ export function InboxPanel({
                       : "لسه مفيش رد بشري مؤكد للحالة. هنكتفي برسالة استلام واحدة بدل الاعتذارات المتكررة."}
                   </p>
                   {followUpEvents.length > 0 ? (
-                    <details className="rounded-lg border border-border bg-card p-2.5">
+                    <details className="rounded-lg bg-card p-2.5">
                       <summary className="cursor-pointer font-bold">سجل المتابعة ({followUpEvents.length})</summary>
                       <ul className="mt-2 space-y-2 text-muted-foreground">
                         {followUpEvents.map((event, index) => (
@@ -1454,7 +1504,7 @@ export function InboxPanel({
                               event.type === "CUSTOMER_CONFIRMED_RESOLVED" ? "العميل أكد الحل" :
                               event.type === "MANUALLY_ACKNOWLEDGED" ? "تم استلام المتابعة" :
                               event.type === "MANUALLY_RESOLVED" ? "إغلاق يدوي" : "تحديث حالة المتابعة"}</span>
-                            <time className="shrink-0" dir="ltr">{new Date(event.at).toLocaleString("ar-EG")}</time>
+                            <time className="shrink-0" dir="ltr">{new Date(event.at).toLocaleString("ar-EG-u-nu-latn")}</time>
                           </li>
                         ))}
                       </ul>
@@ -1481,7 +1531,7 @@ export function InboxPanel({
               {notice && <p role="status" className="font-bold text-primary">{notice}</p>}
             </div>}
             {!escalation && (status.attention || selected.aiReplyHealth?.state === "DISABLED" || selected.aiReplyHealth?.reason === "AI_DISABLED") && (
-              <section aria-label="حالة الرد على المحادثة" className="shrink-0 border-b border-border bg-card px-4 py-3 sm:px-5">
+              <section aria-label="حالة الرد على المحادثة" className={"mx-3 mt-3 shrink-0 rounded-[20px] border px-4 py-3 backdrop-blur sm:mx-5 " + (status.attention ? "border-warning/30 bg-warning-soft/35" : "border-border/60 bg-card/60")}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className={"flex items-center gap-2 text-xs font-bold " + (status.attention ? "text-warning" : "text-muted-foreground")}><Glyph name={status.attention ? "alert" : "info"} size={16} />{status.label}</p>
@@ -1508,17 +1558,17 @@ export function InboxPanel({
                 className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5 [scrollbar-width:thin] sm:px-8 lg:px-10"
                 style={{
                   backgroundColor: "transparent",
-                  backgroundImage: "radial-gradient(circle at 2px 2px, color-mix(in srgb, var(--foreground) 4%, transparent) 1px, transparent 0)",
+                  backgroundImage: "radial-gradient(640px 360px at 50% -6%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 65%), radial-gradient(circle at 2px 2px, color-mix(in srgb, var(--foreground) 4%, transparent) 1px, transparent 0)",
                   backgroundSize: "34px 34px",
                 }}
                 aria-label="رسائل المحادثة"
               >
                 <div className="mx-auto flex min-h-full max-w-[900px] flex-col">
                   {loadingThread ? <DrvoLoading variant="inline" label="بنفتح المحادثة…" className="m-auto max-w-xs" />
-                    : messages.length === 0 ? <div className="m-auto rounded-xl bg-card/80 p-5 text-center text-sm text-muted-foreground">لسه مفيش رسائل محفوظة للمحادثة دي.</div>
+                    : messages.length === 0 ? <div className="m-auto flex max-w-[320px] flex-col items-center rounded-[24px] border border-border/50 bg-card/60 p-5 text-center text-sm text-muted-foreground backdrop-blur"><BrandImage name="employeeNightShift" className="mb-4 aspect-[16/10] w-full" />لسه مفيش رسائل محفوظة للمحادثة دي.</div>
                       : <>
                           {hasOlder ? (
-                            <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="mx-auto mb-5 rounded-full bg-card/90 px-5 py-2 text-[11px] font-bold text-primary shadow-sm hover:bg-primary/10">
+                            <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="mx-auto mb-5 rounded-full bg-card/90 px-5 py-2 text-[11px] font-bold text-primary hover:bg-primary/10">
                               {loadingOlder ? "بنحمّل الأقدم..." : "تحميل رسائل أقدم"}
                             </button>
                           ) : <p className="mb-4 text-center text-[10px] text-muted-foreground">بداية السجل المحفوظ</p>}
@@ -1527,18 +1577,18 @@ export function InboxPanel({
                             const showDay = index === 0 || messageDayKey(messages[index - 1]) !== messageDayKey(m);
                             return (
                               <div key={m.messageId}>
-                                {showDay && <div className="my-5 flex justify-center"><span className="rounded-lg bg-card/90 px-3 py-1.5 text-[10px] font-bold text-muted-foreground shadow-sm">{messageDay(m)}</span></div>}
+                                {showDay && <div className="my-5 flex justify-center"><span className="rounded-full border border-border/50 bg-card/70 px-3 py-1.5 text-[10px] font-bold text-muted-foreground backdrop-blur">{messageDay(m)}</span></div>}
                                 <div className={"mb-2 flex " + (outgoing ? "justify-start" : "justify-end")}>
                                   <article id={"message-" + m.messageId} dir="rtl" className={
-                                    "min-w-0 max-w-[88%] rounded-[15px] px-3.5 py-2 shadow-sm sm:max-w-[76%] " +
+                                    "min-w-0 max-w-[88%] rounded-[20px] px-4 py-2.5 backdrop-blur sm:max-w-[72%] " +
                                     (outgoing
-                                      ? "rounded-tr-[3px] bg-whatsapp-bubble text-whatsapp-bubble-text"
-                                      : "rounded-tl-[3px] border border-border/70 bg-card text-foreground")
+                                      ? "rounded-tr-[4px] border border-primary/25 bg-whatsapp-bubble/85 text-whatsapp-bubble-text shadow-[0_8px_28px_color-mix(in_srgb,var(--primary)_10%,transparent)]"
+                                      : "rounded-tl-[4px] border border-border/60 bg-card/75 text-foreground")
                                   }>
                                     {outgoing && (
                                       <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold opacity-70">
-                                        {m.origin === "AI" && <Glyph name="bot" size={13} />}
-                                        {m.origin === "AI" ? "الموظف الذكي" : m.origin === "HUMAN" ? (m.actorName || "الفريق") : m.origin === "SYSTEM" && m.actorName === "OTP" ? "رمز تحقق · النظام" : "رسالة صادرة"}
+                                        {m.origin === "AI" && <BrandImage name="employeeAtWork" className="h-4 w-4 rounded-full ring-1 ring-primary/40" />}
+                                        {m.origin === "AI" ? "الموظف الذكي" : m.origin === "HUMAN" ? (m.actorName || "الفريق") : m.origin === "SYSTEM" && m.actorName === "OTP" ? "رمز تحقق · النظام" : m.origin === "SYSTEM" ? "النظام" : "من واتساب"}
                                       </div>
                                     )}
                                     {m.isHistorical && <span className="mb-1 block text-[9px] opacity-65">من سجل واتساب السابق</span>}
@@ -1553,10 +1603,10 @@ export function InboxPanel({
                                     )}
                                     {m.contentType !== "TEXT" && m.contentType !== "UNKNOWN" && (
                                       <div className="mb-2 min-w-0 rounded-lg bg-foreground/5 p-2 text-xs">
-                                        <p className="font-bold">{m.contentType === "IMAGE" ? "📷 صورة" :
-                                          m.contentType === "VIDEO" ? "🎬 فيديو" :
-                                          m.contentType === "AUDIO" ? "🎤 رسالة صوتية" :
-                                          m.contentType === "DOCUMENT" ? "📎 ملف" : "ملصق"}</p>
+                                        <p className="font-bold">{m.contentType === "IMAGE" ? "صورة" :
+                                          m.contentType === "VIDEO" ? "فيديو" :
+                                          m.contentType === "AUDIO" ? "رسالة صوتية" :
+                                          m.contentType === "DOCUMENT" ? "ملف" : "ملصق"}</p>
                                         {m.mediaFileName && <p className="max-w-[250px] truncate" dir="auto">{m.mediaFileName}</p>}
                                         {m.mediaAvailable ? (
                                           <div className="mt-2">
@@ -1577,7 +1627,7 @@ export function InboxPanel({
                                             <a href={"/api/inbox/media/" + m.messageId} target="_blank" rel="noreferrer"
                                               className="mt-1 block rounded-sm font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">فتح المرفق</a>
                                           </div>
-                                        ) : <p className="mt-1 text-[10px] opacity-70">المرفق لم يُحفظ على DRVO بعد</p>}
+                                        ) : <p className="mt-1 text-[10px] opacity-70">المرفق لم يُحفظ على درڤو بعد</p>}
                                       </div>
                                     )}
                                     {(m.textContent || m.contentType === "TEXT" || m.contentType === "UNKNOWN") && <p dir="auto" className="whitespace-pre-wrap break-words text-[14px] leading-[1.75]">
@@ -1585,7 +1635,7 @@ export function InboxPanel({
                                     </p>}
                                     <div className="mt-1 flex items-center justify-end gap-1 text-[9px] opacity-60" dir="ltr">
                                       <time>{messageClock(m.providerTimestampUtc || m.receivedAtUtc)}</time>
-                                      {outgoing && <span dir="rtl" title={outboundEvidenceLabel(m.deliveryEvidence)} aria-label={outboundEvidenceLabel(m.deliveryEvidence)}>{m.deliveryEvidence === "DELIVERED" ? "✓✓" : outboundEvidenceLabel(m.deliveryEvidence)}</span>}
+                                      {outgoing && <span dir="rtl" title={outboundEvidenceHint(m.deliveryEvidence)} aria-label={outboundEvidenceLabel(m.deliveryEvidence) + " — " + outboundEvidenceHint(m.deliveryEvidence)}>{m.deliveryEvidence === "DELIVERED" ? "✓✓" : outboundEvidenceLabel(m.deliveryEvidence)}</span>}
                                     </div>
                                   </article>
                                 </div>
@@ -1595,12 +1645,12 @@ export function InboxPanel({
                         </>}
                 </div>
               </div>
-              {showScrollDown && <button type="button" onClick={scrollToBottom} aria-label="آخر الرسائل" title="آخر الرسائل" className="absolute bottom-3 left-4 grid h-10 w-10 place-items-center rounded-full border border-border bg-card text-primary shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Glyph name="arrow-down" size={18} /></button>}
+              {showScrollDown && <button type="button" onClick={scrollToBottom} aria-label="آخر الرسائل" title="آخر الرسائل" className="absolute bottom-3 left-4 grid h-10 w-10 place-items-center rounded-full bg-card text-primary shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Glyph name="arrow-down" size={18} /></button>}
             </div>
 
-            <footer className="z-10 shrink-0 border-t border-border bg-card px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+            <footer className="z-10 shrink-0 border-t border-border/50 bg-background/70 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl sm:px-5">
               <div className="mx-auto flex max-w-[940px] items-end gap-2">
-                <div className="flex min-h-[48px] min-w-0 flex-1 items-end gap-2 rounded-2xl border border-input bg-background px-4 py-2 shadow-sm transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 motion-reduce:transition-none">
+                <div className="flex min-h-[52px] min-w-0 flex-1 items-end gap-2 rounded-[26px] border border-border/60 bg-card/70 px-5 py-2.5 backdrop-blur transition-colors focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring/25 motion-reduce:transition-none">
                   <textarea
                     ref={textArea} value={draft}
                     onChange={e => setDraft(e.target.value)}
@@ -1624,8 +1674,8 @@ export function InboxPanel({
                 </div>
                 <button
                   type="button" onClick={() => void sendManual()} disabled={sending || !draft.trim() || whatsappSendReady !== true}
-                  className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground motion-reduce:transition-none"
-                  title={whatsappSendReady === true ? "إرسال الرسالة" : "الإرسال غير متاح حتى اتصال واتساب"} aria-label="إرسال الرسالة"
+                  className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_45%,transparent)] transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none motion-reduce:transition-none"
+                  title={whatsappSendReady !== true ? "الإرسال غير متاح حتى اتصال واتساب" : !draft.trim() ? "اكتب رسالة أولًا" : "إرسال الرسالة"} aria-label="إرسال الرسالة" aria-describedby="inbox-composer-hint"
                 ><Glyph name="send" size={20} /></button>
               </div>
               {whatsappSendReady !== true ? (
@@ -1634,31 +1684,43 @@ export function InboxPanel({
                   <Link href="/dashboard/whatsapp" className="ms-2 underline underline-offset-2">راجع الاتصال</Link>
                 </p>
               ) : null}
-              <p className="mx-auto mt-1.5 hidden max-w-[940px] text-[11px] text-muted-foreground sm:block">
+              <p id="inbox-composer-hint" className={"mx-auto mt-1.5 max-w-[940px] text-[11px] leading-5 " + (selected.aiMode === "AUTO" ? "font-semibold text-warning" : "text-muted-foreground")}>
                 {selected.aiMode === "AUTO"
-                  ? "أول رد يدوي منك هيوقف الـAI في المحادثة دي تلقائيًا."
+                  ? "تنبيه: الموظف الذكي بيرد دلوقتي. أول رد يدوي منك هيوقفه في المحادثة دي، وتقدر ترجّعه من زر «تشغيل الرد الآلي» فوق."
                   : selected.aiMode === "HUMAN_PAUSED"
-                    ? "المحادثة مع الفريق. لما تخلص رجّع البوت من فوق."
-                    : "المحادثة محتاجة مراجعة قبل تشغيل البوت."}
+                    ? "المحادثة مع الفريق والموظف الذكي متوقف فيها. لما تخلص رجّعه من زر «تشغيل الرد الآلي» فوق."
+                    : "المحادثة محتاجة مراجعة قبل تشغيل الموظف الذكي."}
+                {whatsappSendReady === true && !draft.trim() ? " اكتب رسالة عشان زر الإرسال يشتغل." : null}
                 <span className="hidden sm:inline"> · Enter للإرسال، Shift + Enter لسطر جديد</span>
               </p>
             </footer>
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center sm:px-8">
+          <div className="relative flex h-full flex-col justify-end overflow-hidden px-6 pb-14 sm:px-10">
+            <BrandImage name="employeeAtWork" className="absolute inset-0 h-full w-full opacity-55 [border-radius:0]" imgClassName="object-[center_30%]" />
+            <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: "linear-gradient(180deg, color-mix(in srgb, var(--background) 10%, transparent), color-mix(in srgb, var(--background) 55%, transparent) 52%, var(--background) 92%)" }} />
+            <div className="relative max-w-lg">
             {requestedConversationUnavailable ? (
               <>
-                <h2 className="font-display text-xl font-bold">المحادثة المطلوبة مش متاحة</h2>
+                <h2 className="font-display text-3xl font-black leading-tight">المحادثة المطلوبة مش متاحة</h2>
                 <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">المحادثة مش موجودة في النشاط الحالي أو اتنقلت. تقدر تفتح محادثة تانية من القائمة أو ترجع للمراجعات.</p>
-                <Link href="/dashboard" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">العودة للمراجعات</Link>
+                <Link href="/dashboard" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 py-2 text-sm font-black text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">العودة للمراجعات</Link>
               </>
             ) : (
               <>
-                <BrandLogo className="mb-6 h-8" />
-                <h2 className="font-display text-2xl font-bold">كل محادثاتك. في مكان واحد.</h2>
-                <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">افتح أي شات من القائمة، والـAI يتابع معاك أو ترد بنفسك في أي وقت.</p>
+                <p className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                  <span aria-hidden="true" className="drvo-live-dot" />
+                  {reviewCount > 0 ? `${reviewCount.toLocaleString("ar-EG-u-nu-latn")} بحاجة لمراجعتك دلوقتي` : "الموظف الذكي متابع كل حاجة"}
+                </p>
+                <h2 className="mt-2 font-display text-4xl font-black leading-[1.25]">كل محادثاتك.<br />في مكان واحد.</h2>
+                <p className="mt-3 max-w-sm text-sm leading-7 text-muted-foreground">افتح أي شات من القائمة، والموظف الذكي يتابع معاك أو ترد بنفسك في أي وقت.</p>
+                <div className="mt-6 flex items-end gap-8">
+                  <span><span className="block font-display text-[32px] font-black leading-8 tabular-nums text-primary">{counts.unread.toLocaleString("ar-EG-u-nu-latn")}</span><span className="mt-1 block text-[10px] font-bold text-muted-foreground">غير مقروء</span></span>
+                  <span><span className="block font-display text-[32px] font-black leading-8 tabular-nums">{counts.total.toLocaleString("ar-EG-u-nu-latn")}</span><span className="mt-1 block text-[10px] font-bold text-muted-foreground">محادثة نشطة</span></span>
+                </div>
               </>
             )}
+            </div>
           </div>
         )}
       </main>
@@ -1666,7 +1728,7 @@ export function InboxPanel({
       {selected && detailsOpen && (
         <div className="fixed inset-0 z-30 bg-black/40 lg:static lg:z-auto lg:flex lg:w-[300px] lg:shrink-0 lg:bg-transparent">
           <button type="button" aria-label="إغلاق تفاصيل العميل" onClick={() => setDetailsOpen(false)} className="absolute inset-0 lg:hidden" />
-          <aside className="absolute bottom-0 left-0 top-0 z-10 flex w-[min(340px,90vw)] flex-col overflow-y-auto border-r border-border bg-card shadow-2xl lg:static lg:h-full lg:w-full lg:shadow-none" aria-label="تفاصيل العميل">
+          <aside className="absolute bottom-0 left-0 top-0 z-10 flex w-[min(340px,90vw)] flex-col overflow-y-auto border-r border-border/60 bg-card/85 shadow-2xl backdrop-blur-xl lg:static lg:h-full lg:w-full lg:shadow-none" aria-label="تفاصيل العميل">
             <header className="flex h-[74px] shrink-0 items-center justify-between border-b border-border px-5">
               <h3 className="text-[15px] font-bold">تفاصيل العميل</h3>
               <ActionIcon name="close" title="إغلاق" onClick={() => setDetailsOpen(false)} />
@@ -1674,40 +1736,40 @@ export function InboxPanel({
             <div className="flex flex-col items-center border-b border-border px-6 py-8">
               <Avatar c={selected} size="lg" />
               <h4 className="mt-3 max-w-full truncate text-lg font-bold">{contactLabel(selected)}</h4>
-              <p className="mt-1 text-xs text-muted-foreground" dir="ltr">{selected.contactPhoneNormalized || "الرقم غير متاح"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{contactPhoneLabel(selected) ? <bdi dir="ltr">{contactPhoneLabel(selected)}</bdi> : "الرقم غير متاح"}</p>
             </div>
             <div className="space-y-5 p-5">
               <div>
                 <h4 className="mb-2 text-[11px] font-bold text-muted-foreground">المسؤول عن الرد</h4>
-                <div className="rounded-2xl bg-surface p-4">
+                <div className="rounded-3xl border border-border/60 bg-surface/50 p-4 backdrop-blur">
                   <p className={"flex items-center gap-2 text-sm font-bold " + status?.color}><span className={"h-2 w-2 rounded-full " + status?.dot} />{status?.label}</p>
                   <p className="mt-2 text-[11px] leading-6 text-muted-foreground">{status?.detail}</p>
                 </div>
               </div>
               <div>
                 <h4 className="mb-2 text-[11px] font-bold text-muted-foreground">آخر نشاط</h4>
-                <p className="text-sm font-bold">{timeLabel(selected.lastMessageAtUtc)}</p>
+                <p className="font-display text-2xl font-black">{timeLabel(selected.lastMessageAtUtc)}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{selected.unread ? "في رسالة غير مقروءة" : "تم عرض الرسائل المسجلة"}</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void updateChatMetadata("pinned", !selected.isPinned)}
-                  className="min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  {selected.isPinned ? "إلغاء التثبيت" : "📌 تثبيت"}
+                  className="min-h-11 rounded-full border border-border px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  {selected.isPinned ? "إلغاء التثبيت" : "تثبيت المحادثة"}
                 </button>
                 <button type="button" onClick={() => void updateChatMetadata("archived", !selected.isArchived)}
-                  className="min-h-11 rounded-xl border border-input bg-card px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  className="min-h-11 rounded-full border border-border px-3 py-2.5 text-xs font-bold text-foreground transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   {selected.isArchived ? "إلغاء الأرشفة" : "أرشفة الشات"}
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => { setDetailsOpen(false); textArea.current?.focus(); }}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3 py-3 text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border px-3 py-3 text-xs font-bold text-foreground transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               ><Glyph name="chat" size={17} />رد يدوي على العميل</button>
               {selected.aiMode !== "AUTO" && (
-                <button type="button" onClick={() => void resumeAi()} disabled={resuming} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"><Glyph name="spark" size={17} />رجّع الرد التلقائي</button>
+                <button type="button" onClick={() => void resumeAi()} disabled={resuming} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-3 py-3 text-xs font-black text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"><Glyph name="spark" size={17} />رجّع الرد التلقائي</button>
               )}
-              {canManagePrivacy && <div className="space-y-2 border-t border-border pt-4"><h4 className="text-xs font-bold">خصوصية المحادثة</h4><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold" onClick={()=>void changePrivacy("approve",[selected.conversationId])}>اعتماد الرقم للموظف الذكي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold" onClick={()=>void changePrivacy("private",[selected.conversationId])}>استثناء كرقم شخصي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="w-full rounded-xl border border-border px-3 py-3 text-xs font-bold text-destructive" onClick={()=>void changePrivacy("remove",[selected.conversationId])}>إزالة ومنع إعادة الظهور</button><p className="text-[10px] text-muted-foreground">الإزالة لا تمحو السجل المخزن نهائيًا أو تحذف رسائل واتساب.</p></div>}
+              {canManagePrivacy && <div className="space-y-2 border-t border-border pt-4"><h4 className="text-xs font-bold">خصوصية المحادثة</h4><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="min-h-11 w-full rounded-full border border-border px-3 py-3 text-xs font-bold transition-colors hover:bg-surface" onClick={()=>void changePrivacy("approve",[selected.conversationId])}>اعتماد الرقم للموظف الذكي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="min-h-11 w-full rounded-full border border-border px-3 py-3 text-xs font-bold transition-colors hover:bg-surface" onClick={()=>void changePrivacy("private",[selected.conversationId])}>استثناء كرقم شخصي</button><button type="button" disabled={privacyBusy||!selected.contactPhoneNormalized} className="min-h-11 w-full rounded-full border border-destructive/30 px-3 py-3 text-xs font-bold text-destructive transition-colors hover:bg-destructive/10" onClick={()=>void changePrivacy("remove",[selected.conversationId])}>إزالة ومنع إعادة الظهور</button><p className="text-[10px] text-muted-foreground">الإزالة لا تمحو السجل المخزن نهائيًا أو تحذف رسائل واتساب.</p></div>}
               <div className="border-t border-border pt-5">
                 <InboxCrmPanel conversationId={selected.conversationId} />
               </div>

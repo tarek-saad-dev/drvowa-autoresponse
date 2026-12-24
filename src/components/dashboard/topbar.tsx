@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { AppIcon } from "@/components/ui/app-icon";
@@ -36,7 +36,32 @@ export function DashboardTopbar({
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+
+  // Home: the bar floats over the film scene, then turns to dark glass
+  // once the owner scrolls past it. The scroll container is <main>, so
+  // listen in capture phase instead of window scroll.
+  const isHome = pathname === "/dashboard";
+  const overScene = isHome && !scrolled;
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    setScrolled(false);
+  }
+  useEffect(() => {
+    if (!isHome) return;
+    const onScroll = (event: Event) => {
+      const target = event.target as HTMLElement | Document;
+      const top =
+        target instanceof Document
+          ? target.documentElement.scrollTop
+          : target.scrollTop;
+      setScrolled(top > 24);
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, [isHome]);
 
   useEffect(() => {
     if (!openGroup) return;
@@ -66,7 +91,7 @@ export function DashboardTopbar({
   }
 
   const optionControls = (
-    <div className="mt-1 space-y-3 border-t border-border/70 px-3 py-3">
+    <div className="mt-1 space-y-3 border-t border-[var(--hairline)] px-3 py-3">
       {businesses.length > 1 ? (
         <div>
           <p className="mb-1 text-[11px] font-semibold text-muted-foreground">تغيير النشاط</p>
@@ -77,6 +102,10 @@ export function DashboardTopbar({
         <span className="text-xs text-muted-foreground">المظهر</span>
         <ThemeToggle />
       </div>
+      <Link href="/dashboard/campaigns" onClick={() => setOpenGroup(null)}
+        className="block rounded-lg px-2 py-2 text-xs font-semibold text-foreground hover:bg-surface lg:hidden">
+        الحملات
+      </Link>
       <Link href="/dashboard/settings?tab=account" onClick={() => setOpenGroup(null)}
         className="block rounded-lg px-2 py-2 text-xs font-semibold text-foreground hover:bg-surface">
         إعدادات الحساب
@@ -93,11 +122,26 @@ export function DashboardTopbar({
 
   return (
     <header ref={headerRef} dir="rtl"
-      className="sticky top-0 z-40 w-full shrink-0 border-b border-border bg-card/95 backdrop-blur-xl">
+      style={overScene ? ({
+        // Scene is charcoal in both themes: pin the dark palette here.
+        "--foreground": "#f2f5f0",
+        "--muted-foreground": "#c9d4c9",
+        "--primary": "#4dff6a",
+        "--border": "rgb(255 255 255 / 0.14)",
+        "--surface": "rgb(255 255 255 / 0.08)",
+        "--card": "#0e130f",
+        color: "#f2f5f0",
+      } as CSSProperties) : undefined}
+      className={cn(
+        "sticky top-0 z-40 w-full shrink-0 transition-[background-color,border-color] duration-300 motion-reduce:transition-none",
+        overScene
+          ? "border-b border-transparent bg-gradient-to-b from-black/55 to-transparent"
+          : "drvo-nav-glass border-b border-[var(--hairline)]",
+      )}>
       <div className="flex h-16 min-w-0 items-center gap-3 px-3 sm:px-5 xl:gap-6 xl:px-7">
         <Link href="/dashboard" aria-label={APP_NAME} onClick={() => setOpenGroup(null)}
           className="flex shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-          <BrandLogo navigation priority className="h-auto w-[150px] max-h-10 object-contain xl:w-[175px] 2xl:w-[190px]" />
+          <BrandLogo navigation priority surface={overScene ? "dark" : "auto"} className="h-auto w-[150px] max-h-10 object-contain xl:w-[175px] 2xl:w-[190px]" />
         </Link>
 
         <nav aria-label="التنقل العلوي" className="hidden min-w-0 flex-1 items-center lg:flex">
@@ -107,16 +151,16 @@ export function DashboardTopbar({
             const expanded = openGroup === group.id;
             return (
               <div key={group.id} className="relative flex shrink-0 items-center">
-                {index > 0 ? <span aria-hidden="true" className="mx-1 h-5 w-px bg-border/70 xl:mx-2" /> : null}
+                {index > 0 ? <span aria-hidden="true" className="mx-1 h-5 w-px bg-[var(--hairline)] xl:mx-2" /> : null}
                 <div className={cn(
-                  "flex min-h-11 items-center gap-0 rounded-lg transition-colors hover:bg-surface/70",
+                  "flex min-h-11 items-center gap-0 transition-colors",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )}>
                   <Link href={group.href} onClick={() => setOpenGroup(null)}
-                    aria-current={isNavHrefActive(pathname, group.href) ? "page" : undefined}
+                    aria-current={children.length === 0 && isNavHrefActive(pathname, group.href) ? "page" : undefined}
                     className={cn(
                       "relative inline-flex min-h-11 items-center whitespace-nowrap px-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary xl:px-3.5 xl:text-sm",
-                      active && "after:absolute after:bottom-1 after:right-2.5 after:left-2.5 after:h-0.5 after:rounded-full after:bg-primary",
+                      active && "after:absolute after:bottom-1 after:right-2.5 after:left-2.5 after:h-0.5 after:rounded-full after:bg-primary after:shadow-[0_0_10px_var(--primary)]",
                     )}>
                     {group.label}
                   </Link>
@@ -134,7 +178,7 @@ export function DashboardTopbar({
 
                 {children.length > 0 && expanded ? (
                   <div id={"topnav-" + group.id}
-                    className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-2xl border border-border bg-card p-2 shadow-xl">
+                    className="drvo-glass-strong absolute right-0 top-[calc(100%+8px)] z-50 w-64 rounded-3xl p-2 shadow-md">
                     <p className="px-3 pb-2 pt-1 text-[11px] font-semibold text-muted-foreground">{group.label}</p>
                     {children.map((child) => {
                       const current = isNavHrefActive(pathname, child.href);
@@ -166,7 +210,7 @@ export function DashboardTopbar({
           </button>
           {openGroup === "mobile-options" ? (
             <div id="topnav-mobile-options"
-              className="absolute left-0 top-[calc(100%+10px)] z-50 w-64 rounded-2xl border border-border bg-card p-2 shadow-xl">
+              className="drvo-glass-strong absolute left-0 top-[calc(100%+10px)] z-50 w-64 rounded-3xl p-2 shadow-md">
               <p className="px-3 py-2 text-xs font-bold">إعدادات سريعة</p>
               {optionControls}
             </div>

@@ -11,6 +11,7 @@
  */
 
 import type { KnowledgeCategory } from "@/constants/knowledge";
+import { normalizeUuid } from "@/lib/ids/uuid";
 import {
   ConflictError,
   NotFoundError,
@@ -148,10 +149,16 @@ export async function listGapClusters(params: {
   const now = params.now ?? new Date();
   const days = Math.min(90, Math.max(1, params.days ?? 7));
   const since = new Date(now.getTime() - days * 86_400_000);
-  const [events, items] = await Promise.all([
+  const [rawEvents, rawItems] = await Promise.all([
     listKnowledgeGapEvents({ businessId: params.businessId, sinceUtc: since }),
     listItems({ businessId: params.businessId, includeInactive: true }),
   ]);
+  // Defense in depth: foreign-tenant rows never enter clustering, even
+  // if a loader returned them (identical ids across tenants).
+  const inTenant = (businessId: string) =>
+    normalizeUuid(businessId) === normalizeUuid(params.businessId);
+  const events = rawEvents.filter((event) => inTenant(event.businessId));
+  const items = rawItems.filter((item) => inTenant(item.businessId));
   const valid = filterCurrentlyValidKnowledge(items, now);
   const validIds = new Set(valid.map((item) => item.knowledgeItemId));
   const stale = items.filter((item) => !validIds.has(item.knowledgeItemId));
@@ -196,10 +203,15 @@ export async function listOwnerGapQueue(params: {
 }> {
   const { clusters, eventCount } = await listGapClusters(params);
   await ensureGapDrafts({ businessId: params.businessId, clusters });
-  const drafts = await listKnowledgeGapDrafts({
-    businessId: params.businessId,
-    status: "PENDING",
-  });
+  const drafts = (
+    await listKnowledgeGapDrafts({
+      businessId: params.businessId,
+      status: "PENDING",
+    })
+  ).filter(
+    (draft) =>
+      normalizeUuid(draft.businessId) === normalizeUuid(params.businessId),
+  );
   return { clusters, drafts, eventCount };
 }
 
@@ -218,7 +230,13 @@ export async function approveGapDraft(params: {
   category?: KnowledgeCategory;
 }): Promise<{ draft: KnowledgeGapDraft; knowledgeItemId: string }> {
   const draft = await getKnowledgeGapDraft(params);
-  if (!draft) throw new NotFoundError("مسودة الفجوة غير موجودة");
+  if (
+    !draft
+    || normalizeUuid(draft.businessId) !== normalizeUuid(params.businessId)
+    || normalizeUuid(draft.id) !== normalizeUuid(params.draftId)
+  ) {
+    throw new NotFoundError("مسودة الفجوة غير موجودة");
+  }
   if (draft.status !== "PENDING") {
     throw new ConflictError("تمت مراجعة هذه المسودة بالفعل");
   }
@@ -260,7 +278,13 @@ export async function rejectGapDraft(params: {
   draftId: string;
 }): Promise<{ draft: KnowledgeGapDraft }> {
   const draft = await getKnowledgeGapDraft(params);
-  if (!draft) throw new NotFoundError("مسودة الفجوة غير موجودة");
+  if (
+    !draft
+    || normalizeUuid(draft.businessId) !== normalizeUuid(params.businessId)
+    || normalizeUuid(draft.id) !== normalizeUuid(params.draftId)
+  ) {
+    throw new NotFoundError("مسودة الفجوة غير موجودة");
+  }
   if (draft.status !== "PENDING") {
     throw new ConflictError("تمت مراجعة هذه المسودة بالفعل");
   }

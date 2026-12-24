@@ -39,7 +39,7 @@ export function formatCrmDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("ar-EG", {
+  return date.toLocaleString("ar-EG-u-nu-latn", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -50,7 +50,7 @@ export function formatCrmDate(value: string | null | undefined): string {
 
 export function formatCrmMoney(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return value.toLocaleString("ar-EG", {
+  return value.toLocaleString("ar-EG-u-nu-latn", {
     style: "currency",
     currency: "EGP",
     maximumFractionDigits: 0,

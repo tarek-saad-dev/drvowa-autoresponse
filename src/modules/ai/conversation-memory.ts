@@ -111,6 +111,7 @@ const ARABIC_NUMBER_WORDS =
  * survive; the reply system prompt is the second layer for those.
  */
 export function redactNumericFacts(text: string): string {
+  if (typeof text !== "string") return "";
   let out = normalizeDigits(text);
   // Spelled-out amount + currency, e.g. "خمسمية جنيه" / "خمسة ريال".
   out = out.replace(
@@ -143,7 +144,7 @@ export function formatStructuredSummary(summary: StructuredSummary): string {
 }
 
 export function parseStructuredSummary(text: string | null | undefined): StructuredSummary {
-  const raw = (text ?? "").trim();
+  const raw = (typeof text === "string" ? text : "").trim();
   if (!raw) {
     return { customerRequest: "", decided: EMPTY_DECIDED, open: EMPTY_OPEN };
   }
@@ -324,9 +325,17 @@ export function extractSlotsFromMessages(
   base: ConversationSlots = {},
 ): ConversationSlots {
   const slots: ConversationSlots = { ...base };
-  for (const message of messages) {
-    if (message.direction !== "INBOUND" || !message.textContent?.trim()) continue;
-    extractSlotsFromText(message.textContent, slots);
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (
+      message?.direction !== "INBOUND"
+      || typeof message.textContent !== "string"
+      || !message.textContent.trim()
+    ) {
+      continue;
+    }
+    // Cap per-message scan: slots live in normal sentences, and a giant
+    // message must not make the pattern pass unbounded.
+    extractSlotsFromText(message.textContent.slice(0, 2_000), slots);
   }
   return slots;
 }
@@ -453,10 +462,17 @@ const OPEN_KEYWORDS = /[؟?]|عاوز|عايز|ممكن|محتاج|امتي|ام
  */
 export function deterministicSummarize(input: SummarizeInput): string {
   const previous = parseStructuredSummary(input.previousSummary);
-  const inbound = input.messages
+  const bounded = (Array.isArray(input.messages) ? input.messages : [])
+    .slice(0, 60)
+    .map((m) => ({
+      direction: m?.direction,
+      textContent:
+        typeof m?.textContent === "string" ? m.textContent.slice(0, 2_000) : null,
+    }));
+  const inbound = bounded
     .filter((m) => m.direction === "INBOUND" && m.textContent?.trim())
     .map((m) => snippet(m.textContent!));
-  const outbound = input.messages
+  const outbound = bounded
     .filter((m) => m.direction === "OUTBOUND" && m.textContent?.trim())
     .map((m) => m.textContent!.trim());
 
@@ -538,15 +554,17 @@ export function formatConversationMemoryBlock(
   budgetChars: number = MAX_MEMORY_BLOCK_CHARS,
 ): string {
   const slotLines: string[] = [];
-  if (memory.slots.branch) slotLines.push(`- الفرع الذي ذكره العميل: ${memory.slots.branch}`);
-  if (memory.slots.service) slotLines.push(`- الخدمة التي ذكرها العميل: ${memory.slots.service}`);
-  if (memory.slots.requestedTime) {
+  const slots = memory?.slots ?? {};
+  memory = { summaryText: memory?.summaryText, slots } as ConversationMemoryContext;
+  if (typeof slots.branch === "string" && slots.branch) slotLines.push(`- الفرع الذي ذكره العميل: ${slots.branch.slice(0, 120)}`);
+  if (typeof slots.service === "string" && slots.service) slotLines.push(`- الخدمة التي ذكرها العميل: ${slots.service.slice(0, 120)}`);
+  if (typeof slots.requestedTime === "string" && slots.requestedTime) {
     slotLines.push(
-      `- الوقت الذي طلبه العميل (تفضيل غير مؤكد، ليس حجزًا): ${memory.slots.requestedTime}`,
+      `- الوقت الذي طلبه العميل (تفضيل غير مؤكد، ليس حجزًا): ${slots.requestedTime.slice(0, 120)}`,
     );
   }
-  if (memory.slots.customerName) {
-    slotLines.push(`- الاسم الذي ذكره العميل: ${memory.slots.customerName}`);
+  if (typeof slots.customerName === "string" && slots.customerName) {
+    slotLines.push(`- الاسم الذي ذكره العميل: ${slots.customerName.slice(0, 120)}`);
   }
 
   const header = [

@@ -6,7 +6,6 @@ import { readApiJson } from "@/components/dashboard/crm/labels";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -181,19 +180,18 @@ export function KnowledgeGapsPanel() {
   }
 
   if (clusters === null && !error) {
-    return <p className="text-sm text-muted-foreground">جارٍ التحميل…</p>;
+    return <p className="py-10 text-sm font-bold text-muted-foreground" role="status">جارٍ تحميل أسئلة عملائك…</p>;
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-14">
       {error ? <Alert>{error}</Alert> : null}
       {notice ? <Alert>{notice}</Alert> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>أسئلة لم يجد لها الموظف إجابة (آخر 7 أيام)</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <section>
+        <h2 className="text-2xl font-black">أكتر أسئلة وقف عندها الموظف</h2>
+        <p className="mt-1.5 text-sm leading-7 text-muted-foreground">آخر 7 أيام، مرتبة بالأهمية — الرقم الكبير هو عدد مرات تكرار السؤال.</p>
+        <div className="mt-4">
           {clusters && clusters.length === 0 ? (
             <EmptyState
               title="لا فجوات مسجلة"
@@ -201,29 +199,42 @@ export function KnowledgeGapsPanel() {
             />
           ) : (
             clusters?.map((cluster) => (
-              <div
+              <article
                 key={cluster.clusterKey}
-                className="flex flex-wrap items-center gap-2 rounded-xl border p-3"
+                className="flex items-start gap-5 border-b border-border/50 py-6 last:border-b-0 sm:gap-8"
               >
-                <span className="font-bold">
-                  {cluster.representativeQuestion}
-                </span>
-                <Badge>{cluster.volume} مرة</Badge>
-                <Badge>{GAP_CAUSE_LABELS[cluster.cause]}</Badge>
-                <span className="text-sm text-muted-foreground">
-                  أولوية {cluster.priorityScore} — {cluster.causeReason}
-                </span>
-              </div>
+                <div className="shrink-0 text-center">
+                  <p className="drvo-data text-5xl font-black leading-none text-primary">{cluster.volume.toLocaleString("en-US")}</p>
+                  <p className="mt-1.5 text-[11px] font-bold text-muted-foreground">مرة اتسأل</p>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-lg font-black leading-8 [overflow-wrap:anywhere]">{cluster.representativeQuestion}</h3>
+                  {cluster.variants.length > 1 ? (
+                    <p className="mt-1 text-[13px] leading-6 text-muted-foreground [overflow-wrap:anywhere]">
+                      بصياغات تانية: {cluster.variants.filter((v) => v !== cluster.representativeQuestion).slice(0, 3).join(" · ")}
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Badge variant="warning">{GAP_CAUSE_LABELS[cluster.cause]}</Badge>
+                    <span className="text-xs font-bold text-muted-foreground">
+                      أولوية {cluster.priorityScore} — {cluster.causeReason}
+                    </span>
+                  </div>
+                  <div aria-hidden="true" className="mt-3 h-1.5 max-w-md overflow-hidden rounded-full bg-surface">
+                    <div className="h-full rounded-full bg-primary shadow-[0_0_12px_color-mix(in_srgb,var(--primary)_55%,transparent)]"
+                      style={{ width: `${Math.min(100, Math.max(4, cluster.priorityScore))}%` }} />
+                  </div>
+                </div>
+              </article>
             ))
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>مسودات معرفة بانتظار اعتمادك</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <section>
+        <h2 className="text-2xl font-black">مسودات بانتظار اعتمادك</h2>
+        <p className="mt-1.5 text-sm leading-7 text-muted-foreground">اكتب الإجابة الصحيحة بنفسك واعتمدها — هتتحفظ كمعلومة غير نشطة لحد ما تراجعها وتفعّلها.</p>
+        <div className="mt-5 space-y-5">
           {drafts.length === 0 ? (
             <EmptyState
               title="لا مسودات معلقة"
@@ -237,10 +248,11 @@ export function KnowledgeGapsPanel() {
                 category: draft.category,
               };
               return (
-                <div key={draft.id} className="space-y-3 rounded-xl border p-4">
+                <div key={draft.id} className="space-y-4 rounded-[1.75rem] border border-border/50 border-s-[3px] border-s-primary bg-card/70 p-5 backdrop-blur-md sm:p-6">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge>{draft.volume} مرة</Badge>
-                    <Badge>{GAP_CAUSE_LABELS[draft.cause]}</Badge>
+                    <span className="drvo-data text-3xl font-black leading-none text-primary">{draft.volume.toLocaleString("en-US")}</span>
+                    <span className="text-xs font-bold text-muted-foreground">مرة اتسأل</span>
+                    <Badge variant="warning">{GAP_CAUSE_LABELS[draft.cause]}</Badge>
                     <span className="text-sm text-muted-foreground">
                       صياغات العملاء: {draft.aliases.join(" / ")}
                     </span>
@@ -248,6 +260,7 @@ export function KnowledgeGapsPanel() {
                   <div className="space-y-1">
                     <Label htmlFor={`draft-title-${draft.id}`}>العنوان</Label>
                     <Input
+                      className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4 font-bold"
                       id={`draft-title-${draft.id}`}
                       value={edit.title}
                       onChange={(event) =>
@@ -263,6 +276,7 @@ export function KnowledgeGapsPanel() {
                       الإجابة الصحيحة (اكتبها بنفسك قبل الاعتماد)
                     </Label>
                     <Textarea
+                      className="rounded-2xl border-border/50 bg-surface/60 px-4 py-3 leading-7"
                       id={`draft-content-${draft.id}`}
                       rows={4}
                       value={edit.content}
@@ -280,6 +294,7 @@ export function KnowledgeGapsPanel() {
                         التصنيف
                       </Label>
                       <Select
+                        className="h-12 rounded-2xl border-border/50 bg-surface/60 px-4"
                         id={`draft-category-${draft.id}`}
                         value={edit.category}
                         onChange={(event) =>
@@ -319,16 +334,15 @@ export function KnowledgeGapsPanel() {
               );
             })
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>تقرير المالك الأسبوعي (توليد فقط، لا يُرسل)</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <section>
+        <h2 className="text-2xl font-black">تقريرك الأسبوعي</h2>
+        <p className="mt-1.5 text-sm leading-7 text-muted-foreground">توليد فقط — لا يُرسل لأي حد.</p>
+        <div className="mt-5">
           {report ? (
-            <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-xl border p-4 text-sm leading-7">
+            <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-[1.75rem] border border-border/50 bg-brand-ink p-5 font-sans text-sm leading-8 text-white/90 shadow-[0_24px_70px_rgb(0_0_0/0.4)] sm:p-7">
               {report.markdown}
             </pre>
           ) : (
@@ -336,8 +350,8 @@ export function KnowledgeGapsPanel() {
               التقرير غير متاح حاليًا (قد تكون migration غير مطبقة بعد).
             </p>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

@@ -34,7 +34,7 @@ export function OnboardingLogoutButton() {
         disabled={loggingOut}
         aria-label={loggingOut ? "جاري تسجيل الخروج" : "تسجيل الخروج"}
         title="تسجيل الخروج"
-        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-surface/70 px-2.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/50 hover:text-foreground disabled:cursor-wait disabled:opacity-50 sm:px-3"
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-surface/50 px-2.5 text-xs font-semibold text-muted-foreground backdrop-blur transition hover:border-primary/50 hover:text-foreground disabled:cursor-wait disabled:opacity-50 sm:px-3"
       >
         <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 17l5-5-5-5M15 12H3" />

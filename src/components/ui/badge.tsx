@@ -5,11 +5,11 @@ import { cn } from "@/lib/utils/cn";
 type BadgeVariant = "default" | "success" | "warning" | "info" | "muted";
 
 const variantClass: Record<BadgeVariant, string> = {
-  default: "bg-secondary text-secondary-foreground",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  info: "bg-info-soft text-info",
-  muted: "bg-surface text-muted-foreground",
+  default: "drvo-glass text-foreground",
+  success: "border border-success/35 bg-success-soft/70 text-success",
+  warning: "border border-warning/40 bg-warning-soft/70 text-warning",
+  info: "border border-info/35 bg-info-soft/70 text-info",
+  muted: "drvo-glass text-muted-foreground",
 };
 
 export type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
@@ -26,7 +26,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold leading-tight",
+        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold leading-tight",
         variantClass[variant],
         className,
       )}

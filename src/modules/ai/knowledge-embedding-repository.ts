@@ -80,6 +80,9 @@ export async function listKnowledgeEmbeddings(
   );
   const embeddings: StoredKnowledgeEmbedding[] = [];
   for (const row of result.recordset) {
+    // Defense behind the SQL filter: a foreign tenant's vector (same
+    // item id) is never returned for this tenant.
+    if (normalizeUuid(row.BusinessID) !== normalizeUuid(businessId)) continue;
     const embedding = parseEmbeddingJson(row.EmbeddingJson, Number(row.Dimensions));
     if (!embedding) continue;
     embeddings.push({

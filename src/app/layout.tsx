@@ -52,30 +52,27 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f9fc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0f14" },
-  ],
+  // Cinematic dark is the default surface; the toggle can still go light.
+  themeColor: "#070b09",
 };
 
 type RootLayoutProps = Readonly<{
   children: ReactNode;
 }>;
 
+// Dark is the default (cinematic direction); only an explicit saved
+// choice from the theme toggle overrides it. System preference no
+// longer flips a first visit to light.
 const themeBootScript = `
   (() => {
     try {
       const saved = localStorage.getItem("drvo-theme");
-      const theme =
-        saved === "light" || saved === "dark"
-          ? saved
-          : window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
+      const theme = saved === "light" ? "light" : "dark";
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = theme;
     } catch {
-      document.documentElement.dataset.theme = "light";
+      document.documentElement.dataset.theme = "dark";
+      document.documentElement.style.colorScheme = "dark";
     }
   })();
 `;
@@ -85,6 +82,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html
       lang="ar"
       dir="rtl"
+      data-theme="dark"
       suppressHydrationWarning
       className={`${cairo.variable} h-full antialiased`}
     >

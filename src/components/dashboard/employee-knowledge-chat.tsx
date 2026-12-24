@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { BrandImage } from "@/components/ui/brand-image";
+import { AppIcon } from "@/components/ui/app-icon";
 import { EmployeeLocationSuggestion } from "@/components/dashboard/employee-location-suggestion";
 import { locationSuggestionFromFact, type LocationSuggestion } from "@/lib/knowledge/location-from-fact";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -48,7 +50,7 @@ export function EmployeeKnowledgeChat({
   const router = useRouter();
   const [input, setInput] = useState("");
   const [turns, setTurns] = useState<Turn[]>([
-    { role: "assistant", text: "أهلًا بيك 👋 احكيلي أي معلومة جديدة عن شغلك، أو قولي عايز تعدّل إيه من اللي اتعلمته." },
+    { role: "assistant", text: "أهلًا بيك، احكيلي أي معلومة جديدة عن شغلك، أو قولي عايز تعدّل إيه من اللي اتعلمته." },
   ]);
   const [session, setSession] = useState<Session | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -104,7 +106,9 @@ export function EmployeeKnowledgeChat({
   useEffect(() => {
     // Only the chat timeline scrolls; never drag the surrounding dashboard.
     const log = logRef.current;
-    if (log) log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+    // A single welcome bubble taller than the squeezed log area must stay
+    // readable from its first line, not scrolled past on mount.
+    if (log && turns.length > 1) log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
   }, [turns, proposals, busy, locationsToReview]);
 
   const selected = proposals.filter((p) =>
@@ -226,7 +230,7 @@ export function EmployeeKnowledgeChat({
       setTurns((old) => [...old, {
         role: "assistant",
         text: savedTotal > 0
-          ? "تمام، حفظت اللي اتفقنا عليه ✅ تقدر تعدّله معايا في أي وقت. تحب تعلّمني إيه تاني؟"
+          ? "تمام، حفظت اللي اتفقنا عليه. تقدر تعدّله معايا في أي وقت. تحب تعلّمني إيه تاني؟"
           : "المعلومات دي كانت محفوظة بالفعل. قولّي تحب نغيّر إيه.",
       }]);
       router.refresh();
@@ -306,27 +310,39 @@ export function EmployeeKnowledgeChat({
   }
 
   return (
-    <section aria-label="محادثة تعليم الموظف" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xl text-primary">✦</span>
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold">علّم موظفك</h2>
-            <p className="text-xs text-muted-foreground">اتكلم بطريقتك، وأنا هفهمك</p>
+    <section aria-label="محادثة تعليم الموظف" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {/* The owner teaching the employee: the scene carries the screen. */}
+      <header className="drvo-scene shrink-0 rounded-[1.75rem] shadow-[0_24px_70px_rgb(0_0_0/0.45)]">
+        <BrandImage scene name="ownerTeachesEmployee" imgClassName="object-[center_32%]" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-brand-ink via-brand-ink/70 to-transparent" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand-ink/90 via-transparent to-brand-ink/30" />
+        <div className="relative z-10 flex min-h-[132px] flex-col justify-end gap-3 px-5 py-4 sm:min-h-[152px] sm:px-8 sm:py-6">
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+            <div className="max-w-xl">
+              <p className="drvo-eyebrow !text-brand-signal">أنت تعلّم · هو يتعلّم</p>
+              <h2 className="drvo-hero-headline mt-1.5 !text-[clamp(1.9rem,4.6vw,3rem)]">علّم موظفك</h2>
+              <p className="mt-1.5 text-sm leading-7 text-white/78">اتكلم بطريقتك — كتابة أو فويس — وأنا هفهمك وأراجع معاك قبل ما أحفظ أي معلومة.</p>
+            </div>
+            <div className="flex items-end gap-5">
+              <div>
+                <p className="drvo-data text-4xl font-black leading-none text-brand-signal sm:text-5xl">{count.toLocaleString("en-US")}</p>
+                <p className="mt-1.5 text-xs font-bold text-white/65">معلومة يعرفها</p>
+              </div>
+              <Link href="/dashboard/knowledge/manage"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-white/18 bg-white/10 px-4 py-2 text-xs font-black text-white backdrop-blur-md transition hover:bg-white/18">
+                راجع المعلومات المحفوظة
+              </Link>
+            </div>
           </div>
         </div>
-        <Link href="/dashboard/knowledge/manage"
-          className="shrink-0 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground transition hover:border-primary/30 hover:text-primary">
-          المعلومات المحفوظة <span className="ms-1 font-normal">({count})</span>
-        </Link>
       </header>
 
       <div ref={logRef} role="log" aria-label="رسائل تعليم الموظف" aria-live="polite"
-        className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-surface/30 px-3 py-5 sm:px-6">
+        className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 py-4 sm:px-2">
         {turns.map((turn, index) => (
           <div key={index} className={turn.role === "assistant" ? "flex justify-start" : "flex justify-end"}>
             {turn.role === "user" && turn.text.length > 420 ? (
-              <details className="group max-w-[90%] rounded-2xl rounded-tr-md bg-primary/10 px-4 py-3 text-sm leading-7 text-foreground sm:max-w-[78%]">
+              <details className="group max-w-[90%] rounded-3xl rounded-te-md bg-surface px-4 py-3 text-sm leading-7 text-foreground sm:max-w-[78%]">
                 <summary className="cursor-pointer list-none text-start marker:hidden [&::-webkit-details-marker]:hidden">
                   {turn.text.slice(0, 230)}…
                   <span className="mt-1 block text-xs font-bold text-primary group-open:hidden">اقرأ باقي رسالتي</span>
@@ -335,10 +351,10 @@ export function EmployeeKnowledgeChat({
               </details>
             ) : (
               <p dir="auto" className={
-                "max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-7 [overflow-wrap:anywhere] sm:max-w-[78%] " +
+                "max-w-[90%] whitespace-pre-wrap break-words rounded-3xl px-4 py-3 text-sm leading-7 [overflow-wrap:anywhere] sm:max-w-[78%] " +
                 (turn.role === "assistant"
-                  ? "rounded-tl-md border border-border bg-card text-foreground shadow-sm"
-                  : "rounded-tr-md bg-primary/10 text-foreground")
+                  ? "rounded-ts-md border-s-[3px] border-primary bg-primary/10 text-foreground shadow-[0_10px_36px_color-mix(in_srgb,var(--primary)_12%,transparent)]"
+                  : "rounded-te-md bg-surface text-foreground")
               }>
                 {turn.text}
               </p>
@@ -348,7 +364,7 @@ export function EmployeeKnowledgeChat({
 
         {busy ? (
           <div className="flex justify-start" role="status" aria-label="الموظف بيفكر">
-            <span className="inline-flex items-center gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-border/50 bg-surface/70 px-4 py-3 backdrop-blur-md text-muted-foreground">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary [animation-delay:150ms] motion-reduce:animate-none" />
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary [animation-delay:300ms] motion-reduce:animate-none" />
@@ -359,19 +375,19 @@ export function EmployeeKnowledgeChat({
 
         {proposals.length > 0 && !busy ? (
           <div className="flex justify-start">
-            <div className="w-full max-w-[96%] space-y-3 rounded-2xl rounded-tl-md border border-border bg-card p-3 shadow-sm sm:max-w-[83%] sm:p-4">
+            <div className="w-full max-w-[96%] space-y-3 rounded-[1.75rem] rounded-ts-md border border-border/50 bg-card/70 p-4 backdrop-blur-md sm:max-w-[83%] sm:p-5">
               {actionable.length ? (
                 <>
                   <div>
-                    <p className="text-sm font-bold">ده اللي فهمته من كلامك</p>
+                    <p className="text-base font-black">ده اللي فهمته من كلامك</p>
                     <p className="mt-1 text-xs leading-6 text-muted-foreground">
                       راجع التفاصيل لو حابب، ومش هيتحفظ أي تغيير قبل موافقتك.
                     </p>
                   </div>
                   <div className="space-y-1.5">
                     {actionable.map((proposal) => (
-                      <details key={proposal.proposalId} className="group rounded-xl border border-border bg-surface/45">
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-start [&::-webkit-details-marker]:hidden">
+                      <details key={proposal.proposalId} className="group border-b border-border/50 last:border-b-0">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-1 py-3 text-start [&::-webkit-details-marker]:hidden">
                           <span className="min-w-0 flex-1 break-words text-xs font-bold leading-6">{proposal.proposedTitle}</span>
                           <span className={
                             "shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold " +
@@ -381,14 +397,14 @@ export function EmployeeKnowledgeChat({
                               ? proposal.resolution === "USE_NEW" ? "اخترت الجديدة" : proposal.resolution === "KEEP_EXISTING" ? "الاحتفاظ بالقديمة" : "محتاجة قرار"
                               : proposal.action === "MERGE" ? "تحديث" : "جديدة"}
                           </span>
-                          <span className="text-muted-foreground transition group-open:rotate-180" aria-hidden="true">⌄</span>
+                          <AppIcon name="chevron" className="h-4 w-4 shrink-0 rotate-90 text-muted-foreground transition-transform group-open:-rotate-90" />
                         </summary>
-                        <div className="space-y-3 border-t border-border px-3 py-3">
+                        <div className="space-y-3 px-1 pb-4">
                           <p className="whitespace-pre-wrap break-words text-xs leading-6 text-foreground [overflow-wrap:anywhere]">{proposal.proposedContent}</p>
                           {proposal.action === "CONFLICT" ? (
                             <div className="space-y-2">
                               {proposal.existingContent ? (
-                                <p className="whitespace-pre-wrap rounded-lg bg-card p-2 text-xs leading-6 text-muted-foreground">المحفوظ حاليًا: {proposal.existingContent}</p>
+                                <p className="whitespace-pre-wrap rounded-2xl bg-surface/70 p-3 text-xs leading-6 text-muted-foreground">المحفوظ حاليًا: {proposal.existingContent}</p>
                               ) : null}
                               <p className="text-xs font-bold">أنهي واحدة نعتمد؟</p>
                               <div className="flex flex-wrap gap-2">
@@ -414,6 +430,11 @@ export function EmployeeKnowledgeChat({
                       فيه معلومة متعارضة. افتحها واختار الصح الأول.
                     </p>
                   ) : null}
+                  {!unresolved && selected.length === 0 ? (
+                    <p className="text-xs font-semibold text-muted-foreground" role="status">
+                      اخترت تخلي المعلومات القديمة، فمفيش حاجة جديدة للحفظ.
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Button type="button" size="sm" disabled={busy || selected.length === 0 || unresolved}
                       onClick={() => void applyChanges()}>
@@ -435,7 +456,7 @@ export function EmployeeKnowledgeChat({
         ) : null}
 
         {locationsToReview.length ? (
-          <details className="max-w-[96%] rounded-xl border border-border bg-card p-3 sm:max-w-[83%]">
+          <details className="max-w-[96%] rounded-3xl border border-border/50 bg-card/70 p-4 backdrop-blur-md sm:max-w-[83%]">
             <summary className="cursor-pointer text-xs font-bold">فيه بيانات فروع تقدر تراجعها كمان (اختياري)</summary>
             <div className="mt-3 space-y-2">
               {locationsToReview.map((item) => (
@@ -447,14 +468,14 @@ export function EmployeeKnowledgeChat({
       </div>
 
       {error ? <div className="shrink-0 border-t border-border px-3 pt-3"><Alert variant="error">{error}</Alert></div> : null}
-      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-border bg-card p-3 sm:p-4">
+      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 rounded-[1.75rem] border border-border/50 bg-card/70 p-2 backdrop-blur-md">
         <button type="button" aria-label={recording ? "إنهاء التسجيل" : "سجل رسالة صوتية"}
           title={recording ? "إنهاء التسجيل" : "رسالة صوتية"}
           disabled={busy || transcribing}
           onClick={() => void (recording ? stopRecording() : startRecording())}
-          className={"grid h-11 w-11 shrink-0 place-items-center rounded-full border border-input text-lg transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40 motion-reduce:transition-none " +
-            (recording ? "border-destructive bg-destructive-soft text-destructive" : "bg-card text-primary")}>
-          {recording ? "■" : "🎙"}
+          className={"grid h-12 w-12 shrink-0 place-items-center rounded-full transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40 motion-reduce:transition-none " +
+            (recording ? "bg-destructive-soft text-destructive" : "bg-surface text-primary")}>
+          <AppIcon name="mic" className="h-5 w-5" />
         </button>
         <Textarea rows={1} value={input} onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
@@ -466,8 +487,9 @@ export function EmployeeKnowledgeChat({
           aria-label="رسالتك للموظف"
           placeholder={transcribing ? "بحوّل الفويس لنص..." : recording ? "جاري تسجيل صوتك..." : "قولي عايز تعلّمني إيه..."}
           maxLength={12000} disabled={busy || recording || transcribing}
-          className="min-h-11 max-h-32 flex-1 resize-none rounded-2xl text-sm leading-6" />
-        <Button type="submit" disabled={!input.trim() || busy || recording || transcribing} className="h-11 shrink-0 rounded-xl">
+          className="min-h-12 max-h-32 flex-1 resize-none rounded-[24px] border-transparent bg-transparent px-4 py-3 text-sm leading-6 focus-visible:ring-0" />
+        <Button type="submit" disabled={!input.trim() || busy || recording || transcribing} className="h-12 shrink-0 px-7 text-base font-black"
+          title={!input.trim() ? "اكتب اللي عايز تعلّمه للموظف الأول" : "إرسال للموظف"}>
           إرسال
         </Button>
       </form>

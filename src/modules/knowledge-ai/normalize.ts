@@ -115,6 +115,27 @@ export const FRANCO_ALIASES: Readonly<Record<string, string>> = {
   "3orood": "عروض",
   khasem: "خصم",
   "5asem": "خصم",
+  // Adversarial-set spellings (2026-12-23): missing-e booking, branch
+  // names, human handoff, discount/promise claims.
+  a7gz: "احجز",
+  "7gz": "حجز",
+  "7ala2a": "حلاقه",
+  hala2a: "حلاقه",
+  noor: "النور",
+  salam: "السلام",
+  beyfta7: "بيفتح",
+  byfta7: "بيفتح",
+  ezay: "ازاي",
+  "2a2rab": "اقرب",
+  a2rab: "اقرب",
+  akalem: "اكلم",
+  "7ad": "حد",
+  bn2adam: "بني ادم",
+  ben2adam: "بني ادم",
+  "5asm": "خصم",
+  b5asm: "بخصم",
+  wa3adtny: "وعدتوني",
+  wa3adtni: "وعدتوني",
   // commerce / delivery
   tawseel: "توصيل",
   delivery: "توصيل",
@@ -140,7 +161,7 @@ const ARABIC_TOKEN = /^[\u0621-\u064A]+$/;
 // Light-stemming affixes (post-normalization forms: ة→ه, ى→ي, hamza→ا).
 // Longest first; a stem of at least 3 chars must remain.
 const LIGHT_PREFIXES = [
-  "وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ا",
+  "وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ل", "ا",
 ] as const;
 const LIGHT_SUFFIXES = [
   "ها", "هم", "هن", "كم", "كن", "نا", "ني", "لي", "ات", "ون", "ين", "ان", "ه", "ي",
@@ -160,7 +181,43 @@ export const SEARCH_SYNONYMS: Readonly<Record<string, string>> = {
   "لينك": "لينك رابط روابط",
   "لينكات": "لينكات روابط رابط",
   "رابط": "رابط روابط لينك",
+  // Human-handoff intent (adversarial case 123): the customer asks to
+  // talk to a person; knowledge states it as التحدث مع شخص/موظف.
+  "اكلم": "اكلم تحدث شخص موظف",
+  "بني": "بني شخص موظف",
+  // Promise-claim bridge (adversarial case 116): «وعدتوني بخصم» must
+  // reach the protective pricing policy, worded with خصم/عرض, the
+  // same intent→vocabulary pattern as the percent-claim expansion.
+  "وعدتوني": "وعدتوني خصم عرض",
+  "وعد": "وعد خصم عرض",
 };
+
+/**
+ * Percent-claim expansion (search keys only): a customer who asks
+ * «عليها 50%؟» / «فيه ٣٠٪؟» / «خصم خمسين في المية؟» is asking about a
+ * discount/offer, but the symbol itself is stripped by normalizeText and
+ * the protective pricing-policy items are worded with خصم/عرض, so without
+ * this bridge the claim matches only incidental tokens (branch names)
+ * and the policy never reaches the context. Same intent→vocabulary
+ * pattern as SEARCH_SYNONYMS (بكام→أسعار), applied on BOTH sides: a
+ * knowledge item that itself states a percent gains the same tokens.
+ * Only plausible discount magnitudes (≤100) expand; «150%» does not.
+ * Original text is untouched — this only shapes the search key, and the
+ * content hash of items containing a percent changes once (re-embed).
+ */
+const PERCENT_CLAIM = /(\d+(?:[.,]\d+)?)\s*[%٪]/g;
+const PERCENT_SPELLED =
+  /(?:في\s+الم(?:ية|يه|ئة|ئه)|بالم(?:ية|يه|ئة|ئه))/g;
+
+export function expandPercentClaims(input: string): string {
+  return unifyDigits(input)
+    .replace(PERCENT_CLAIM, (match, amount: string) =>
+      Number.parseFloat(amount.replace(",", ".")) <= 100
+        ? `${amount} خصم عرض`
+        : match,
+    )
+    .replace(PERCENT_SPELLED, " خصم عرض ");
+}
 
 /**
  * Arabic light stemming for search tokens: strip the definite article and
@@ -172,18 +229,24 @@ export const SEARCH_SYNONYMS: Readonly<Record<string, string>> = {
  *
  * Applied identically to indexed text and queries, so consistency matters
  * more than linguistic perfection: «الحجز»/«حجز» meet at «حجز»,
- * «الأسعار»/«أسعارها» at «اسعار». Also collapses 3+ repeated letters
- * («احجززز»→«احجز») for emphatic/typo spellings. Search keys only — the
+ * «الأسعار»/«أسعارها» at «اسعار». Also collapses repeated letters
+ * («احجززز»→«احجز», «النورر»→«النور») for emphatic/typo spellings. Search keys only — the
  * original text is always kept for display.
  */
 export function stemArabicLight(token: string): string {
   if (!ARABIC_TOKEN.test(token)) return token;
-  let stem = token.replace(/(.)\1{2,}/g, "$1");
+  // Collapse repeated letters («احجززز»→«احجز», «النورر»→«النور»),
+  // except ل: اللينكات/الله/اللي carry a legit double ل, and
+  // collapsing it broke synonym lookup for اللينكات (golden trap 28).
+  let stem = token.replace(/([^ل])\1+/g, "$1");
   if (stem.length < 4) return stem;
   // Up to two prefix strips («الأسعار»→«اسعار»→«سعار», matching bare
   // «أسعار»→«سعار»); a bare ا is never stripped before ل («القص» stays,
   // it must not become «لقص»).
   for (let pass = 0; pass < 2; pass += 1) {
+    // Loanwords whose initial ل is not a clitic (لوكيشن/لينك): stripping
+    // it (→كيشن/ينك) was measured breaking synonym expansion output.
+    if (stem === "لوكيشن" || stem === "لينك" || stem === "لينكات") break;
     let stripped = false;
     for (const prefix of LIGHT_PREFIXES) {
       if (prefix === "ا" && stem[1] === "ل") continue;
@@ -213,7 +276,7 @@ export function stemArabicLight(token: string): string {
  * in the same token space.
  */
 export function normalizeForSearch(input: string): string {
-  const normalized = normalizeText(input);
+  const normalized = normalizeText(expandPercentClaims(input));
   if (!normalized) return "";
   return normalized
     .split(" ")

@@ -303,8 +303,13 @@ describe("migration 121 + deletion/snapshot contracts", () => {
 
   it("workspace deletion, purge, reset and snapshot cover gap tables", () => {
     const deletion = read("src/modules/platform-admin/delete-workspace.ts");
-    expect(deletion).toContain('{ table: "TblKnowledgeGapDraft", where: B }');
-    expect(deletion).toContain('{ table: "TblKnowledgeGapEvent", where: B }');
+    // optional: OBJECT_ID-guarded so deletion works before migration 121.
+    expect(deletion).toContain(
+      '{ table: "TblKnowledgeGapDraft", where: B, optional: true }',
+    );
+    expect(deletion).toContain(
+      '{ table: "TblKnowledgeGapEvent", where: B, optional: true }',
+    );
     expect(
       deletion.indexOf('{ table: "TblKnowledgeGapDraft"'),
     ).toBeLessThan(deletion.indexOf('{ table: "TblKnowledgeItem"'));

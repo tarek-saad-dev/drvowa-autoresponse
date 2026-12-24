@@ -206,9 +206,9 @@ describe("customer fact port: extraction after conversation close", () => {
 });
 
 describe("forget customer memory (explicit privacy erasure)", () => {
-  it("hard-deletes facts, watermark and conversation summaries, tenant-scoped", async () => {
+  it("hard-deletes facts, watermark, summaries and gap events, tenant-scoped", async () => {
     const statements: string[] = [];
-    const counts = [5, 1, 2];
+    const counts = [5, 1, 2, 3];
     let countIndex = 0;
     const deps: CustomerFactDbDeps = {
       query: vi.fn(async () => ({ recordset: [], rowsAffected: [0] })),
@@ -231,11 +231,13 @@ describe("forget customer memory (explicit privacy erasure)", () => {
       factsDeleted: 5,
       extractionStatesDeleted: 1,
       conversationMemoriesDeleted: 2,
+      gapEventsDeleted: 3,
     });
     const all = statements.join("\n");
     expect(all).toContain("DELETE FROM dbo.TblCustomerFact");
     expect(all).toContain("DELETE FROM dbo.TblCustomerFactExtractionState");
     expect(all).toContain("DELETE FROM dbo.TblConversationMemory");
+    expect(all).toContain("DELETE FROM dbo.TblKnowledgeGapEvent");
     // Self-FK unlink before the hard delete, everything tenant+contact scoped.
     expect(all.indexOf("SET SupersededByID = NULL"))
       .toBeLessThan(all.indexOf("DELETE FROM dbo.TblCustomerFact"));

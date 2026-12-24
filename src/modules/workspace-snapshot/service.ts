@@ -10,9 +10,12 @@ import {
 } from "./repository";
 import {
   SNAPSHOT_FORMAT,
+  SNAPSHOT_SUPPORTED_VERSIONS,
   SNAPSHOT_VERSION,
   snapshotCounts,
+  upgradeWorkspaceSnapshotV1,
   workspaceSnapshotSchema,
+  workspaceSnapshotV1Schema,
   type SnapshotCounts,
   type WorkspaceSnapshot,
 } from "./schema";
@@ -97,12 +100,21 @@ export function parseWorkspaceSnapshot(input: unknown): WorkspaceSnapshot {
       "هذا الملف ليس نسخة مساحة عمل درڤو (format غير معروف).",
     );
   }
-  if (record.version !== SNAPSHOT_VERSION) {
+  if (
+    !(SNAPSHOT_SUPPORTED_VERSIONS as readonly unknown[]).includes(
+      record.version,
+    )
+  ) {
     throw new ValidationError(
-      `إصدار النسخة غير مدعوم: ${String(record.version)}. الإصدار المدعوم حاليًا ${SNAPSHOT_VERSION}.`,
+      `إصدار النسخة غير مدعوم: ${String(record.version)}. الإصدارات المدعومة حاليًا ${SNAPSHOT_SUPPORTED_VERSIONS.join(" و")}.`,
     );
   }
-  const result = workspaceSnapshotSchema.safeParse(input);
+  // v1 files (no knowledge validity fields) are upgraded with the old
+  // import defaults; v2 is the current export shape.
+  const result =
+    record.version === 1
+      ? workspaceSnapshotV1Schema.safeParse(input)
+      : workspaceSnapshotSchema.safeParse(input);
   if (!result.success) {
     const issue = result.error.issues[0];
     const path = issue?.path.join(".") || "snapshot";
@@ -110,7 +122,13 @@ export function parseWorkspaceSnapshot(input: unknown): WorkspaceSnapshot {
       `بنية النسخة غير صالحة عند «${path}»: ${issue?.message ?? "قيمة غير متوقعة"}`,
     );
   }
-  return sanitizeSnapshotSecrets(result.data);
+  const snapshot =
+    record.version === 1
+      ? upgradeWorkspaceSnapshotV1(
+          result.data as Parameters<typeof upgradeWorkspaceSnapshotV1>[0],
+        )
+      : (result.data as WorkspaceSnapshot);
+  return sanitizeSnapshotSecrets(snapshot);
 }
 
 export type SnapshotPreview = {

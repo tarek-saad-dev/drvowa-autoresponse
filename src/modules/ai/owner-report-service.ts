@@ -11,6 +11,7 @@ import { filterCurrentlyValidKnowledge } from "@/modules/knowledge/validity";
 
 import {
   countActiveCustomerFacts,
+  countFactClosuresSince,
   listRecentComplaintFacts,
 } from "./customer-fact-repository";
 import { clusterGapEvents, knowledgeTokenSets } from "./knowledge-gap";
@@ -106,14 +107,27 @@ export async function generateOwnerWeeklyReport(params: {
     return [];
   });
 
-  const [activeCustomerFacts, conversationMemories, knowledgeEmbeddings] =
-    await Promise.all([
-      countActiveCustomerFacts({ businessId: params.businessId }).catch(
-        () => null,
-      ),
-      countRows("TblConversationMemory", params.businessId),
-      countRows("TblKnowledgeEmbedding", params.businessId),
-    ]);
+  const [
+    activeCustomerFacts,
+    conversationMemories,
+    knowledgeEmbeddings,
+    consolidationClosures,
+  ] = await Promise.all([
+    countActiveCustomerFacts({ businessId: params.businessId }).catch(
+      () => null,
+    ),
+    countRows("TblConversationMemory", params.businessId),
+    countRows("TblKnowledgeEmbedding", params.businessId),
+    // Weekly consolidation reflection; fail-open to an unavailable
+    // section before migration 120, like every other report section.
+    countFactClosuresSince({
+      businessId: params.businessId,
+      sinceUtc: weekAgo,
+    }).catch(() => {
+      unavailableSections.push("توحيد ذاكرة العملاء");
+      return null;
+    }),
+  ]);
 
   return buildOwnerWeeklyReport({
     now,
@@ -140,6 +154,7 @@ export async function generateOwnerWeeklyReport(params: {
       knowledgeItemsValidNow: valid.length,
       knowledgeEmbeddings,
     },
+    consolidationClosures,
     unavailableSections,
   });
 }

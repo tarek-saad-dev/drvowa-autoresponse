@@ -1,5 +1,10 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  DISCOUNT_FORM_DEFAULTS,
+  DISCOUNT_HARD_LIMITS,
+  discountRisks,
+} from "@/modules/pricing/discount-safety";
 
 type DiscountRow = {
   Code:string;PartnerDisplayName:string|null;Kind:"PERCENT"|"FIXED";Value:number;MaxRedemptions:number|null;
@@ -10,12 +15,25 @@ type FormData = {
   code:string;partnerDisplayName:string;kind:"PERCENT"|"FIXED";value:string;maxRedemptions:string;
   planCode:string;billingInterval:string;expiresAt:string;
 };
-const initial:FormData={code:"",partnerDisplayName:"",kind:"PERCENT",value:"70",maxRedemptions:"25",
-  planCode:"",billingInterval:"",expiresAt:""};
+// Conservative defaults (see discount-safety): never open the form with a
+// deep/wide/long-lived offer pre-filled. Expiry defaults to +30 days.
+function defaultExpiryLocal():string{
+  const d=new Date(Date.now()+DISCOUNT_FORM_DEFAULTS.expiryDays*86_400_000);
+  const pad=(n:number)=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function initialForm():FormData{
+  return {code:"",partnerDisplayName:"",kind:DISCOUNT_FORM_DEFAULTS.kind,
+    value:DISCOUNT_FORM_DEFAULTS.value,maxRedemptions:DISCOUNT_FORM_DEFAULTS.maxRedemptions,
+    planCode:DISCOUNT_FORM_DEFAULTS.planCode,billingInterval:DISCOUNT_FORM_DEFAULTS.billingInterval,
+    expiresAt:defaultExpiryLocal()};
+}
 
 export function AdminDiscountCodes(){
   const [items,setItems]=useState<DiscountRow[]>([]);
-  const [form,setForm]=useState<FormData>(initial);
+  const [form,setForm]=useState<FormData>(initialForm);
+  const [loading,setLoading]=useState(true);
+  const [confirmRisk,setConfirmRisk]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -34,7 +52,8 @@ export function AdminDiscountCodes(){
         return result;
       })
       .then(result=>{if(active)setItems(result.codes??[]);})
-      .catch(error=>{if(active)setError(error instanceof Error?error.message:"تعذر التحميل");});
+      .catch(error=>{if(active)setError(error instanceof Error?error.message:"تعذر التحميل");})
+      .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
   },[]);
   async function call(body:Record<string,unknown>){
@@ -46,10 +65,17 @@ export function AdminDiscountCodes(){
       const result=await response.json();
       if(!response.ok) throw new Error(result.error??"تعذر حفظ الكود");
       await reload();setNotice("تم حفظ التعديل بنجاح");
-      if(body.action==="create")setForm(initial);
+      if(body.action==="create"){setForm(initialForm());setConfirmRisk(false);}
     }catch(e){setError(e instanceof Error?e.message:"حدث خطأ");}
     finally{setBusy(false);}
   }
+  const risks=useMemo(()=>discountRisks({
+    kind:form.kind,value:Number(form.value)||0,
+    maxRedemptions:form.maxRedemptions?Number(form.maxRedemptions):null,
+    planCode:form.planCode||null,billingInterval:form.billingInterval||null,
+    expiresAtUtc:form.expiresAt?new Date(form.expiresAt).toISOString():null,
+  }),[form]);
+  const riskBlocked=risks.length>0&&!confirmRisk;
   return <div className="grid gap-5 xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
     <form className="space-y-4 rounded-2xl border border-border bg-card p-5"
       onSubmit={e=>{e.preventDefault();void call({
@@ -58,6 +84,7 @@ export function AdminDiscountCodes(){
         maxRedemptions:form.maxRedemptions?Number(form.maxRedemptions):null,
         planCode:form.planCode||null,billingInterval:form.billingInterval||null,
         startsAtUtc:null,expiresAtUtc:form.expiresAt?new Date(form.expiresAt).toISOString():null,
+        confirmHighDiscount:confirmRisk,
       });}}>
       <div><h2 className="text-lg font-bold">إنشاء كود خصم</h2>
       <p className="mt-1 text-xs text-muted-foreground">خصم على الاشتراكات المدفوعة فقط، وليس رصيد الردود الإضافي.</p></div>
@@ -81,7 +108,7 @@ export function AdminDiscountCodes(){
         </label>
         <label className="block text-sm">القيمة
           <input className="mt-1 min-h-11 w-full rounded-lg border border-input bg-card p-2 text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
-            type="number" required min={0.01} max={form.kind==="PERCENT"?90:100000}
+            type="number" required min={0.01} max={form.kind==="PERCENT"?DISCOUNT_HARD_LIMITS.percentValue:DISCOUNT_HARD_LIMITS.fixedValueEgp}
             step={0.01} value={form.value} onChange={e=>setForm({...form,value:e.target.value})}/>
         </label>
       </div>
@@ -106,13 +133,24 @@ export function AdminDiscountCodes(){
           </select>
         </label>
       </div>
-      <label className="block text-sm">ينتهي في (اختياري)
+      <label className="block text-sm">ينتهي في (افتراضيًا بعد 30 يومًا)
         <input className="mt-1 min-h-11 w-full rounded-lg border border-input bg-card p-2 text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
-          type="datetime-local" value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})}/>
+          type="datetime-local" suppressHydrationWarning value={form.expiresAt} onChange={e=>setForm({...form,expiresAt:e.target.value})}/>
       </label>
       <p className="text-xs leading-6 text-muted-foreground">الكود مرة واحدة لكل نشاط. الاستخدامات المحجوزة في طلبات الدفع المفتوحة تتحسب ضمن الحد، والإلغاء بيرجّع المكان تلقائيًا. الخصم لا يقلل المبلغ النهائي لأقل من جنيه واحد.</p>
-      <button disabled={busy} type="submit" className="min-h-11 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50">
-        {busy?"جاري الحفظ…":"إنشاء الكود"}
+      {risks.length?<div role="alert" className="space-y-2 rounded-xl border border-warning/40 bg-warning-soft/40 p-3 text-sm">
+        <p className="font-bold text-warning">تنبيه: الكود ده فيه قيم خطرة</p>
+        <ul className="list-inside list-disc space-y-1 text-xs leading-6 text-foreground">
+          {risks.map(risk=><li key={risk.code}>{risk.message}</li>)}
+        </ul>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary"
+            checked={confirmRisk} onChange={e=>setConfirmRisk(e.target.checked)}/>
+          أؤكد إن القيم دي مقصودة لحملة محددة
+        </label>
+      </div>:null}
+      <button disabled={busy||riskBlocked} type="submit" className="min-h-11 w-full rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50">
+        {busy?"جاري الحفظ…":riskBlocked?"أكّد القيم الخطرة أولًا":"إنشاء الكود"}
       </button>
     </form>
     <section className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-5">
@@ -124,7 +162,9 @@ export function AdminDiscountCodes(){
       </div>
       {error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}
       {notice?<p role="status" className="text-sm text-primary">{notice}</p>:null}
-      {!items.length?<p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">مفيش أكواد خصم لسه.</p>:null}
+      {loading?<div role="status" aria-label="جاري تحميل أكواد الخصم" className="space-y-2">
+        {[0,1,2].map(i=><div key={i} aria-hidden="true" className="h-20 animate-pulse rounded-xl bg-surface motion-reduce:animate-none"/>)}
+      </div>:!items.length?<p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">مفيش أكواد خصم لسه.</p>:null}
       <div className="space-y-2">
         {items.map(item=><article key={item.Code} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
           <div className="min-w-0">
@@ -136,7 +176,7 @@ export function AdminDiscountCodes(){
             <p className="mt-1 text-xs text-muted-foreground">
               {item.Redeemed} مستخدم · {item.Reserved} مستخدم/محجوز
               {item.MaxRedemptions?" من "+item.MaxRedemptions:""}
-              {item.ExpiresAtUtc?" · ينتهي "+new Date(item.ExpiresAtUtc).toLocaleDateString("ar-EG"):""}
+              {item.ExpiresAtUtc?" · ينتهي "+new Date(item.ExpiresAtUtc).toLocaleDateString("ar-EG",{timeZone:"Africa/Cairo"})+" بتوقيت القاهرة":""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

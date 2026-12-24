@@ -4,7 +4,17 @@ import { normalizeForSearch, tokenize } from "@/modules/knowledge-ai/normalize";
 import { filterCurrentlyValidKnowledge } from "@/modules/knowledge/validity";
 
 const DEFAULT_MAX_CHARS = 12_000;
-const MAX_SEEDS = 4;
+/**
+ * Lexical seeds before topic expansion. Raised 4→6 (2026-12-23,
+ * docs/eval): with 4, near-duplicate branch/review items sharing title
+ * tokens filled every seed and crowded out the protective pricing
+ * policy on discount-claim questions (golden trap 23). 6 aligns the
+ * lexical fallback with the hybrid reply limit; measured on the golden
+ * set it took lexical 30/58→35/58, traps 7/8→8/8, no verdict
+ * regressions, at +1.37 average retrieved items in fallback mode only
+ * (the maxChars budget still caps the context).
+ */
+const MAX_SEEDS = 6;
 
 const STOP_WORDS = new Set([
   "انا", "انت", "هو", "هي", "في", "من", "على", "عن", "لو", "ولا", "او",
@@ -87,6 +97,51 @@ export function keywordRelevanceScore(
   return titleScore + aliasScore + topicScore + contentScore + phraseBonus;
 }
 
+/**
+ * Near-duplicate sibling exclusion (adversarial cases 109–111): when
+ * two candidate titles are near-duplicates (فرع حي النور/فرع حي
+ * السلام, رابط تقييم … النور/السلام) and the query names a token
+ * unique to one side, the other side is dropped from the selection,
+ * so the model cannot pick the wrong branch/link from context.
+ * Deliberately narrow: only title pairs with Jaccard ≥ 0.4 and
+ * symmetric difference ≤ 3 count as siblings — a first version keyed
+ * on any df=2 title token also excluded the protective pricing
+ * policy on discount traps (golden traps 8/8→5/8) and was rejected
+ * by measurement. A query naming both sides excludes neither.
+ */
+export function filterConflictingTitleSiblings<T extends { title: string }>(
+  ordered: T[],
+  candidates: Array<{ title: string }>,
+  queryText: string,
+): T[] {
+  const queryTokens = new Set(tokenize(queryText));
+  if (queryTokens.size === 0 || candidates.length < 2) return ordered;
+  const titleTokens = candidates.map((c) => new Set(tokenize(c.title)));
+  const excludedTitles = new Set<string>();
+  for (let i = 0; i < candidates.length; i += 1) {
+    for (let j = 0; j < candidates.length; j += 1) {
+      if (i === j) continue;
+      const a = titleTokens[i]!;
+      const b = titleTokens[j]!;
+      const shared = [...a].filter((t) => b.has(t)).length;
+      const union = new Set([...a, ...b]).size;
+      const symDiff = union - shared;
+      if (union === 0 || shared / union < 0.4 || symDiff > 3) continue;
+      const uniqueToA = [...a].filter((t) => !b.has(t));
+      const uniqueToB = [...b].filter((t) => !a.has(t));
+      // Query names A's side only → B is the wrong sibling.
+      if (
+        uniqueToA.some((t) => queryTokens.has(t))
+        && !uniqueToB.some((t) => queryTokens.has(t))
+      ) {
+        excludedTitles.add(candidates[j]!.title);
+      }
+    }
+  }
+  if (excludedTitles.size === 0) return ordered;
+  return ordered.filter((item) => !excludedTitles.has(item.title));
+}
+
 function fallbackRank(category: string): number {
   const index = FALLBACK_CATEGORY_ORDER.indexOf(
     category as (typeof FALLBACK_CATEGORY_ORDER)[number],
@@ -102,6 +157,12 @@ export function selectRelevantKnowledge(params: {
   maxChars?: number;
   /** Injectable clock for validity filtering (tests). Defaults to now. */
   now?: Date;
+  /**
+   * Tenant filter, enforced here rather than trusted from the caller
+   * (same rule as hybrid search): when given, other tenants' items
+   * never reach ranking, topic expansion, or the fallback dump.
+   */
+  businessId?: string;
 }): KnowledgeItem[] {
   const { recentMessages } = params;
   const maxChars = params.maxChars ?? DEFAULT_MAX_CHARS;
@@ -109,7 +170,9 @@ export function selectRelevantKnowledge(params: {
   // archived / inactive items never reach ranking, topic expansion, or
   // the fallback — an expired offer cannot appear in any reply.
   const items = filterCurrentlyValidKnowledge(
-    params.items,
+    params.businessId
+      ? params.items.filter((item) => item.businessId === params.businessId)
+      : params.items,
     params.now ?? new Date(),
   );
   if (items.length === 0) return [];
@@ -135,7 +198,11 @@ export function selectRelevantKnowledge(params: {
         || Boolean(entry.item.topicKey && topicKeys.has(entry.item.topicKey)),
     );
 
-    ordered = expanded.map((entry) => entry.item);
+    ordered = filterConflictingTitleSiblings(
+      expanded.map((entry) => entry.item),
+      items,
+      queryText,
+    );
   } else {
     ordered = [...items].sort(
       (a, b) =>

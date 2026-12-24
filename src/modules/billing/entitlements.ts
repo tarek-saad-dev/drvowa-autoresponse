@@ -25,6 +25,7 @@ import {
   type UsagePeriodWindow,
 } from "./period";
 import { ensureCurrentSubscriptionEntitlements } from "./subscription-entitlement-lifecycle";
+import { usageCounterSql } from "@/modules/metrics/canonical-metrics";
 
 export type PlanLimits = {
   maxWhatsAppConnections: number | null;
@@ -256,26 +257,26 @@ export async function requireUsablePlanInTransaction(
   return { subscription: subscription!, plan: plan! };
 }
 
+/**
+ * Canonical usage-counter read (shared SQL fragment with dashboard/admin —
+ * see canonical-metrics definitions). Quota writing is unchanged.
+ */
 async function getCounterQuantity(
   params: {
     businessId: string;
-    eventType: string;
+    eventType: typeof USAGE_EVENT_AI_REPLY | typeof USAGE_EVENT_WHATSAPP_OUTBOUND;
     periodStartUtc: Date;
   },
   trx?: TransactionClient,
 ): Promise<number> {
   const result = await db(trx).query<{ Quantity: number }>(
-    `SELECT Quantity FROM TblUsagePeriodCounter
-     WHERE BusinessID = @businessId
-       AND EventType = @eventType
-       AND PeriodStartUtc = @periodStartUtc`,
+    `SELECT ${usageCounterSql("@businessId", params.eventType, "@periodStartUtc")} AS Quantity`,
     [
       {
         name: "businessId",
         type: sql.UniqueIdentifier,
         value: params.businessId,
       },
-      { name: "eventType", type: sql.NVarChar(64), value: params.eventType },
       {
         name: "periodStartUtc",
         type: sql.DateTime2,

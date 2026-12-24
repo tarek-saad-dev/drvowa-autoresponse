@@ -169,7 +169,11 @@ export async function listKnowledgeGapEvents(
   );
   return result.recordset
     .map(mapEvent)
-    .filter((event): event is KnowledgeGapEvent => event !== null);
+    .filter((event): event is KnowledgeGapEvent => event !== null)
+    .filter(
+      (event) =>
+        normalizeUuid(event.businessId) === normalizeUuid(params.businessId),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +280,12 @@ export async function listKnowledgeGapDrafts(
       },
     ],
   );
-  return result.recordset.map(mapDraft);
+  return result.recordset
+    .map(mapDraft)
+    .filter(
+      (draft) =>
+        normalizeUuid(draft.businessId) === normalizeUuid(params.businessId),
+    );
 }
 
 export async function getKnowledgeGapDraft(
@@ -293,7 +302,13 @@ export async function getKnowledgeGapDraft(
     ],
   );
   const row = result.recordset[0];
-  return row ? mapDraft(row) : null;
+  if (!row) return null;
+  const draft = mapDraft(row);
+  // Identical draft id in another tenant is "not found" here.
+  return normalizeUuid(draft.businessId) === normalizeUuid(params.businessId)
+    && normalizeUuid(draft.id) === normalizeUuid(params.draftId)
+    ? draft
+    : null;
 }
 
 /**

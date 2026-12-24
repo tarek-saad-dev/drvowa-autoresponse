@@ -30,10 +30,10 @@ export function SettingsDestinations({
             key={item.href + item.key}
             href={item.href}
             className={cn(
-              "shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition",
+              "shrink-0 rounded-full border px-4 py-2 text-xs font-bold backdrop-blur transition",
               active
-                ? "border-primary/30 bg-primary/10 text-primary"
-                : "border-border bg-card text-muted-foreground hover:border-primary/25 hover:text-foreground",
+                ? "border-primary bg-primary text-primary-foreground shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_35%,transparent)]"
+                : "border-border/60 bg-card/50 text-muted-foreground hover:border-primary/40 hover:text-foreground",
             )}
           >
             {item.label}

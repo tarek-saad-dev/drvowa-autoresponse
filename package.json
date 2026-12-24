@@ -27,7 +27,9 @@
     "billing:maintain": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/billing-maintenance.ts",
     "eval:golden": "tsx scripts/eval-golden-retrieval.ts",
     "eval:customer-memory": "tsx scripts/eval-customer-memory.ts",
-    "eval:final": "tsx scripts/eval-final-memory.ts"
+    "eval:final": "tsx scripts/eval-final-memory.ts",
+    "eval:adversarial": "tsx scripts/eval-adversarial.ts",
+    "ai:memory-consolidate": "node --env-file-if-exists=.env --env-file-if-exists=.env.production.local --import tsx scripts/memory-consolidation.ts"
   },
   "dependencies": {
     "@dawod/thmanyah-font-web": "^1.2.0",

@@ -16,6 +16,8 @@
  * simply means no facts this turn.
  */
 
+import { normalizeUuid } from "@/lib/ids/uuid";
+
 import type { MemoryMessage } from "./conversation-memory";
 import {
   countEligibleTextMessages,
@@ -38,6 +40,7 @@ import {
   type ApplyFactPlanResult,
 } from "./customer-fact-repository";
 import { createGeminiCustomerFactExtractor } from "./gemini-customer-fact-extractor";
+import { createKeyedLease, type KeyedLease } from "./keyed-lease";
 
 /** New eligible messages needed before a segment is extracted. */
 export const FACT_EXTRACTION_BATCH_MESSAGES = 6;
@@ -81,10 +84,12 @@ export type CustomerFactDeps = {
   extractor: CustomerFactExtractor;
   fallbackExtractor?: CustomerFactExtractor;
   now?: () => Date;
+  /** Per-customer extraction exclusion; injectable for tests. */
+  lease?: KeyedLease;
 };
 
 export type CustomerFactExtractionResult = {
-  status: "not_due" | "extracted" | "fallback_extracted";
+  status: "not_due" | "extracted" | "fallback_extracted" | "in_progress" | "failed_open";
   inserted: number;
   superseded: number;
   invalidated: number;
@@ -112,14 +117,56 @@ export type CustomerFactPort = {
 export function createCustomerFactPort(deps: CustomerFactDeps): CustomerFactPort {
   const fallback = deps.fallbackExtractor ?? deterministicFactExtractor;
   const now = deps.now ?? (() => new Date());
+  const lease = deps.lease ?? createKeyedLease();
+  const empty = (status: CustomerFactExtractionResult["status"]) => ({
+    status,
+    inserted: 0,
+    superseded: 0,
+    invalidated: 0,
+    rejected: 0,
+  });
+
+  // Defense in depth behind the repository's SQL scope: a fact for
+  // another tenant (or another contact reusing the same id) is never
+  // injected or used to plan supersedes, whatever the loader returned.
+  const inScope = (
+    facts: CustomerFact[],
+    params: { businessId: string; contactId: string },
+  ) =>
+    facts.filter(
+      (fact) =>
+        normalizeUuid(fact.businessId) === normalizeUuid(params.businessId)
+        && normalizeUuid(fact.contactId) === normalizeUuid(params.contactId),
+    );
 
   return {
     async loadBlockForReply(params) {
-      const facts = await deps.listActiveFacts(params);
-      return formatCustomerFactsBlock(facts, now());
+      const facts = inScope(await deps.listActiveFacts(params), params);
+      return formatCustomerFactsBlock(facts, now(), undefined, params);
     },
 
     async extractAfterConversationClose(params) {
+      // Same-customer concurrency: a second extraction while one is in
+      // flight skips instead of double-paying the model / racing rows.
+      // Watermark untouched, so the next reply retries the segment.
+      const leaseKey = `fact-extract:${params.businessId}:${params.contactId}`;
+      if (!lease.tryAcquire(leaseKey)) return empty("in_progress");
+      try {
+        return await extractSegment(params);
+      } catch {
+        // Fail-open at the port itself (not only the caller): extraction
+        // is post-send best-effort; a DB/model/fallback failure reports
+        // failed_open and leaves the watermark for the next reply.
+        return empty("failed_open");
+      } finally {
+        lease.release(leaseKey);
+      }
+    },
+  };
+
+  async function extractSegment(
+    params: Parameters<CustomerFactPort["extractAfterConversationClose"]>[0],
+  ): Promise<CustomerFactExtractionResult> {
       const [watermark, totalMessages] = await Promise.all([
         deps.getWatermark(params),
         deps.countMessages(params),
@@ -155,13 +202,15 @@ export function createCustomerFactPort(deps: CustomerFactDeps): CustomerFactPort
         };
       }
 
-      const activeFacts = await deps.listActiveFacts(params);
+      const activeFacts = inScope(await deps.listActiveFacts(params), params);
       const input = { messages, activeFacts, businessId: params.businessId };
       let rawOps;
       let usedFallback = false;
       try {
         rawOps = await deps.extractor.extract(input);
       } catch {
+        // If the deterministic fallback also throws, the wrapper reports
+        // failed_open; the watermark stays put for the next reply.
         rawOps = await fallback.extract(input);
         usedFallback = true;
       }
@@ -200,8 +249,7 @@ export function createCustomerFactPort(deps: CustomerFactDeps): CustomerFactPort
         invalidated: applied.invalidatedIds.length,
         rejected: rejected.length,
       };
-    },
-  };
+  }
 }
 
 let defaultPort: CustomerFactPort | null = null;

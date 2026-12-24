@@ -7,7 +7,6 @@ import { FormEvent, Suspense, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
   CardContent,
   CardDescription,
   CardHeader,
@@ -60,9 +59,9 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <Card>
+      <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
         <CardHeader>
-          <CardTitle className="text-xl sm:text-2xl">رابط غير صالح</CardTitle>
+          <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">رابط غير صالح</CardTitle>
           <CardDescription className="leading-6">اطلب رابطاً جديداً من صفحة الاستعادة.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -70,14 +69,14 @@ function ResetPasswordForm() {
             طلب رابط جديد
           </Link>
         </CardContent>
-      </Card>
+      </section>
     );
   }
 
   return (
-    <Card>
+    <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
       <CardHeader>
-        <CardTitle className="text-xl sm:text-2xl">تعيين كلمة مرور جديدة</CardTitle>
+        <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">تعيين كلمة مرور جديدة</CardTitle>
         <CardDescription className="leading-6">اختر كلمة مرور من 8 أحرف على الأقل.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -109,12 +108,12 @@ function ResetPasswordForm() {
               className="text-start"
             />
           </div>
-          <Button type="submit" className="w-full text-base" disabled={pending} loading={pending}>
+          <Button type="submit" size="lg" className="w-full text-base shadow-[0_0_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]" disabled={pending} loading={pending}>
             {pending ? "جارٍ الحفظ..." : "حفظ كلمة المرور"}
           </Button>
         </form>
       </CardContent>
-    </Card>
+    </section>
   );
 }
 
@@ -122,11 +121,11 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <Card>
+        <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
           <CardHeader>
-            <CardTitle className="text-xl sm:text-2xl">تحميل…</CardTitle>
+            <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">تحميل…</CardTitle>
           </CardHeader>
-        </Card>
+        </section>
       }
     >
       <ResetPasswordForm />

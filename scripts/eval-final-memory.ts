@@ -72,8 +72,10 @@ async function main() {
     line("hybrid + reranker زائف (pool=12)", hybridReranked),
     "",
     `- **reranker:** غيّر ترتيب/اختيار ${rerankChangedCases}/60 حالة دون أي تغيّر في الأحكام (${hybridReranked.summary.pass}/${hybridReranked.summary.measurable}، فخاخ ${hybridReranked.summary.traps.pass}/${hybridReranked.summary.traps.total}). وفق تحذير أبحاث 2026-12-23 (reranker عربي قد يخفض Recall/MRR) يبقى **معطلًا افتراضيًا**؛ لا يُفعّل إلا بقياس محلي على cross-encoder حقيقي يثبت تحسنًا.`,
-    "- **contextual chunks:** سياق التصنيف في نص التضمين وفهرسة الكلمات كان محايدًا تمامًا (40/58، فخاخ 7/8، نفس متوسط السياق) مع فرض إعادة تضمين كاملة عبر تغيّر الـhash، فلم يُبقَ. أسماء aliases بصياغة العميل أُضيفت لنص التضمين (بلا كلفة عند غيابها: الـhash لا يتغير).",
-    `- الفخ المتبقي فاشلًا: حالة ${hybrid.summary.traps.failedIds.join("، ") || "—"} (عنصر الحماية/قاعدة الأسعار لا يدخل السياق مع سؤال خصم أول زيارة).`,
+    "- **contextual chunks:** سياق التصنيف في نص التضمين وفهرسة الكلمات كان محايدًا تمامًا وقت قياسه (40/58، فخاخ 7/8، نفس متوسط السياق) مع فرض إعادة تضمين كاملة عبر تغيّر الـhash، فلم يُبقَ. أسماء aliases بصياغة العميل أُضيفت لنص التضمين (بلا كلفة عند غيابها: الـhash لا يتغير).",
+    hybrid.summary.traps.failedIds.length
+      ? `- الفخ المتبقي فاشلًا: حالة ${hybrid.summary.traps.failedIds.join("، ")}.`
+      : `- **الفخاخ كلها ناجحة** في hybrid (${hybrid.summary.traps.pass}/${hybrid.summary.traps.total}) وlexical (${lexical.summary.traps.pass}/${lexical.summary.traps.total}): فخ ادعاء النسبة المئوية (حالة 23) أُغلق بتوسيع «50%» إلى مفردات خصم/عرض في تطبيع البحث (قاعدة عامة لأي نسبة ≤100، لا تخصيص للحالة) وبذور lexical من 4 إلى 6 بمحاذاة حد hybrid — كان hybrid 40/58 فخاخ 7/8 وlexical 29/58 فخاخ 6/8 قبل الإصلاح.`,
     "",
     "## ذاكرة حقائق العميل M4",
     "",

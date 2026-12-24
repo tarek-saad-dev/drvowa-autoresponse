@@ -23,7 +23,7 @@ describe("simple campaign audience selector",()=>{
   it("shows list management only in the separate management view",()=>{
     const html=renderToStaticMarkup(<CampaignLabelPicker
       mode="manage" onPick={()=>{}} onBack={()=>{}}/>);
-    expect(html).toContain("قوائم DRVO");
+    expect(html).toContain("قوائم درڤو");
     expect(html).toContain("+ قائمة جديدة");
     expect(html).toContain("WhatsApp Business");
     expect(html).toContain("رجوع للحملة");
@@ -32,9 +32,9 @@ describe("simple campaign audience selector",()=>{
     const html=renderToStaticMarkup(<CampaignLabelChoices labels={example} onPick={()=>{}}/>);
     expect(html).toContain("جهز رسالة لقائمة VIP");
     expect(html).toContain("جهز رسالة لقائمة Protein");
-    expect(html).toContain("٧");
+    expect(html).toContain("7 عميل");
     expect(html).toContain("قائمة واتساب");
-    expect(html).toContain("قائمة DRVO");
+    expect(html).toContain("قائمة درڤو");
     expect(html).not.toContain("Deleted");
   });
   it("does not confuse same-named lists on different accounts: IDs are the chosen identity",()=>{

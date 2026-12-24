@@ -184,7 +184,7 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
       {error ? <Alert variant="warning">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
-      <div className="rounded-2xl border border-border bg-surface/50 p-4">
+      <div className="rounded-3xl border border-border/60 bg-surface/45 p-4 backdrop-blur">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold text-muted-foreground">CRM</p>
@@ -212,11 +212,11 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
         </Link>
       </div>
 
-      <div className="rounded-2xl border border-border p-4">
+      <div className="border-t border-border/60 p-4">
         <h5 className="text-[11px] font-bold text-muted-foreground">ملخص ERP</h5>
         {erp ? (
           <div className="mt-2 space-y-1 text-xs">
-            <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG")}</strong></p>
+            <p>الزيارات: <strong>{erp.totalVisits.toLocaleString("ar-EG-u-nu-latn")}</strong></p>
             <p>الإنفاق: <strong>{formatCrmMoney(erp.totalSpend)}</strong></p>
             <p>آخر زيارة: <strong>{formatCrmDate(erp.lastVisitAt)}</strong></p>
             <p>الخدمة المفضلة: <strong>{erp.favoriteService || "—"}</strong></p>
@@ -226,14 +226,14 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
         )}
       </div>
 
-      <div className="rounded-2xl border border-border p-4">
+      <div className="border-t border-border/60 p-4">
         <h5 className="text-[11px] font-bold text-muted-foreground">متابعات مفتوحة</h5>
         {openFollowUps.length === 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">لا توجد متابعات مفتوحة.</p>
         ) : (
           <ul className="mt-2 space-y-2">
             {openFollowUps.map((item) => (
-              <li key={item.followUpId} className="rounded-xl bg-surface px-3 py-2 text-xs">
+              <li key={item.followUpId} className="rounded-2xl border border-warning/25 bg-warning-soft/30 px-3 py-2.5 text-xs backdrop-blur">
                 <strong>{item.title}</strong>
                 <p className="mt-1 text-muted-foreground">الاستحقاق: {formatCrmDate(item.dueAtUtc)}</p>
               </li>
@@ -243,14 +243,14 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
       </div>
 
       {latestNote ? (
-        <div className="rounded-2xl border border-border p-4">
+        <div className="border-t border-border/60 p-4">
           <h5 className="text-[11px] font-bold text-muted-foreground">آخر ملاحظة</h5>
           <p className="mt-2 whitespace-pre-wrap text-xs leading-6">{latestNote.body}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">{formatCrmDate(latestNote.createdAtUtc)}</p>
         </div>
       ) : null}
 
-      <form onSubmit={addNote} className="space-y-2 rounded-2xl border border-border p-4">
+      <form onSubmit={addNote} className="space-y-2 border-t border-border/60 p-4">
         <h5 className="text-[11px] font-bold text-muted-foreground">ملاحظة سريعة</h5>
         <Textarea
           rows={3}
@@ -262,7 +262,7 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
         <Button type="submit" size="sm" disabled={busy || !noteBody.trim()}>حفظ</Button>
       </form>
 
-      <form onSubmit={addTag} className="space-y-2 rounded-2xl border border-border p-4">
+      <form onSubmit={addTag} className="space-y-2 border-t border-border/60 p-4">
         <h5 className="text-[11px] font-bold text-muted-foreground">وسم سريع</h5>
         <div className="flex gap-2">
           <Input
@@ -275,7 +275,7 @@ export function InboxCrmPanel({ conversationId }: { conversationId: string }) {
         </div>
       </form>
 
-      <form onSubmit={createFollowUp} className="space-y-2 rounded-2xl border border-border p-4">
+      <form onSubmit={createFollowUp} className="space-y-2 border-t border-border/60 p-4">
         <h5 className="text-[11px] font-bold text-muted-foreground">متابعة سريعة</h5>
         <Input
           value={followUpTitle}

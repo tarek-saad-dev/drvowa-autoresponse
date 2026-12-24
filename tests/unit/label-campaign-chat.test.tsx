@@ -8,9 +8,9 @@ describe("calm progressive campaign flow",()=>{
     const html=renderToStaticMarkup(<LabelCampaignChat />);
     expect(html).toContain("محادثة حملات القوائم");
     expect(html).toContain("حملة جديدة");
-    expect(html).toContain("١ · الجمهور");
-    expect(html).toContain("٢ · الرسالة");
-    expect(html).toContain("٣ · المراجعة");
+    expect(html).toContain("1 · الجمهور");
+    expect(html).toContain("2 · الرسالة");
+    expect(html).toContain("3 · المراجعة");
     expect(html).toContain("اختار القائمة اللي هتبعت لها");
     expect(html).toContain("الحملات السابقة");
     expect(html).not.toContain("إضافة عملاء إلى");

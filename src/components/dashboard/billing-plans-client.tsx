@@ -63,6 +63,8 @@ type Props = {
   initialDiscountCode?: string | null;
   initialBillingInterval?: BillingInterval;
   promoPlanCode?: string | null;
+  /** Only OWNER/ADMIN may change the plan; others see why the CTA is off. */
+  canManage?: boolean;
 };
 
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -112,7 +114,7 @@ function CopyRow({ label, value, copyId, copied, onCopy, testId }: {
       </div>
       <button type="button" onClick={() => onCopy(value, copyId)}
         aria-label={"نسخ " + label}
-        className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-input bg-card px-3 text-xs font-bold text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
+        className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-surface/50 px-3 text-xs font-bold text-foreground backdrop-blur transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
         <Icon name={copied === copyId ? "check" : "copy"} className="h-4 w-4" />
         {copied === copyId ? "تم النسخ" : "نسخ"}
       </button>
@@ -123,7 +125,7 @@ function CopyRow({ label, value, copyId, copied, onCopy, testId }: {
 function InstaPayBrand() {
   return (
     <div className="flex items-center gap-2.5" aria-label="الدفع عبر InstaPay">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#69338d] text-white shadow-sm" aria-hidden="true">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#69338d] text-white" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="29" height="29" fill="none">
           <path d="M6 23V10h7M19 9h7v13" stroke="white" strokeWidth="3.2" strokeLinecap="round" />
           <path d="m10 21 12-12m-7 0h7v7" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
@@ -141,7 +143,7 @@ export function BillingPlansClient({
   plans, currentPlanCode, instructions, enabled,
   initialOpenIntent = null, initialPendingReview = false,
   v1Quotes = null, initialDiscountCode = null, initialBillingInterval = "MONTHLY",
-  promoPlanCode = null,
+  promoPlanCode = null, canManage = true,
 }: Props) {
   const router = useRouter();
   const [billingInterval, setBillingInterval] = useState<BillingInterval>(initialBillingInterval);
@@ -326,13 +328,13 @@ export function BillingPlansClient({
         <div className="grid h-16 w-16 place-items-center rounded-full bg-warning-soft text-warning">
           <Icon name="clock" className="h-8 w-8" />
         </div>
-        <h3 className="text-xl font-bold text-foreground">طلب الدفع قيد المراجعة</h3>
+        <h3 className="font-display text-3xl font-black text-foreground">طلب الدفع قيد المراجعة</h3>
         <p className="text-sm leading-7 text-muted-foreground">
           {showPending
-            ? "طلبك مسجل بالفعل لدى DRVO. لا تحتاج إلى إرسال تأكيد آخر."
+            ? "طلبك مسجل بالفعل لدى درڤو. لا تحتاج إلى إرسال تأكيد آخر."
             : "استلمنا بيانات التحويل. سنراجع العملية يدويًا قبل تفعيل أو تعديل اشتراكك."}
         </p>
-        <div className="w-full rounded-2xl border border-border bg-surface p-4 text-start">
+        <div className="w-full rounded-[1.5rem] border border-warning/30 bg-warning-soft/35 p-5 text-start backdrop-blur">
           <div className="flex justify-between gap-3 text-sm">
             <span className="text-muted-foreground">الباقة</span>
             <strong>{intent.planDisplayName}</strong>
@@ -361,10 +363,10 @@ export function BillingPlansClient({
             <Icon name="shield" className="h-4 w-4" /> تحويل يدوي • مراجعة بشرية
           </span>
         </div>
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-          <div className="rounded-2xl bg-[#69338d]/6 px-3 py-6 text-center sm:px-5">
+        <section className="py-2">
+          <div className="rounded-[1.5rem] border border-[#69338d]/30 bg-[#69338d]/10 px-3 py-7 text-center backdrop-blur sm:px-5">
             <p className="text-xs font-semibold text-muted-foreground">المبلغ المطلوب تحويله</p>
-            <p className="mt-2 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+            <p className="drvo-data mt-2 text-5xl font-black tracking-tight text-foreground sm:text-6xl"
               dir="ltr" data-testid="pay-amount">{money(intent.amount, intent.currencyCode)}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               <span data-testid="pay-plan-name">{intent.planDisplayName}</span>
@@ -385,19 +387,19 @@ export function BillingPlansClient({
               copyId="beneficiary" copied={copied} onCopy={copyValue} />
             <CopyRow label="عنوان الدفع اللحظي (InstaPay)" value={instructions?.handle ?? "—"}
               copyId="handle" copied={copied} onCopy={copyValue} />
-            <CopyRow label="مرجع طلب DRVO" value={intent.paymentReference}
+            <CopyRow label="مرجع طلب درڤو" value={intent.paymentReference}
               copyId="reference" copied={copied} onCopy={copyValue} testId="drv-payment-reference" />
           </div>
           <p className="mt-4 rounded-xl bg-surface px-3 py-3 text-xs leading-6 text-muted-foreground">
             افتح تطبيق InstaPay، حوّل <strong className="text-foreground">{money(intent.amount, intent.currencyCode)}</strong> إلى المستفيد،
-            وتأكد من اسمه قبل اعتماد التحويل. أضف مرجع DRVO في الوصف لو التطبيق بيسمح.
+            وتأكد من اسمه قبل اعتماد التحويل. أضف مرجع درڤو في الوصف لو التطبيق بيسمح.
           </p>
           {instructions?.instructions && !/حوّل المبلغ عبر InstaPay باستخدام البيانات أعلاه/.test(instructions.instructions) ? (
             <p className="mt-2 text-xs leading-6 text-muted-foreground">{instructions.instructions}</p>
           ) : null}
           {error ? <p role="alert" className="mt-4 text-sm font-bold text-destructive">{error}</p> : null}
           {step === "pay" ? (
-            <Button className="mt-5 w-full rounded-xl" size="lg" onClick={() => {
+            <Button className="mt-5 w-full" size="lg" onClick={() => {
               setStep("confirm"); setError(null);
             }}>
               لقد حوّلت المبلغ — متابعة التأكيد
@@ -406,7 +408,7 @@ export function BillingPlansClient({
           ) : null}
         </section>
         {step === "confirm" ? (
-          <form className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6"
+          <form className="space-y-4 py-2"
             onSubmit={(event) => { event.preventDefault(); void submitConfirmation(); }}>
             <div>
               <h3 className="text-lg font-bold">تأكيد بيانات التحويل</h3>
@@ -425,13 +427,13 @@ export function BillingPlansClient({
                 onChange={(event) => setTransferReference(event.target.value)} maxLength={160}
                 placeholder="الرقم الموجود في إيصال InstaPay" />
             </div>
-            <details className="rounded-xl border border-border px-3 py-2.5">
+            <details className="border-t border-border/60 px-3 py-2.5">
               <summary className="cursor-pointer rounded-md text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">إضافة ملاحظة (اختياري)</summary>
               <Textarea id="customerNote" className="mt-3" rows={2} value={customerNote}
                 onChange={(event) => setCustomerNote(event.target.value)} maxLength={1000} />
             </details>
             {error ? <p role="alert" className="text-sm font-bold text-destructive">{error}</p> : null}
-            <Button type="submit" disabled={submitting || !payerName.trim()} loading={submitting} size="lg" className="w-full rounded-xl">
+            <Button type="submit" disabled={submitting || !payerName.trim()} loading={submitting} size="lg" className="w-full">
               {submitting ? "جاري إرسال التأكيد…" : "إرسال تأكيد التحويل للمراجعة"}
             </Button>
             <button type="button" className="block min-h-11 w-full rounded-lg text-center text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -452,7 +454,7 @@ export function BillingPlansClient({
       <div className="mx-auto w-full max-w-2xl space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-primary">الخطوة ٢ من ٣</p>
+            <p className="text-xs font-bold text-primary">الخطوة 2 من 3</p>
             <h3 className="mt-1 text-xl font-bold">راجع طلب الاشتراك</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               {selectedPlan?.displayName ?? "الباقة المختارة"} • {billingInterval === "ANNUAL" ? "سنوي" : "شهري"}
@@ -460,7 +462,7 @@ export function BillingPlansClient({
           </div>
           <Button variant="ghost" size="sm" onClick={() => { setStep("plans"); setError(null); }}>تغيير الباقة</Button>
         </div>
-        <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <section className="space-y-4 py-2">
           <div>
             <label htmlFor="billing-discount-code" className="mb-2 block text-sm font-bold">عندك كود خصم؟</label>
             <div className="flex flex-wrap gap-2 sm:flex-nowrap">
@@ -496,7 +498,7 @@ export function BillingPlansClient({
               <DrvoLoading variant="inline" label="بنراجع السعر والكود…" />
             </div>
           ) : quote && validQuote ? (
-            <div className="space-y-3 rounded-2xl bg-surface px-4 py-4">
+            <div className="space-y-3 rounded-[1.5rem] border border-border/60 bg-surface/45 px-5 py-5 backdrop-blur">
               <div className="flex justify-between gap-3 text-sm">
                 <span className="text-muted-foreground">سعر الباقة</span>
                 <span dir="ltr" className="font-semibold">{money(quote.originalAmount, quote.currencyCode)}</span>
@@ -509,7 +511,7 @@ export function BillingPlansClient({
               ) : null}
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <span className="text-sm font-bold">الإجمالي المطلوب</span>
-                <strong dir="ltr" className="text-2xl font-bold tracking-tight">{money(quote.amount, quote.currencyCode)}</strong>
+                <strong dir="ltr" className="drvo-data text-4xl font-black tracking-tight text-primary">{money(quote.amount, quote.currencyCode)}</strong>
               </div>
             </div>
           ) : null}
@@ -517,7 +519,7 @@ export function BillingPlansClient({
             السعر محسوب من نظام الاشتراكات. لن يتم خصم أي مبلغ الآن؛ ستظهر لك بيانات تحويل InstaPay بعد المتابعة.
             {currentPlanCode && selectedCode !== currentPlanCode ? " تُطبَّق تغييرات الباقة بعد مراجعة الدفع وفق شروط الاشتراك." : ""}
           </p>
-          <Button size="lg" className="w-full rounded-xl" disabled={!validQuote || quoting || creating} loading={creating}
+          <Button size="lg" className="w-full" disabled={!validQuote || quoting || creating} loading={creating}
             onClick={() => void createIntent()}>
             {creating ? "جاري تجهيز الدفع…" : "متابعة إلى الدفع عبر InstaPay"}
             <Icon name="arrow" className="h-4 w-4" />
@@ -530,15 +532,15 @@ export function BillingPlansClient({
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
-            <h3 className="text-xl font-bold">اختار الباقة المناسبة لشغلك</h3>
+            <h3 className="font-display text-3xl font-black leading-tight">اختار الباقة المناسبة لشغلك</h3>
             <p className="text-xs text-muted-foreground">مراجعة السعر والخصم قبل الدفع، من غير أي خصم تلقائي.</p>
           </div>
           <div role="group" aria-label="دورة الاشتراك"
-            className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1">
+            className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-surface/45 p-1 backdrop-blur">
             {(["MONTHLY", "ANNUAL"] as const).map((value) => (
               <button type="button" key={value} aria-pressed={billingInterval === value}
-                className={"rounded-lg px-4 py-2 text-sm font-bold transition " +
-                  (billingInterval === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                className={"rounded-full px-4 py-2 text-sm font-bold transition " +
+                  (billingInterval === value ? "bg-primary text-primary-foreground shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_35%,transparent)]" : "text-muted-foreground hover:text-foreground")}
                 onClick={() => {
                   setBillingInterval(value); setQuote(null); setError(null);
                 }} disabled={quoting || creating}>
@@ -548,7 +550,7 @@ export function BillingPlansClient({
           </div>
         </div>
         {currentPlan ? (
-          <p className="rounded-xl border border-border bg-surface px-3 py-2.5 text-xs font-semibold text-muted-foreground">
+          <p className="rounded-2xl border border-border/50 bg-surface/40 px-4 py-3 text-xs font-semibold text-muted-foreground backdrop-blur">
             اشتراكك الحالي: <strong className="text-foreground">{currentPlan.displayName}</strong>
             {" · "}التغيير لا يتفعّل بمجرد اختيار الباقة.
           </p>
@@ -561,7 +563,7 @@ export function BillingPlansClient({
           </p>
         ) : null}
         <div className="grid gap-3 md:grid-cols-3">
-          {paidPlans.map((plan) => {
+          {paidPlans.map((plan, planIndex) => {
             const isCurrent = plan.code === currentPlanCode;
             const price = planPrice(plan, billingInterval, v1Quotes);
             const monthly = planPrice(plan, "MONTHLY", v1Quotes);
@@ -570,10 +572,15 @@ export function BillingPlansClient({
               ? Math.round((1 - yearly / (monthly * 12)) * 100) : 0;
             return (
               <article key={plan.code} data-testid={"plan-card-" + plan.code}
-                className={"flex min-w-0 flex-col rounded-2xl border p-4 shadow-sm transition-colors motion-reduce:transition-none sm:p-5 " +
-                  (isCurrent ? "border-primary/50 bg-primary/5" : "border-border bg-card hover:border-primary/45")}>
+                className={"relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border p-5 backdrop-blur-xl transition-colors motion-reduce:transition-none sm:p-6 " +
+                  (plan.code === "PRO" ? "md:-mt-4 md:pb-10 " : planIndex === 0 ? "md:mt-6 " : "md:mt-10 ") +
+                  (isCurrent
+                    ? "border-primary/70 bg-primary/[0.08] shadow-[0_0_36px_color-mix(in_srgb,var(--primary)_22%,transparent)]"
+                    : plan.code === "PRO"
+                      ? "border-primary/40 bg-card/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_24px_60px_rgb(0_0_0/0.35)]"
+                      : "border-border/50 bg-surface/40 hover:bg-surface/60")}>
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-base font-bold">{plan.displayName}</h4>
+                  <h4 className="font-display text-xl font-black">{plan.displayName}</h4>
                   {isCurrent ? <span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-bold text-primary">باقتك الحالية</span> : null}
                   {!isCurrent && percent > 0 ? (
                     <span className="rounded-full bg-success-soft px-2 py-1 text-[10px] font-bold text-success">
@@ -581,20 +588,20 @@ export function BillingPlansClient({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-4 text-[27px] font-bold leading-none tracking-tight" dir="ltr">
+                <p className={"drvo-data mt-5 font-black leading-none tracking-tight " + (plan.code === "PRO" ? "text-5xl text-primary" : "text-4xl")} dir="ltr">
                   {price == null ? "—" : money(price, plan.currencyCode)}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {billingInterval === "ANNUAL" ? "تُدفع مرة واحدة للسنة" : "تُدفع شهريًا"}
                 </p>
-                <div className="mt-5 space-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
+                <div className="mt-5 space-y-2.5 border-t border-border/60 pt-4 text-[13px] leading-6 text-muted-foreground">
                   <p>ردود الموظف الذكي: <strong className="text-foreground">{limit(plan.monthlyAiReplies)}</strong> / شهر</p>
                   <p>رسائل واتساب صادرة: <strong className="text-foreground">{limit(plan.monthlyWhatsAppOutbound)}</strong> / شهر</p>
                   <p>موظفو الاستقبال: <strong className="text-foreground">{limit(plan.maxAgents)}</strong></p>
                   <p>معلومات نشطة: <strong className="text-foreground">{limit(plan.maxActiveKnowledgeItems)}</strong></p>
                 </div>
                 {enabled && !isCurrent ? (
-                  <Button className="mt-6 w-full rounded-xl" disabled={quoting || creating}
+                  <Button size="lg" className="mt-6 w-full shadow-[0_0_24px_color-mix(in_srgb,var(--primary)_30%,transparent)]" disabled={quoting || creating}
                     onClick={() => void requestQuote(plan.code)}>
                     {quoting && selectedCode === plan.code ? "جاري المراجعة…" : "مراجعة السعر"}
                   </Button>
@@ -608,7 +615,7 @@ export function BillingPlansClient({
           })}
         </div>
         {plans.some((plan) => plan.code === "FREE") ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/50 bg-surface/35 px-4 py-3 backdrop-blur">
             <p className="text-sm font-bold">الباقة المجانية <span className="text-xs font-normal text-muted-foreground">• للاستخدام المحدود</span></p>
             {currentPlanCode === "FREE" ? (
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">باقتك الحالية</span>
@@ -646,14 +653,19 @@ export function BillingPlansClient({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={initialPendingReview} onClick={openPlans}>
-          تغيير الباقة
+        <Button type="button" disabled={initialPendingReview || !canManage} onClick={openPlans}
+          aria-describedby={!canManage || initialPendingReview || !enabled ? "billing-cta-reason" : undefined}>
+          ترقية / تغيير الباقة
         </Button>
         {initialOpenIntent ? (
           <Button type="button" variant="ghost" onClick={openExistingPayment}>عرض تعليمات الدفع</Button>
         ) : null}
-        {initialPendingReview ? (
-          <span className="text-xs text-muted-foreground">لا يمكن بدء طلب جديد أثناء مراجعة التحويل الحالي.</span>
+        {!canManage ? (
+          <span id="billing-cta-reason" className="text-xs text-muted-foreground">تغيير الباقة متاح لمالك النشاط أو الأدمن فقط.</span>
+        ) : initialPendingReview ? (
+          <span id="billing-cta-reason" className="text-xs text-muted-foreground">لا يمكن بدء طلب جديد أثناء مراجعة التحويل الحالي.</span>
+        ) : !enabled ? (
+          <span id="billing-cta-reason" className="text-xs text-muted-foreground">الدفع غير متاح حاليًا — تقدر تشوف الباقات، والاشتراك يفتح لما الدفع يرجع.</span>
         ) : null}
       </div>
 
@@ -661,14 +673,14 @@ export function BillingPlansClient({
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6" dir="rtl">
           <button type="button" aria-label="إغلاق نافذة الدفع"
             disabled={creating || submitting || quoting}
-            className="absolute inset-0 bg-black/60 backdrop-blur-[3px]" onClick={() => setDialogOpen(false)} />
+            className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={() => setDialogOpen(false)} />
           <section role="dialog" aria-modal="true" aria-labelledby="billing-modal-title"
-            className={"relative z-10 w-full overflow-y-auto rounded-[24px] border border-border bg-card p-4 shadow-2xl sm:p-6 " +
+            className={"relative z-10 w-full overflow-y-auto rounded-[2rem] border border-border/60 bg-card/85 p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_40px_100px_rgb(0_0_0/0.5)] backdrop-blur-2xl sm:p-6 " +
               (step === "plans" ? "max-w-5xl" : "max-w-3xl")}
             style={{ maxHeight: "calc(100dvh - 2rem)" }}>
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">
               <div>
-                <h2 id="billing-modal-title" className="text-lg font-bold">
+                <h2 id="billing-modal-title" className="font-display text-2xl font-black sm:text-3xl">
                   {step === "plans" ? "الباقات والاشتراكات" : "إدارة الباقة والدفع"}
                 </h2>
                 {step !== "plans" && step !== "done" ? (

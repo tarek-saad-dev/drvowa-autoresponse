@@ -21,7 +21,7 @@ export function MobileNav({
   return (
     <nav
       aria-label="التنقل الرئيسي"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-1.5 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-md backdrop-blur-xl lg:hidden"
+      className="drvo-nav-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--hairline)] px-1.5 pb-[max(.45rem,env(safe-area-inset-bottom))] pt-1 lg:hidden"
     >
       <div
         className={cn(
@@ -31,34 +31,28 @@ export function MobileNav({
       >
         {primary.map((item) => {
           const active = isNavGroupActive(pathname, item);
-          const isInbox = item.id === "inbox";
 
           return (
             <Link
               key={item.id}
               href={item.href}
-              aria-current={active ? "page" : undefined}
+              aria-current={active ? (pathname === item.href ? "page" : "true") : undefined}
               className={cn(
-                "relative flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-center transition active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100",
-                isInbox && "-mt-0.5",
-                active
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground active:bg-secondary",
+                // Exactly one active mark: neon label/icon plus a short
+                // glowing underline. No filled capsule and no special
+                // inbox fill — two highlights read as two active tabs.
+                "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-center transition-colors motion-reduce:transition-none",
+                active ? "text-primary" : "text-muted-foreground active:text-foreground",
               )}
             >
-              <span
-                className={cn(
-                  "grid h-7 w-7 place-items-center transition",
-                  isInbox
-                    && "h-9 w-9 rounded-2xl bg-primary text-primary-foreground shadow-md",
-                  isInbox && active && "ring-4 ring-primary/10",
-                )}
-              >
-                <AppIcon name={item.id} className="h-5 w-5" />
-              </span>
-              <span className="max-w-full truncate text-[10px] font-black leading-none">
+              <AppIcon name={item.id} className="h-[22px] w-[22px]" />
+              <span className={cn("max-w-full truncate text-[11px] leading-none", active ? "font-black" : "font-semibold")}>
                 {item.mobileLabel}
               </span>
+              <span
+                aria-hidden="true"
+                className={cn("h-[3px] w-5 rounded-full", active ? "bg-primary shadow-[0_0_10px_var(--primary)]" : "bg-transparent")}
+              />
             </Link>
           );
         })}

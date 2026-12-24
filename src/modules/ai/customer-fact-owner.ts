@@ -14,6 +14,7 @@
  * "forget this customer" are explicit privacy erasure: hard delete.
  */
 
+import { normalizeUuid } from "@/lib/ids/uuid";
 import {
   ForbiddenError,
   NotFoundError,
@@ -67,6 +68,24 @@ async function assertCustomerAccess(params: {
   return { contactIds };
 }
 
+/**
+ * Defense in depth behind the SQL scope: only facts of this tenant and
+ * of contacts actually linked to this CRM customer may leave this
+ * surface — identical fact/contact ids in another tenant never match.
+ */
+function inScopeFacts(
+  facts: CustomerFact[],
+  businessId: string,
+  contactIds: string[],
+): CustomerFact[] {
+  const contacts = new Set(contactIds.map(normalizeUuid));
+  return facts.filter(
+    (fact) =>
+      normalizeUuid(fact.businessId) === normalizeUuid(businessId)
+      && contacts.has(normalizeUuid(fact.contactId)),
+  );
+}
+
 export async function listOwnerCustomerFacts(params: {
   businessId: string;
   userId: string;
@@ -74,7 +93,11 @@ export async function listOwnerCustomerFacts(params: {
   includeHistory: boolean;
 }): Promise<{ facts: CustomerFact[]; contactIds: string[] }> {
   const { contactIds } = await assertCustomerAccess({ ...params, write: false });
-  const facts = await listCustomerFactsForCrmCustomer(params);
+  const facts = inScopeFacts(
+    await listCustomerFactsForCrmCustomer(params),
+    params.businessId,
+    contactIds,
+  );
   return { facts, contactIds };
 }
 
@@ -98,7 +121,10 @@ export async function listOwnerCustomerFactsAsOf(params: {
       }),
     ),
   );
-  return { facts: perContact.flat(), contactIds };
+  return {
+    facts: inScopeFacts(perContact.flat(), params.businessId, contactIds),
+    contactIds,
+  };
 }
 
 function resolveContactId(
@@ -166,23 +192,32 @@ export async function addOwnerCustomerFact(params: {
     actions,
     now,
   });
-  return listCustomerFactsForCrmCustomer({
-    businessId: params.businessId,
-    customerId: params.customerId,
-    includeHistory: false,
-  });
+  return inScopeFacts(
+    await listCustomerFactsForCrmCustomer({
+      businessId: params.businessId,
+      customerId: params.customerId,
+      includeHistory: false,
+    }),
+    params.businessId,
+    contactIds,
+  );
 }
 
 async function findOwnedFact(params: {
   businessId: string;
   customerId: string;
   factId: string;
+  contactIds: string[];
 }): Promise<CustomerFact> {
-  const facts = await listCustomerFactsForCrmCustomer({
-    businessId: params.businessId,
-    customerId: params.customerId,
-    includeHistory: true,
-  });
+  const facts = inScopeFacts(
+    await listCustomerFactsForCrmCustomer({
+      businessId: params.businessId,
+      customerId: params.customerId,
+      includeHistory: true,
+    }),
+    params.businessId,
+    params.contactIds,
+  );
   const fact = facts.find(
     (candidate) => candidate.id.toLowerCase() === params.factId.toLowerCase(),
   );
@@ -197,8 +232,8 @@ export async function editOwnerCustomerFact(params: {
   factId: string;
   value: string;
 }): Promise<CustomerFact[]> {
-  await assertCustomerAccess({ ...params, write: true });
-  const existing = await findOwnedFact(params);
+  const { contactIds } = await assertCustomerAccess({ ...params, write: true });
+  const existing = await findOwnedFact({ ...params, contactIds });
   const screened = screenFactValue(params.value);
   if (!screened.ok) {
     throw new ValidationError(
@@ -229,11 +264,15 @@ export async function editOwnerCustomerFact(params: {
     actions,
     now,
   });
-  return listCustomerFactsForCrmCustomer({
-    businessId: params.businessId,
-    customerId: params.customerId,
-    includeHistory: false,
-  });
+  return inScopeFacts(
+    await listCustomerFactsForCrmCustomer({
+      businessId: params.businessId,
+      customerId: params.customerId,
+      includeHistory: false,
+    }),
+    params.businessId,
+    contactIds,
+  );
 }
 
 export async function deleteOwnerCustomerFact(params: {
@@ -242,8 +281,8 @@ export async function deleteOwnerCustomerFact(params: {
   customerId: string;
   factId: string;
 }): Promise<{ deleted: boolean }> {
-  await assertCustomerAccess({ ...params, write: true });
-  const existing = await findOwnedFact(params);
+  const { contactIds } = await assertCustomerAccess({ ...params, write: true });
+  const existing = await findOwnedFact({ ...params, contactIds });
   const deleted = await hardDeleteCustomerFact({
     businessId: params.businessId,
     contactId: existing.contactId,
@@ -267,6 +306,7 @@ export async function forgetOwnerCustomerMemory(params: {
     factsDeleted: 0,
     extractionStatesDeleted: 0,
     conversationMemoriesDeleted: 0,
+    gapEventsDeleted: 0,
     contacts: contactIds.length,
   };
   for (const contactId of contactIds) {
@@ -277,6 +317,7 @@ export async function forgetOwnerCustomerMemory(params: {
     totals.factsDeleted += result.factsDeleted;
     totals.extractionStatesDeleted += result.extractionStatesDeleted;
     totals.conversationMemoriesDeleted += result.conversationMemoriesDeleted;
+    totals.gapEventsDeleted += result.gapEventsDeleted;
   }
   return totals;
 }

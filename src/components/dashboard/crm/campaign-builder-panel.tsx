@@ -7,9 +7,9 @@ import { formatCrmDate, formatCrmMoney, readApiJson } from "@/components/dashboa
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrvoLoading } from "@/components/ui/drvo-loading";
 import { EmptyState } from "@/components/ui/empty-state";
+import { BrandImage } from "@/components/ui/brand-image";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -485,7 +485,7 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
         list?: { id: string; name: string; channelConnectionId: string };
       }>(listRes);
       if (!listRes.ok || !listData.list) {
-        throw new Error(mapUserFacingError(listData, "تعذر إنشاء قائمة DRVO."));
+        throw new Error(mapUserFacingError(listData, "تعذر إنشاء قائمة درڤو."));
       }
       if (listData.list.channelConnectionId !== finalAudience.channelConnectionId) {
         throw new Error("قائمة واتساب أُنشئت على قناة مختلفة. تم إيقاف الإنشاء.");
@@ -537,27 +537,31 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
 
   return (
     <div className="space-y-5" dir="rtl">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-black text-primary">الحملات</p>
-          <h1 className="mt-1 text-3xl font-black tracking-[-0.035em]">منشئ الحملات بالذكاء الاصطناعي</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
-            الأهلية مربوطة بقناة واتساب واحدة. حدّد الجمهور وصِغ الرسالة، ثم أكّد العدد النهائي والقناة قبل إنشاء المسودة فقط.
-          </p>
+      <div className="relative overflow-hidden rounded-[28px] border border-border/60">
+        <BrandImage name="employeeAtWork" className="absolute inset-0 h-full w-full opacity-45 [border-radius:0]" imgClassName="object-[center_30%]" />
+        <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: "linear-gradient(270deg, color-mix(in srgb, var(--background) 90%, transparent), color-mix(in srgb, var(--background) 48%, transparent) 58%, color-mix(in srgb, var(--background) 74%, transparent))" }} />
+        <div className="relative flex flex-wrap items-start justify-between gap-3 p-6 sm:p-8">
+          <div>
+            <p className="text-xs font-black text-primary">الحملات</p>
+            <h1 className="drvo-hero-title mt-2">منشئ الحملات بالذكاء الاصطناعي</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+              الأهلية مربوطة بقناة واتساب واحدة. حدّد الجمهور وصِغ الرسالة، ثم أكّد العدد النهائي والقناة قبل إنشاء المسودة فقط.
+            </p>
+          </div>
+          <Link href="/dashboard/campaigns">
+            <Button type="button" variant="outline">مركز الحملات</Button>
+          </Link>
         </div>
-        <Link href="/dashboard/campaigns">
-          <Button type="button" variant="outline">مركز الحملات</Button>
-        </Link>
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-black">قناة واتساب للحملة</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <section>
+        <div>
+          <h2 className="font-black">قناة واتساب للحملة</h2>
+        </div>
+        <div className="space-y-3">
           {!channelsLoaded ? (
             <DrvoLoading variant="inline" label="جاري تحميل القنوات…" />
           ) : channels.length === 0 ? (
@@ -588,16 +592,16 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
               ) : null}
             </>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
-        <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle className="font-black">محادثة الجمهور والرسالة</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-xl bg-surface/40 p-3">
+        <section className="overflow-hidden">
+          <div>
+            <h2 className="font-black">محادثة الجمهور والرسالة</h2>
+          </div>
+          <div className="space-y-4">
+            <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-3xl border border-border/50 bg-card/55 p-4 backdrop-blur">
               {messages.map((message) => (
                 <div
                   key={message.id}
@@ -605,7 +609,7 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                     "max-w-[92%] rounded-2xl px-3 py-2 text-sm leading-7 " +
                     (message.role === "user"
                       ? "ms-auto bg-primary text-primary-foreground"
-                      : "me-auto border border-border bg-card")
+                      : "me-auto bg-card")
                   }
                 >
                   {message.text}
@@ -667,15 +671,15 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                 placeholder="ستظهر هنا مسودة الرسالة قبل أي إرسال…"
               />
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
         <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-black">معاينة الجمهور</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <section>
+            <div>
+              <h2 className="font-black">معاينة الجمهور</h2>
+            </div>
+            <div>
               {!preview ? (
                 <EmptyState
                   title="لا توجد معاينة بعد"
@@ -687,7 +691,7 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                     <Alert variant="warning">
                       أعداد «جاهز للإرسال» أدناه تخص العملاء الظاهرين في صفحة المعاينة فقط
                       {previewPageEligible != null
-                        ? ` (${previewPageEligible.toLocaleString("ar-EG")} من ${preview.customers.length.toLocaleString("ar-EG")} ظاهرين)`
+                        ? ` (${previewPageEligible.toLocaleString("ar-EG-u-nu-latn")} من ${preview.customers.length.toLocaleString("ar-EG-u-nu-latn")} ظاهرين)`
                         : ""}
                       . العدد النهائي للمستلمين يظهر بعد تثبيت الجمهور الكامل وإعادة التحقق على القناة.
                     </Alert>
@@ -703,9 +707,9 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                   <p className="text-sm leading-7 text-muted-foreground">{preview.explanationAr}</p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {previewCounts?.map((item) => (
-                      <div key={item.label} className="rounded-xl border border-border bg-surface/40 px-3 py-2">
+                      <div key={item.label} className="rounded-2xl bg-surface/50 px-3 py-2">
                         <p className="text-[11px] text-muted-foreground">{item.label}</p>
-                        <p className="mt-1 text-lg font-black">{item.value.toLocaleString("ar-EG")}</p>
+                        <p className="mt-1 text-lg font-black">{item.value.toLocaleString("ar-EG-u-nu-latn")}</p>
                       </div>
                     ))}
                   </div>
@@ -713,7 +717,7 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                     {preview.customers.slice(0, 50).map((customer) => (
                       <div
                         key={customer.customerId}
-                        className="rounded-xl border border-border px-3 py-2 text-xs"
+                        className="border-t border-border/60 px-3 py-2 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <strong>{customer.fullName}</strong>
@@ -741,14 +745,14 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-black">تأكيد الإنشاء (بدون إرسال)</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <section>
+            <div>
+              <h2 className="font-black">تأكيد الإنشاء (بدون إرسال)</h2>
+            </div>
+            <div className="space-y-3">
               <div>
                 <Label htmlFor="crm-campaign-name">اسم الحملة / القائمة</Label>
                 <Input
@@ -786,9 +790,9 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                     العدد النهائي للمستلمين المؤهلين بعد تثبيت الجمهور الكامل وإعادة التحقق على القناة{" "}
                     <strong>{finalAudience.channelDisplayName || finalAudience.channelConnectionId.slice(0, 8)}</strong>
                     :{" "}
-                    <strong>{finalAudience.eligibleMarketing.toLocaleString("ar-EG")}</strong>
+                    <strong>{finalAudience.eligibleMarketing.toLocaleString("ar-EG-u-nu-latn")}</strong>
                     {" "}من أصل{" "}
-                    <strong>{finalAudience.totalMatched.toLocaleString("ar-EG")}</strong>
+                    <strong>{finalAudience.totalMatched.toLocaleString("ar-EG-u-nu-latn")}</strong>
                     {" "}مطابق.
                     لن يتم إرسال أي رسالة الآن. الإذن والإيقاف يُراجعان مجدداً عند الإطلاق الفعلي.
                   </p>
@@ -802,7 +806,7 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                     />
                     <span>
                       أؤكد أن العدد النهائي للمستلمين المؤهلين هو{" "}
-                      {finalAudience.eligibleMarketing.toLocaleString("ar-EG")}
+                      {finalAudience.eligibleMarketing.toLocaleString("ar-EG-u-nu-latn")}
                     </span>
                   </label>
                   <label className="flex items-start gap-2 text-sm leading-6">
@@ -870,8 +874,8 @@ export function CampaignBuilderPanel({ initialSegmentId }: { initialSegmentId?: 
                   اختر قناة واتساب صالحة قبل المعاينة أو التثبيت. لا يُسمح بالتحقق عبر قنوات متعددة.
                 </p>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
       </div>
     </div>

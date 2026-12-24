@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
+import { AppIcon } from "@/components/ui/app-icon";
+import { nameOrCustomer, phoneLikeMask } from "@/lib/ui/format";
 import type { PulseReview } from "@/modules/pulse/report";
 
 type ChatMessage = {
@@ -20,7 +22,7 @@ type ChatMessage = {
 const clock = (date: string | null) => {
   if (!date) return "";
   const value = new Date(date);
-  return Number.isNaN(value.getTime()) ? "" : new Intl.DateTimeFormat("ar-EG", {
+  return Number.isNaN(value.getTime()) ? "" : new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
     hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Cairo",
   }).format(value);
 };
@@ -214,14 +216,14 @@ export function ReviewChatPopup({
       <div className="pointer-events-auto absolute inset-0 bg-black/45 sm:hidden"
         onClick={() => setConfirmClose(true)} aria-hidden="true" />
       <section role="dialog" aria-modal="false" aria-label={"محادثة " + item.name}
-        className="pointer-events-auto absolute inset-x-0 bottom-0 top-0 flex flex-col overflow-hidden border border-border bg-card shadow-md sm:inset-x-auto sm:top-auto sm:bottom-5 sm:left-5 sm:h-[min(670px,calc(100dvh-45px))] sm:w-[410px] sm:rounded-[22px]">
+        className="pointer-events-auto absolute inset-x-0 bottom-0 top-0 flex flex-col overflow-hidden bg-card shadow-md sm:inset-x-auto sm:top-auto sm:bottom-5 sm:left-5 sm:h-[min(670px,calc(100dvh-45px))] sm:w-[410px] sm:rounded-[22px]">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-base font-black text-primary">
-              {item.name.trim().charAt(0).toUpperCase() || "؟"}
+              {/\p{L}/u.test(nameOrCustomer(item.name)) ? nameOrCustomer(item.name).charAt(0).toUpperCase() : "؟"}
             </span>
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-black" dir="auto">{item.name}</h2>
+              <h2 className="truncate text-sm font-black" dir="auto">{nameOrCustomer(item.name)}{phoneLikeMask(item.name) ? <> · <bdi dir="ltr" className="text-[11px] font-semibold text-muted-foreground">{phoneLikeMask(item.name)}</bdi></> : null}</h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 {delivered ? "رد الفريق اتسجل · جاري المتابعة" : "محتاج رد من الفريق"}
               </p>
@@ -229,7 +231,7 @@ export function ReviewChatPopup({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Link href={inboxUrl} title="افتح في صندوق المحادثات"
-              className="rounded-lg px-2.5 py-2 text-[11px] font-black text-primary hover:bg-primary/10">الشات الكامل ↗</Link>
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 py-2 text-[11px] font-black text-primary hover:bg-primary/10">الشات الكامل <AppIcon name="arrow-up-left" className="h-3.5 w-3.5" /></Link>
             <button type="button" onClick={() => setConfirmClose(true)} aria-label="إغلاق المحادثة"
               className="grid h-9 w-9 place-items-center rounded-full bg-surface text-xl text-muted-foreground hover:text-foreground">×</button>
           </div>
@@ -244,10 +246,10 @@ export function ReviewChatPopup({
           {!loading && !messages.length ? <p className="py-10 text-center text-xs text-muted-foreground">مفيش رسائل محفوظة للعرض. ممكن تراجع الشات الكامل.</p> : null}
           {messages.map(m => (
             <div key={m.messageId} className={"flex " + (m.direction === "OUTBOUND" ? "justify-start" : "justify-end")}>
-              <div className={"max-w-[88%] rounded-2xl px-3 py-2 shadow-sm " +
+              <div className={"max-w-[88%] rounded-2xl px-3 py-2 " +
                 (m.direction === "OUTBOUND"
                   ? "rounded-tr-sm bg-primary/10 text-foreground"
-                  : "rounded-tl-sm border border-border bg-card")}>
+                  : "rounded-tl-sm bg-card")}>
                 <p dir="auto" className="whitespace-pre-wrap break-words text-[13px] leading-6">{messageText(m)}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground" dir="rtl">
                   {m.origin === "HUMAN" ? "الفريق · " : m.origin === "AI" ? "الموظف الذكي · " : ""}
@@ -287,7 +289,7 @@ export function ReviewChatPopup({
       {confirmClose ? (
         <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center bg-black/50 p-4">
           <div role="alertdialog" aria-modal="true" aria-label="تأكيد حل المشكلة"
-            className="w-full max-w-sm rounded-[22px] border border-border bg-card p-5 shadow-2xl">
+            className="w-full max-w-sm rounded-[22px] bg-card p-5 shadow-2xl">
             <h3 className="text-base font-black">هل تم حل مشكلة العميل؟</h3>
             <p className="mt-2 text-xs leading-6 text-muted-foreground">
               الرد على العميل بيشيل طلب الرد الجديد تلقائيًا، لكنه مش معناه إن المشكلة اتحلت. اختار حالة المتابعة قبل ما تقفل الشات.
@@ -299,7 +301,7 @@ export function ReviewChatPopup({
                 {saving ? "جارٍ الحفظ..." : "أيوه، اتحلت"}
               </button>
               <button type="button" onClick={() => {setConfirmClose(false);onClose();}} disabled={saving}
-                className="rounded-xl border border-border px-3 py-2.5 text-xs font-bold">لسه متابعة · إغلاق</button>
+                className="border-t border-border/60 px-3 py-2.5 text-xs font-bold">لسه متابعة · إغلاق</button>
               <button type="button" onClick={() => {setConfirmClose(false);setError("");}} disabled={saving}
                 className="rounded-xl px-3 py-2.5 text-xs text-muted-foreground hover:bg-surface">رجوع للشات</button>
             </div>

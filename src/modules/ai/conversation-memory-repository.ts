@@ -80,6 +80,14 @@ export async function getConversationMemory(
   );
   const row = result.recordset[0];
   if (!row) return null;
+  // Defense behind the SQL filter: identical conversation id in another
+  // tenant never surfaces as this tenant's summary.
+  if (
+    normalizeUuid(row.BusinessID) !== normalizeUuid(params.businessId)
+    || normalizeUuid(row.ConversationID) !== normalizeUuid(params.conversationId)
+  ) {
+    return null;
+  }
   return {
     businessId: normalizeUuid(row.BusinessID),
     conversationId: normalizeUuid(row.ConversationID),

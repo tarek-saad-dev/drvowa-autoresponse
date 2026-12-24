@@ -16,7 +16,8 @@ describe("Agent WhatsApp Campaigns coming-soon tab", () => {
     expect(button).toContain("حملات واتساب");
     expect(button).toContain("قريبًا");
     expect(button).toContain("cursor-not-allowed");
-    expect(button).toContain("bg-muted/40");
+    expect(button).toContain("text-muted-foreground/70");
+    expect(button).toContain("bg-surface");
     expect(button).not.toContain("onClick");
     expect(button).not.toContain("href=");
   });

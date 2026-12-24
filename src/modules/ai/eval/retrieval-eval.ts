@@ -265,6 +265,8 @@ export interface HybridEvalOptions {
   /** Measure the deterministic fake reranker over a larger hybrid pool. */
   rerank?: boolean;
   rerankPoolSize?: number;
+  /** Ranking-factor weights to measure over the hybrid pool. */
+  ranking?: import("../knowledge-ranking").RankingWeights;
 }
 
 /**
@@ -445,6 +447,9 @@ export async function runGoldenHybridEval(
     isActive: item.isActive,
     updatedAtUtc: item.updatedAtUtc,
     aliases: item.aliases,
+    importance: item.importance,
+    accessCount: item.accessCount,
+    lastAccessedAtUtc: item.lastAccessedAtUtc,
   }));
   const { records } = await embedChangedKnowledge({
     businessId,
@@ -478,6 +483,7 @@ export async function runGoldenHybridEval(
           ? createDeterministicFakeReranker()
           : null,
         rerankPoolSize: options.rerankPoolSize,
+        ranking: options.ranking,
       },
     });
     results.push(evaluateCase(golden, items, selection.items));

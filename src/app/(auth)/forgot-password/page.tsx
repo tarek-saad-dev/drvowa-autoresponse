@@ -6,7 +6,6 @@ import { FormEvent, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
   CardContent,
   CardDescription,
   CardHeader,
@@ -51,9 +50,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card>
+    <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
       <CardHeader>
-        <CardTitle className="text-xl sm:text-2xl">استعادة كلمة المرور</CardTitle>
+        <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">استعادة كلمة المرور</CardTitle>
         <CardDescription className="leading-6">
           أدخل بريدك وسنرسل رابط إعادة التعيين إن وُجد حساب مرتبط به.
         </CardDescription>
@@ -87,7 +86,7 @@ export default function ForgotPasswordPage() {
                 className="text-start"
               />
             </div>
-            <Button type="submit" className="w-full text-base" disabled={pending} loading={pending}>
+            <Button type="submit" size="lg" className="w-full text-base shadow-[0_0_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]" disabled={pending} loading={pending}>
               {pending ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
@@ -98,6 +97,6 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </CardContent>
-    </Card>
+    </section>
   );
 }

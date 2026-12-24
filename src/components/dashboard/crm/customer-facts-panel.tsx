@@ -6,7 +6,6 @@ import { formatCrmDate, readApiJson } from "@/components/dashboard/crm/labels";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -169,17 +168,17 @@ export function CustomerFactsPanel({ customerId }: { customerId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="font-black">ذاكرة العميل</CardTitle>
+    <section>
+      <div>
+        <h2 className="font-black">ذاكرة العميل</h2>
         <p className="text-xs leading-6 text-muted-foreground">
           حقائق تعلّمها الموظف الذكي عن هذا العميل من محادثاته السابقة
           (فرع/حلاق/خدمة مفضلة، أسلوب تواصل، شكاوى محلولة، وعود قائمة).
           تُستخدم للتخصيص فقط ولا تخوّل منح خصم أو تأكيد حجز. يمكنك
           تصحيحها أو حذفها أو نسيانها بالكامل في أي وقت.
         </p>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      </div>
+      <div className="space-y-4">
         {error ? <Alert variant="error">{error}</Alert> : null}
         {notice ? <Alert variant="success">{notice}</Alert> : null}
 
@@ -196,7 +195,7 @@ export function CustomerFactsPanel({ customerId }: { customerId: string }) {
         {facts?.map((fact) => (
           <div
             key={fact.id}
-            className="rounded-xl border border-border bg-surface/40 px-4 py-3"
+            className="rounded-3xl border border-border/50 bg-card/55 px-4 py-3 backdrop-blur transition-colors hover:border-primary/30"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">
@@ -205,7 +204,7 @@ export function CustomerFactsPanel({ customerId }: { customerId: string }) {
               <div className="flex items-center gap-1">
                 <Badge variant="info">{SOURCE_LABELS[fact.source]}</Badge>
                 <Badge variant="muted">
-                  ثقة {Math.round(fact.confidence * 100).toLocaleString("ar-EG")}٪
+                  ثقة {Math.round(fact.confidence * 100).toLocaleString("ar-EG-u-nu-latn")}٪
                 </Badge>
                 <span className="text-xs text-muted-foreground">
                   منذ {formatCrmDate(fact.validFromUtc)}
@@ -270,7 +269,7 @@ export function CustomerFactsPanel({ customerId }: { customerId: string }) {
 
         <form
           onSubmit={addFact}
-          className="space-y-2 rounded-xl border border-border bg-surface/40 p-3"
+          className="space-y-2 rounded-2xl bg-surface/50 p-3"
         >
           <Label>إضافة حقيقة يدويًا</Label>
           <div className="grid gap-2 sm:grid-cols-[180px_1fr_auto]">
@@ -313,7 +312,7 @@ export function CustomerFactsPanel({ customerId }: { customerId: string }) {
             نسيان ذاكرة العميل بالكامل
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

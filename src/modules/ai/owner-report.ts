@@ -9,6 +9,10 @@
  */
 
 import {
+  buildConsolidationReflection,
+  type ConsolidationReflection,
+} from "./memory-consolidation";
+import {
   GAP_CAUSE_LABELS,
   GAP_EVENT_TYPE_LABELS,
   type GapCause,
@@ -63,6 +67,8 @@ export type OwnerWeeklyReport = {
     complaintCount: number;
     suggestions: string[];
   };
+  /** Weekly memory-consolidation reflection; null when unavailable. */
+  consolidation: ConsolidationReflection | null;
   /** Sections that could not be loaded (e.g. migration not applied). */
   unavailableSections: string[];
   markdown: string;
@@ -83,6 +89,8 @@ export function buildOwnerWeeklyReport(params: {
   complaints: OwnerReportComplaint[];
   expiringSoon: OwnerReportExpiring[];
   memory: OwnerReportMemoryNumbers;
+  /** Fact closures this week (consolidation + extraction supersede). */
+  consolidationClosures?: { closed: number; superseded: number } | null;
   unavailableSections?: string[];
   topGapLimit?: number;
 }): OwnerWeeklyReport {
@@ -156,6 +164,13 @@ export function buildOwnerWeeklyReport(params: {
       complaintCount: params.complaints.length,
       suggestions,
     },
+    consolidation: params.consolidationClosures
+      ? buildConsolidationReflection({
+          closedThisWeek: params.consolidationClosures.closed,
+          supersededThisWeek: params.consolidationClosures.superseded,
+          activeFacts: params.memory.activeCustomerFacts,
+        })
+      : null,
     unavailableSections,
   };
   return { ...report, markdown: renderOwnerWeeklyReportMarkdown(report) };
@@ -230,6 +245,15 @@ export function renderOwnerWeeklyReportMarkdown(
     ...report.reflection.suggestions.map((suggestion) => `- اقتراح: ${suggestion}`),
     "",
   );
+  lines.push("## انعكاس توحيد ذاكرة العملاء", "");
+  if (report.consolidation) {
+    lines.push(
+      ...report.consolidation.lines.map((line) => `- ${line}`),
+      "",
+    );
+  } else {
+    lines.push("غير متاح حاليًا (قد تكون migration الذاكرة غير مطبقة).", "");
+  }
   if (report.unavailableSections.length > 0) {
     lines.push(
       `> أقسام غير متاحة حاليًا (قد تكون migration غير مطبقة): ${report.unavailableSections.join("، ")}`,
@@ -265,6 +289,7 @@ export function serializeOwnerWeeklyReport(report: OwnerWeeklyReport) {
     })),
     memory: report.memory,
     reflection: report.reflection,
+    consolidation: report.consolidation,
     unavailableSections: report.unavailableSections,
     markdown: report.markdown,
   };

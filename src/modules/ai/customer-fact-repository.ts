@@ -30,6 +30,7 @@ import {
   type CustomerFactSource,
   type PlannedFactAction,
 } from "./customer-facts";
+import type { ConsolidationAction } from "./memory-consolidation";
 
 /** Injectable DB seam for tests; defaults to the shared pool. */
 export interface CustomerFactDbDeps {
@@ -91,6 +92,20 @@ function mapFact(row: FactRow): CustomerFact | null {
   };
 }
 
+/** Drop rows outside the requested scope (defense behind the SQL filter). */
+function inScope(
+  facts: CustomerFact[],
+  businessId: string,
+  contactId?: string,
+): CustomerFact[] {
+  return facts.filter(
+    (fact) =>
+      normalizeUuid(fact.businessId) === normalizeUuid(businessId)
+      && (contactId === undefined
+        || normalizeUuid(fact.contactId) === normalizeUuid(contactId)),
+  );
+}
+
 function scopeInputs(businessId: string, contactId: string): QueryInput[] {
   return [
     { name: "businessId", type: sql.UniqueIdentifier, value: businessId },
@@ -119,9 +134,13 @@ export async function listActiveCustomerFacts(
      ORDER BY f.ValidFromUtc DESC`,
     scopeInputs(params.businessId, params.contactId),
   );
-  return result.recordset
-    .map(mapFact)
-    .filter((fact): fact is CustomerFact => fact !== null);
+  return inScope(
+    result.recordset
+      .map(mapFact)
+      .filter((fact): fact is CustomerFact => fact !== null),
+    params.businessId,
+    params.contactId,
+  );
 }
 
 /** All facts incl. invalidated history (owner dashboard / audit). */
@@ -137,9 +156,13 @@ export async function listCustomerFacts(
      ORDER BY CreatedAtUtc DESC`,
     scopeInputs(params.businessId, params.contactId),
   );
-  return result.recordset
-    .map(mapFact)
-    .filter((fact): fact is CustomerFact => fact !== null);
+  return inScope(
+    result.recordset
+      .map(mapFact)
+      .filter((fact): fact is CustomerFact => fact !== null),
+    params.businessId,
+    params.contactId,
+  );
 }
 
 /** Facts for every WhatsApp contact linked to one CRM customer. */
@@ -164,9 +187,12 @@ export async function listCustomerFactsForCrmCustomer(
       { name: "customerId", type: sql.UniqueIdentifier, value: params.customerId },
     ],
   );
-  return result.recordset
-    .map(mapFact)
-    .filter((fact): fact is CustomerFact => fact !== null);
+  return inScope(
+    result.recordset
+      .map(mapFact)
+      .filter((fact): fact is CustomerFact => fact !== null),
+    params.businessId,
+  );
 }
 
 /** Contact ids linked to a CRM customer of this tenant (ownership check). */
@@ -322,12 +348,15 @@ export type ForgetCustomerMemoryResult = {
   factsDeleted: number;
   extractionStatesDeleted: number;
   conversationMemoriesDeleted: number;
+  gapEventsDeleted: number;
 };
 
 /**
  * Explicit privacy erasure for one contact ("forget this customer"):
  * hard-deletes every fact (active and history), the extraction watermark,
- * and the M1 conversation summaries of the contact's conversations.
+ * the M1 conversation summaries of the contact's conversations, and the
+ * M5 knowledge-gap events derived from those conversations (normalized
+ * questions are still customer-derived data).
  * Knowledge embeddings are per knowledge item, never per customer, so
  * there is no customer-linked embedding to delete. Guarded with
  * OBJECT_ID so erasure still runs before migration 120/117 land.
@@ -341,6 +370,7 @@ export async function forgetCustomerMemory(
     factsDeleted: 0,
     extractionStatesDeleted: 0,
     conversationMemoriesDeleted: 0,
+    gapEventsDeleted: 0,
   };
   await runTransaction(async (trx: TransactionClient) => {
     const inputs = scopeInputs(params.businessId, params.contactId);
@@ -373,6 +403,13 @@ export async function forgetCustomerMemory(
          WHERE BusinessID = @businessId AND ContactID = @contactId
        )`,
     );
+    result.gapEventsDeleted = await countRows(
+      "TblKnowledgeGapEvent",
+      `BusinessID = @businessId AND ConversationID IN (
+         SELECT ConversationID FROM dbo.TblConversation
+         WHERE BusinessID = @businessId AND ContactID = @contactId
+       )`,
+    );
 
     await trx.execute(
       `IF OBJECT_ID(N'dbo.TblCustomerFact', N'U') IS NOT NULL
@@ -387,6 +424,12 @@ export async function forgetCustomerMemory(
          WHERE BusinessID = @businessId AND ContactID = @contactId;
        IF OBJECT_ID(N'dbo.TblConversationMemory', N'U') IS NOT NULL
          DELETE FROM dbo.TblConversationMemory
+         WHERE BusinessID = @businessId AND ConversationID IN (
+           SELECT ConversationID FROM dbo.TblConversation
+           WHERE BusinessID = @businessId AND ContactID = @contactId
+         );
+       IF OBJECT_ID(N'dbo.TblKnowledgeGapEvent', N'U') IS NOT NULL
+         DELETE FROM dbo.TblKnowledgeGapEvent
          WHERE BusinessID = @businessId AND ConversationID IN (
            SELECT ConversationID FROM dbo.TblConversation
            WHERE BusinessID = @businessId AND ContactID = @contactId
@@ -490,9 +533,12 @@ export async function listRecentComplaintFacts(
       { name: "sinceUtc", type: sql.DateTime2, value: params.sinceUtc },
     ],
   );
-  return result.recordset
-    .map(mapFact)
-    .filter((fact): fact is CustomerFact => fact !== null);
+  return inScope(
+    result.recordset
+      .map(mapFact)
+      .filter((fact): fact is CustomerFact => fact !== null),
+    params.businessId,
+  );
 }
 
 /** Active fact count for the tenant (owner report memory numbers). */
@@ -531,7 +577,179 @@ export async function listCustomerFactsAsOf(
       { name: "atUtc", type: sql.DateTime2, value: params.atUtc },
     ],
   );
-  return result.recordset
-    .map(mapFact)
-    .filter((fact): fact is CustomerFact => fact !== null);
+  return inScope(
+    result.recordset
+      .map(mapFact)
+      .filter((fact): fact is CustomerFact => fact !== null),
+    params.businessId,
+    params.contactId,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Nightly consolidation persistence (memory-consolidation.ts plans, this
+// applies). No new table/migration: consolidation only closes open rows
+// (ValidToUtc + SupersededByID), the same invalidation shape extraction
+// already writes, so it works on the existing migration-120 schema and is
+// fail-open before it (the nightly runner reports the section unavailable).
+// ---------------------------------------------------------------------------
+
+
+/**
+ * Raw mapper for consolidation: unlike mapFact it does NOT drop corrupt
+ * rows (unknown type, null value, NaN confidence, unparseable dates) —
+ * finding and closing exactly those rows is consolidation's job. The
+ * planner re-validates everything; casts here are deliberate.
+ */
+function mapFactRaw(row: FactRow): CustomerFact {
+  const asDate = (value: unknown): Date =>
+    value instanceof Date ? value : new Date(value as string);
+  return {
+    id: normalizeUuid(row.CustomerFactID),
+    businessId: normalizeUuid(row.BusinessID),
+    contactId: normalizeUuid(row.ContactID),
+    factType: row.FactType as CustomerFact["factType"],
+    value: row.FactValue as string,
+    source:
+      row.Source === "OWNER_EDIT" || row.Source === "SYSTEM"
+        ? row.Source
+        : "CONVERSATION",
+    sourceConversationId: row.SourceConversationID
+      ? normalizeUuid(row.SourceConversationID)
+      : null,
+    confidence: Number(row.Confidence),
+    validFromUtc: asDate(row.ValidFromUtc),
+    validToUtc: row.ValidToUtc === null ? null : asDate(row.ValidToUtc),
+    supersededById: row.SupersededByID
+      ? normalizeUuid(row.SupersededByID)
+      : null,
+    createdAtUtc: asDate(row.CreatedAtUtc),
+  };
+}
+
+/** Hard cap per nightly pass; the next night continues where this stopped. */
+export const MAX_CONSOLIDATION_FACTS_PER_RUN = 5_000;
+
+/**
+ * Open facts for one tenant, oldest first, bounded. Ordered by contact so
+ * a capped run still consolidates whole contacts rather than half of many.
+ */
+export async function listOpenFactsForConsolidation(
+  params: { businessId: string; limit?: number },
+  deps: CustomerFactDbDeps = defaultDeps,
+): Promise<CustomerFact[]> {
+  const limit = Math.min(
+    MAX_CONSOLIDATION_FACTS_PER_RUN,
+    Math.max(1, params.limit ?? MAX_CONSOLIDATION_FACTS_PER_RUN),
+  );
+  const result = await deps.query<FactRow>(
+    `SELECT TOP (${limit}) ${FACT_COLUMNS}
+     FROM dbo.TblCustomerFact
+     WHERE BusinessID = @businessId AND ValidToUtc IS NULL
+     ORDER BY ContactID, FactType, ValidFromUtc`,
+    [{ name: "businessId", type: sql.UniqueIdentifier, value: params.businessId }],
+  );
+  return result.recordset.map(mapFactRaw);
+}
+
+/** Tenants that currently hold open facts (nightly runner discovery). */
+export async function listBusinessIdsWithOpenFacts(
+  deps: CustomerFactDbDeps = defaultDeps,
+): Promise<string[]> {
+  const result = await deps.query<{ BusinessID: string }>(
+    `SELECT DISTINCT BusinessID
+     FROM dbo.TblCustomerFact
+     WHERE ValidToUtc IS NULL`,
+  );
+  return result.recordset.map((row) => normalizeUuid(row.BusinessID));
+}
+
+export type ApplyConsolidationResult = {
+  /** Rows this call actually closed (guard matched). */
+  closedIds: string[];
+  /** Planned rows already closed by a concurrent run/extraction. */
+  alreadyClosedIds: string[];
+};
+
+/**
+ * Apply one contact's consolidation actions in one transaction. Every
+ * close is guarded on ValidToUtc IS NULL: a concurrent extraction,
+ * owner edit, or overlapping nightly run that already closed the row
+ * turns this close into a zero-row no-op instead of a double-close or a
+ * winner flip. That guard is the restart/overlap idempotency mechanism —
+ * re-applying the same plan after a crash closes only what remains.
+ */
+export async function applyConsolidationActions(
+  params: {
+    businessId: string;
+    contactId: string;
+    actions: ConsolidationAction[];
+  },
+  deps: CustomerFactDbDeps = defaultDeps,
+): Promise<ApplyConsolidationResult> {
+  const result: ApplyConsolidationResult = {
+    closedIds: [],
+    alreadyClosedIds: [],
+  };
+  const actions = params.actions.filter(
+    (action) => action.contactId === params.contactId && action.factId,
+  );
+  if (actions.length === 0) return result;
+  const runTransaction = deps.runTransaction ?? withTransaction;
+  await runTransaction(async (trx: TransactionClient) => {
+    for (const action of actions) {
+      const closed = await trx.execute(
+        `UPDATE dbo.TblCustomerFact
+         SET ValidToUtc = @validToUtc, SupersededByID = @supersededById
+         WHERE BusinessID = @businessId AND ContactID = @contactId
+           AND CustomerFactID = @factId AND ValidToUtc IS NULL`,
+        [
+          ...scopeInputs(params.businessId, params.contactId),
+          { name: "factId", type: sql.UniqueIdentifier, value: action.factId },
+          {
+            name: "validToUtc",
+            type: sql.DateTime2,
+            value: action.validToUtc,
+          },
+          {
+            name: "supersededById",
+            type: sql.UniqueIdentifier,
+            value: action.supersededById,
+          },
+        ],
+      );
+      if (closed > 0) result.closedIds.push(action.factId);
+      else result.alreadyClosedIds.push(action.factId);
+    }
+  });
+  return result;
+}
+
+/**
+ * Fact closures since an instant (owner-report weekly reflection).
+ * Superseded = closed with a winner link (duplicate/contradiction merge);
+ * the remainder is expiry/corruption/forget. Extraction supersedes count
+ * here too — the report labels the total honestly as closures, since no
+ * column distinguishes the closer and adding one needs a migration.
+ */
+export async function countFactClosuresSince(
+  params: { businessId: string; sinceUtc: Date },
+  deps: CustomerFactDbDeps = defaultDeps,
+): Promise<{ closed: number; superseded: number }> {
+  const result = await deps.query<{ Closed: number; Superseded: number }>(
+    `SELECT COUNT(*) AS Closed,
+            SUM(CASE WHEN SupersededByID IS NOT NULL THEN 1 ELSE 0 END)
+              AS Superseded
+     FROM dbo.TblCustomerFact
+     WHERE BusinessID = @businessId
+       AND ValidToUtc IS NOT NULL AND ValidToUtc >= @sinceUtc`,
+    [
+      { name: "businessId", type: sql.UniqueIdentifier, value: params.businessId },
+      { name: "sinceUtc", type: sql.DateTime2, value: params.sinceUtc },
+    ],
+  );
+  return {
+    closed: Number(result.recordset[0]?.Closed ?? 0),
+    superseded: Number(result.recordset[0]?.Superseded ?? 0),
+  };
 }

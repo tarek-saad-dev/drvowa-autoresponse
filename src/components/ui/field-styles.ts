@@ -4,7 +4,7 @@
  * work across light/dark themes without per-screen hex colors.
  */
 export const fieldBaseClass =
-  "w-full min-w-0 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm";
+  "w-full min-w-0 rounded-xl border border-border bg-card text-sm text-foreground";
 
 export const fieldInteractionClass =
   "transition-colors placeholder:text-muted-foreground " +

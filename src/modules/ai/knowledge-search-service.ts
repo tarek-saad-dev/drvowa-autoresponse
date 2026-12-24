@@ -21,6 +21,7 @@
  */
 
 import type { KnowledgeItem, Message } from "@/types/domain";
+import { normalizeUuid } from "@/lib/ids/uuid";
 import { filterCurrentlyValidKnowledge } from "@/modules/knowledge/validity";
 
 import {
@@ -31,6 +32,7 @@ import {
   searchKnowledgeHybrid,
   type KnowledgeSearchCandidate,
 } from "./hybrid-knowledge-search";
+import type { RankingWeights } from "./knowledge-ranking";
 import {
   listKnowledgeEmbeddings,
   syncKnowledgeEmbeddings,
@@ -74,6 +76,8 @@ export type KnowledgeSelectionMode =
 export interface KnowledgeSelection {
   items: KnowledgeItem[];
   mode: KnowledgeSelectionMode;
+  /** Provider calls this selection spent (context-budget harness). */
+  meter: { embeddingCalls: number; embeddingTexts: number; rerankerCalls: number };
   /** Why lexical fallback / abstention happened, for logs. */
   reason?: string;
   bestKeywordScore?: number;
@@ -98,6 +102,12 @@ export interface KnowledgeSearchDeps {
    * Arabic rerankers can hurt; enable only after local measurement),
    * null = explicitly off, provider = injected (tests/eval).
    */
+  /**
+   * Ranking factors (recency/importance/MemoryBank) over the hybrid
+   * pool. Default off: measurement kept them opt-in until importance
+   * / access data sources exist (docs/eval/harden-eval-ranking).
+   */
+  ranking?: RankingWeights;
   reranker?: RerankerProvider | null;
   /** Hybrid pool size fed to the reranker before trimming to limit. */
   rerankPoolSize?: number;
@@ -118,15 +128,26 @@ export async function selectKnowledgeForReply(params: {
   deps?: KnowledgeSearchDeps;
 }): Promise<KnowledgeSelection> {
   const deps = params.deps ?? {};
+  // Tenant isolation is enforced here, not trusted from the caller: the
+  // lexical selector has no tenant concept, and identical knowledge-item
+  // ids across tenants must never resolve to the foreign row. Every path
+  // below (lexical fallback, hybrid candidates, embedding attach, hit
+  // resolution) works on this tenant's items only.
+  const tenantItems = params.items.filter(
+    (item) => normalizeUuid(item.businessId) === normalizeUuid(params.businessId),
+  );
+  const meter = { embeddingCalls: 0, embeddingTexts: 0, rerankerCalls: 0 };
   const lexical = (reason: string): KnowledgeSelection => ({
     items: selectRelevantKnowledge({
-      items: params.items,
+      items: tenantItems,
       recentMessages: params.recentMessages,
       maxChars: params.maxChars,
       now: params.now,
+      businessId: params.businessId,
     }),
     mode: "lexical-fallback",
     reason,
+    meter: { ...meter },
   });
 
   if (deps.enabled === false || !isHybridKnowledgeSearchEnabled()) {
@@ -136,22 +157,33 @@ export async function selectKnowledgeForReply(params: {
   // M2 hard rule first: expired/superseded/archived items never reach
   // ranking in either path (the lexical selector filters again itself).
   const validItems = filterCurrentlyValidKnowledge(
-    params.items,
+    tenantItems,
     params.now ?? new Date(),
   );
   if (validItems.length === 0) {
-    return { items: [], mode: "hybrid-abstain", reason: "no_valid_knowledge" };
+    return { items: [], mode: "hybrid-abstain", reason: "no_valid_knowledge", meter: { ...meter } };
   }
 
   const query = latestCustomerQuery(params.recentMessages);
   if (!query.trim()) return lexical("empty_query");
 
-  let provider: EmbeddingProvider;
+  let rawProvider: EmbeddingProvider;
   try {
-    provider = (deps.createProvider ?? defaultProvider)();
+    rawProvider = (deps.createProvider ?? defaultProvider)();
   } catch {
     return lexical("no_embedding_provider");
   }
+  // Count every embedding call/text this reply spends (sync + query) so
+  // the per-reply call budget is measured, not assumed.
+  const provider: EmbeddingProvider = {
+    model: rawProvider.model,
+    dimensions: rawProvider.dimensions,
+    async embed(texts, taskType) {
+      meter.embeddingCalls += 1;
+      meter.embeddingTexts += texts.length;
+      return rawProvider.embed(texts, taskType);
+    },
+  };
 
   const candidates: KnowledgeSearchCandidate[] = validItems.map((item) => ({
     knowledgeItemId: item.knowledgeItemId,
@@ -164,6 +196,9 @@ export async function selectKnowledgeForReply(params: {
     isActive: item.isActive,
     updatedAtUtc: item.updatedAtUtc,
     aliases: item.aliases,
+    importance: item.importance,
+    accessCount: item.accessCount,
+    lastAccessedAtUtc: item.lastAccessedAtUtc,
   }));
 
   let stored: StoredKnowledgeEmbedding[];
@@ -185,11 +220,18 @@ export async function selectKnowledgeForReply(params: {
   }
   if (stored.length === 0) return lexical("no_stored_embeddings");
 
+  // A stored embedding from another tenant (same item id) must never
+  // attach to this tenant's candidate or influence its ranking.
   const embeddingById = new Map(
-    stored.map((row) => [row.knowledgeItemId, row]),
+    stored
+      .filter(
+        (row) =>
+          normalizeUuid(row.businessId) === normalizeUuid(params.businessId),
+      )
+      .map((row) => [normalizeUuid(row.knowledgeItemId), row]),
   );
   for (const candidate of candidates) {
-    const row = embeddingById.get(candidate.knowledgeItemId);
+    const row = embeddingById.get(normalizeUuid(candidate.knowledgeItemId));
     if (row) {
       candidate.embedding = row.embedding;
       candidate.contentHash = row.contentHash;
@@ -211,6 +253,8 @@ export async function selectKnowledgeForReply(params: {
         : replyLimit,
       minKeywordScore: deps.minKeywordScore,
       minVectorSimilarity: deps.minVectorSimilarity,
+      ranking: deps.ranking,
+      now: params.now,
     });
   } catch {
     return lexical("hybrid_search_failed");
@@ -223,6 +267,7 @@ export async function selectKnowledgeForReply(params: {
       reason: result.reason,
       bestKeywordScore: result.bestKeywordScore,
       bestVectorSimilarity: result.bestVectorSimilarity,
+      meter: { ...meter },
     };
   }
 
@@ -232,6 +277,7 @@ export async function selectKnowledgeForReply(params: {
   let hits = result.results;
   if (reranker && hits.length > 1) {
     try {
+      meter.rerankerCalls += 1;
       const scores = await reranker.rerank(
         query,
         hits.map((hit) => ({
@@ -285,5 +331,6 @@ export async function selectKnowledgeForReply(params: {
     mode: "hybrid",
     bestKeywordScore: result.bestKeywordScore,
     bestVectorSimilarity: result.bestVectorSimilarity,
+    meter: { ...meter },
   };
 }

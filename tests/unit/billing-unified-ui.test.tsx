@@ -29,7 +29,7 @@ const baseProps = {
 describe("unified subscription and usage page", () => {
   it("does not show plan cards or transfer instructions on initial load", () => {
     const html = renderToStaticMarkup(<BillingPlansClient {...baseProps} />);
-    expect(html).toContain("تغيير الباقة");
+    expect(html).toContain("ترقية / تغيير الباقة");
     expect(html).not.toContain("plan-card-STARTER");
     expect(html).not.toContain("معرّف InstaPay");
     expect(html).not.toContain('role="dialog"');
@@ -53,11 +53,19 @@ describe("unified subscription and usage page", () => {
     expect(html).not.toContain("معرّف InstaPay");
   });
 
+  it("disables the upgrade CTA with a reason for non-managers", () => {
+    const html = renderToStaticMarkup(
+      <BillingPlansClient {...baseProps} canManage={false} />,
+    );
+    expect(html).toContain("متاح لمالك النشاط أو الأدمن فقط");
+    expect(html).toMatch(/disabled[^>]*>ترقية \/ تغيير الباقة/);
+  });
+
   it("blocks new plans when payment is under review", () => {
     const html = renderToStaticMarkup(
       <BillingPlansClient {...baseProps} initialPendingReview />,
     );
     expect(html).toContain("أثناء مراجعة التحويل الحالي");
-    expect(html).toMatch(/disabled[^>]*>تغيير الباقة/);
+    expect(html).toMatch(/disabled[^>]*>ترقية \/ تغيير الباقة/);
   });
 });

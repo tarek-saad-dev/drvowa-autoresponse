@@ -12,14 +12,19 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-/** Variants use Brand V2 semantic tokens instead of fixed colors. */
+/**
+ * Cinematic variants on semantic tokens: one neon primary action with a
+ * restrained glow, glass for secondary/outline over charcoal scenes.
+ */
 const variantClass: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover",
-  default: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover",
-  secondary: "bg-secondary text-secondary-foreground hover:bg-surface",
+  primary:
+    "bg-primary text-primary-foreground shadow-[0_0_22px_color-mix(in_srgb,var(--primary)_32%,transparent)] hover:bg-primary-hover",
+  default:
+    "bg-primary text-primary-foreground shadow-[0_0_22px_color-mix(in_srgb,var(--primary)_32%,transparent)] hover:bg-primary-hover",
+  secondary: "drvo-glass text-foreground hover:border-primary/35",
   ghost: "bg-transparent text-foreground hover:bg-secondary",
   danger: "bg-destructive text-destructive-foreground hover:opacity-90",
-  outline: "border border-input bg-card text-foreground hover:bg-secondary",
+  outline: "drvo-glass text-foreground hover:border-primary/40 hover:text-primary",
 };
 
 const sizeClass: Record<ButtonSize, string> = {
@@ -44,10 +49,10 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex min-w-0 items-center justify-center gap-2 rounded-lg py-2 font-semibold",
+        "inline-flex min-w-0 items-center justify-center gap-2 rounded-full py-2 font-extrabold active:scale-[0.98] motion-reduce:active:scale-100",
         "transition-[color,background-color,border-color,box-shadow] duration-150",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        "disabled:cursor-not-allowed disabled:opacity-50",
+        "disabled:cursor-not-allowed disabled:border-border disabled:bg-surface disabled:text-muted-foreground disabled:shadow-none",
         "motion-reduce:transition-none",
         variantClass[variant],
         sizeClass[size],

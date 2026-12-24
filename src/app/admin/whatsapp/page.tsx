@@ -1,8 +1,6 @@
 import { requirePlatformAdmin } from "@/modules/platform-admin/service";
 import * as channelRepo from "@/modules/channels/repository";
-import {
-  adminCompatibilityLabel,
-} from "@/modules/channels/compatibility";
+import { deriveConnectionStatus } from "@/modules/channels/connection-status";
 import {
   getAccountStatus,
   WhatsAppRuntimeError,
@@ -10,6 +8,8 @@ import {
 import { AdminWhatsAppDiagnostics } from "@/components/admin/admin-whatsapp-diagnostics";
 import { buildIncidentView, type IncidentView } from "@/modules/channels/incident-view";
 import { listOpenWhatsAppAdminAlerts } from "@/modules/reliability/whatsapp-alert-service";
+import { incidentLabelAr } from "@/modules/reliability/whatsapp-disconnect-alert-policy";
+import { formatCairoDateTime } from "@/components/admin/whatsapp-admin-labels";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +73,26 @@ export default async function AdminWhatsAppPage() {
         (live?.compatibilityStatus as typeof c.compatibilityStatus) ||
         c.compatibilityStatus;
 
+      // One derived status for the row: live probe wins over DB status,
+      // compatibility is decryption evidence only. Raw signals stay
+      // available as technical detail in the diagnostics table.
+      const connectionStatus = deriveConnectionStatus({
+        dbStatus: c.status,
+        isActive: c.isActive,
+        liveState: live?.state ?? null,
+        liveReady: live?.ready ?? null,
+        liveProbe: live ? "ok" : c.externalAccountKey ? "failed" : "not_attempted",
+        compatibilityStatus: status,
+        compatibilityUpdatedAt: c.compatibilityUpdatedAt
+          ? c.compatibilityUpdatedAt.toISOString()
+          : null,
+        openIncidentCodes:
+          live?.incidents && !live.incidents.stale
+            ? live.incidents.active.map((i) => i.issue)
+            : [],
+        checkedAt: live ? new Date().toISOString() : null,
+      });
+
       return {
         channelConnectionId: c.channelConnectionId,
         businessId: c.businessId,
@@ -84,7 +104,7 @@ export default async function AdminWhatsAppPage() {
         isActive: c.isActive,
         runtimeEngine: c.runtimeEngine,
         compatibilityStatus: status,
-        compatibilityLabel: adminCompatibilityLabel(status),
+        connectionStatus,
         compatibilityReason: c.compatibilityReason,
         compatibilityUpdatedAt: c.compatibilityUpdatedAt
           ? c.compatibilityUpdatedAt.toISOString()
@@ -99,9 +119,10 @@ export default async function AdminWhatsAppPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold">WhatsApp reliability &amp; compatibility</h2>
+        <h2 className="text-xl font-semibold">موثوقية واتساب والتوافق</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Live worker diagnostics and recent incidents. Refresh to get the latest sample; no automatic engine switching.
+          تشخيص حي لعامل واتساب والحوادث الأخيرة، وكل الأوقات بتوقيت القاهرة.
+          حدّث الصفحة لأحدث عينة؛ لا يوجد تبديل تلقائي لمحرك التشغيل.
         </p>
       </div>
       <section className="rounded-lg border border-border p-4">
@@ -109,8 +130,8 @@ export default async function AdminWhatsAppPage() {
         <p className="mt-1 text-xs text-muted-foreground">آخر 100 تنبيه مسجل في قاعدة البيانات؛ التنبيه القديم يحتاج إعادة تحقق ولا يعني أن العطل مستمر مؤكدًا.</p>
         {!alerts.length ? <p className="mt-3 text-sm text-muted-foreground">لا توجد تنبيهات مفتوحة مسجلة.</p> :
           <div className="mt-3 divide-y divide-border">{alerts.map(a => <div key={a.IncidentID} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <div><p className="font-bold">{a.BusinessName ?? "—"}</p><p className="font-mono text-xs text-warning">{a.DetailCode}</p></div>
-            <div className="text-xs text-muted-foreground" dir="ltr"><p>Detected: {a.DetectedAtUtc.toISOString().slice(0,19)} UTC</p><p>Last seen: {a.LastSeenAtUtc.toISOString().slice(0,19)} UTC</p>{a.Stale ? <p className="text-warning">Stale — verify</p> : null}</div>
+            <div><p className="font-bold">{a.BusinessName ?? "—"}</p><p className="text-xs text-warning">{incidentLabelAr(a.IncidentKind, a.DetailCode)}</p><p className="font-mono text-[11px] text-muted-foreground" dir="ltr">{a.IncidentKind}{a.DetailCode ? ` · ${a.DetailCode}` : ""}</p></div>
+            <div className="text-xs text-muted-foreground"><p>اكتُشف: {formatCairoDateTime(a.DetectedAtUtc)}</p><p>آخر ظهور: {formatCairoDateTime(a.LastSeenAtUtc)}</p>{a.Stale ? <p className="text-warning">قديم — يحتاج إعادة تحقق</p> : null}</div>
           </div>)}</div>}
       </section>
       <AdminWhatsAppDiagnostics rows={rows} />

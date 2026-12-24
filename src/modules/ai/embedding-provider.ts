@@ -45,6 +45,7 @@ export function l2Normalize(vector: number[]): number[] {
 }
 
 export function cosineSimilarity(a: number[], b: number[]): number {
+  if (!Array.isArray(a) || !Array.isArray(b)) return 0;
   if (a.length === 0 || a.length !== b.length) return 0;
   let dot = 0;
   let normA = 0;
@@ -55,7 +56,8 @@ export function cosineSimilarity(a: number[], b: number[]): number {
     normB += b[i]! * b[i]!;
   }
   if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  const similarity = dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  return Number.isFinite(similarity) ? similarity : 0;
 }
 
 /** Structural subset of the @google/genai client, injectable for tests. */
@@ -125,6 +127,20 @@ export function createGeminiEmbeddingProvider(options?: {
         }
         return embeddings.map((embedding, index) => {
           const values = embedding.values ?? [];
+          // Corrupt provider payload (NaN/Infinity/non-numeric) must fail
+          // typed here so hybrid search falls back to lexical, instead of
+          // poisoning cosine scores with NaN downstream.
+          if (
+            !Array.isArray(values)
+            || values.some(
+              (value) => typeof value !== "number" || !Number.isFinite(value),
+            )
+          ) {
+            throw new EmbeddingProviderError(
+              `Gemini returned a corrupt embedding at index ${index}`,
+              "GEMINI_EMBEDDING_CORRUPT",
+            );
+          }
           if (values.length === 0) {
             throw new EmbeddingProviderError(
               `Gemini returned an empty embedding at index ${index}`,

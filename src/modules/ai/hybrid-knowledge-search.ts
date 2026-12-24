@@ -1,4 +1,5 @@
 import type { KnowledgeItem } from "@/types/domain";
+import { normalizeUuid } from "@/lib/ids/uuid";
 import {
   hashInput,
   normalizeForSearch,
@@ -10,6 +11,12 @@ import {
   type EmbeddingProvider,
 } from "./embedding-provider";
 import {
+  applyRankingFactors,
+  rankingWeightsEnabled,
+  type RankingWeights,
+} from "./knowledge-ranking";
+import {
+  filterConflictingTitleSiblings,
   keywordRelevanceScore,
   meaningfulQueryTokens,
 } from "./knowledge-retrieval";
@@ -72,6 +79,10 @@ export type KnowledgeSearchCandidate = Pick<
   embedding?: number[] | null;
   /** Hash of the text the stored embedding was computed from. */
   contentHash?: string | null;
+  /** Ranking signals (knowledge-ranking.ts); absent = neutral. */
+  importance?: number | null;
+  accessCount?: number | null;
+  lastAccessedAtUtc?: Date | null;
 };
 
 export interface HybridSearchHit {
@@ -164,6 +175,19 @@ export function knowledgeContentHash(item: EmbeddingTextInput): string {
   return hashInput(normalizeForSearch(embeddingInputText(item)));
 }
 
+/** First row per knowledge-item id wins (ids are unique per tenant). */
+function dedupeByItemId(
+  items: KnowledgeSearchCandidate[],
+): KnowledgeSearchCandidate[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const id = normalizeUuid(item.knowledgeItemId);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
 export interface StoredEmbeddingRef {
   knowledgeItemId: string;
   contentHash: string;
@@ -190,8 +214,12 @@ export function planReembedding(params: {
   stored: StoredEmbeddingRef[];
   embeddingModel?: string;
 }): ReembeddingPlan {
-  const eligible = params.items.filter(
-    (item) => item.businessId === params.businessId && item.isActive,
+  const eligible = dedupeByItemId(
+    params.items.filter(
+      (item) =>
+        normalizeUuid(item.businessId) === normalizeUuid(params.businessId)
+        && item.isActive,
+    ),
   );
   const eligibleIds = new Set(eligible.map((item) => item.knowledgeItemId));
   const storedById = new Map(params.stored.map((ref) => [ref.knowledgeItemId, ref]));
@@ -285,15 +313,29 @@ export async function searchKnowledgeHybrid(params: {
   rrfK?: number;
   minKeywordScore?: number;
   minVectorSimilarity?: number;
+  /**
+   * Generative-Agents / MemoryBank ranking factors over the fused
+   * pool (knowledge-ranking.ts). Default off — enable only on
+   * measured improvement; factors reorder evidence, never add it.
+   */
+  ranking?: RankingWeights;
+  /** Injectable clock for ranking factors (tests/eval). */
+  now?: Date;
 }): Promise<HybridSearchResult> {
   const limit = params.limit ?? 8;
   const minKeywordScore = params.minKeywordScore ?? DEFAULT_MIN_KEYWORD_SCORE;
   const minVectorSimilarity =
     params.minVectorSimilarity ?? DEFAULT_MIN_VECTOR_SIMILARITY;
 
-  // Tenant + activity filter BEFORE any ranking, always.
-  const eligible = params.candidates.filter(
-    (item) => item.businessId === params.businessId && item.isActive,
+  // Tenant + activity filter BEFORE any ranking, always. Identical item
+  // ids are deduped (first wins) so one row cannot double-rank or shadow
+  // another in the id-keyed fusion maps below.
+  const eligible = dedupeByItemId(
+    params.candidates.filter(
+      (item) =>
+        normalizeUuid(item.businessId) === normalizeUuid(params.businessId)
+        && item.isActive,
+    ),
   );
   if (eligible.length === 0) {
     return {
@@ -451,14 +493,38 @@ export async function searchKnowledgeHybrid(params: {
   const keywordRankById = new Map(keywordRanking.map((id, i) => [id, i + 1]));
   const vectorRankById = new Map(vectorRanking.map((id, i) => [id, i + 1]));
 
-  const results = fused.slice(0, limit).map(({ id, rrfScore }) => ({
-    item: byId.get(id)!,
-    rrfScore,
-    keywordScore: keywordScoreById.get(id) ?? 0,
-    vectorSimilarity: similarityById.get(id) ?? null,
-    keywordRank: keywordRankById.get(id) ?? null,
-    vectorRank: vectorRankById.get(id) ?? null,
-  }));
+  // Sibling exclusion over the full fused pool, then trim: dropping
+  // the wrong-branch item backfills from lower-ranked evidence
+  // instead of shrinking the context.
+  const fusedItems = fused.map(({ id }) => byId.get(id)!);
+  const keptIds = new Set(
+    filterConflictingTitleSiblings(fusedItems, eligible, params.query)
+      .map((item) => item.knowledgeItemId),
+  );
+  const keptFused = fused.filter(({ id }) => keptIds.has(id));
+  const orderedFused = rankingWeightsEnabled(params.ranking)
+    ? applyRankingFactors(
+        keptFused.map(({ id, rrfScore }) => ({
+          item: byId.get(id)!,
+          rrfScore,
+        })),
+        params.ranking!,
+        params.now ?? new Date(),
+      ).map((hit) => ({
+        id: hit.item.knowledgeItemId,
+        rrfScore: hit.rrfScore,
+      }))
+    : keptFused;
+  const results = orderedFused
+    .slice(0, limit)
+    .map(({ id, rrfScore }) => ({
+      item: byId.get(id)!,
+      rrfScore,
+      keywordScore: keywordScoreById.get(id) ?? 0,
+      vectorSimilarity: similarityById.get(id) ?? null,
+      keywordRank: keywordRankById.get(id) ?? null,
+      vectorRank: vectorRankById.get(id) ?? null,
+    }));
 
   return { status: "ok", results, bestKeywordScore, bestVectorSimilarity };
 }

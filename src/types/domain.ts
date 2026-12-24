@@ -140,6 +140,15 @@ export type KnowledgeItem = {
   validToUtc?: Date | null;
   reviewAtUtc?: Date | null;
   aliases?: string[];
+  /**
+   * Ranking signals (knowledge-ranking.ts). Optional and currently
+   * unpopulated by the repository — no importance/access columns
+   * exist yet; absent signals rank neutral. Populating them is a
+   * future migration + owner-UI decision, not assumed here.
+   */
+  importance?: number | null;
+  accessCount?: number | null;
+  lastAccessedAtUtc?: Date | null;
   createdAtUtc: Date;
   updatedAtUtc: Date;
 };

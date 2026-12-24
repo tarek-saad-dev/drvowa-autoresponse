@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils/cn";
 type AlertVariant = "info" | "success" | "warning" | "error";
 
 const variantClass: Record<AlertVariant, string> = {
-  info: "border-info/30 bg-info-soft text-info",
-  success: "border-success/30 bg-success-soft text-success",
-  warning: "border-warning/30 bg-warning-soft text-warning",
-  error: "border-destructive/30 bg-destructive-soft text-destructive",
+  info: "bg-info-soft/70 text-info",
+  success: "bg-success-soft/70 text-success",
+  warning: "bg-warning-soft/70 text-warning",
+  error: "bg-destructive-soft/70 text-destructive",
 };
 
 export type AlertProps = HTMLAttributes<HTMLDivElement> & {
@@ -28,7 +28,7 @@ export function Alert({
     <div
       role={variant === "warning" || variant === "error" ? "alert" : "status"}
       className={cn(
-        "rounded-lg border px-4 py-3 text-sm leading-6",
+        "rounded-2xl px-4 py-3.5 text-sm leading-6",
         variantClass[variant],
         className,
       )}

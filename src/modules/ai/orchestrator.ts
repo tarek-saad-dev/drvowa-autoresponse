@@ -44,6 +44,8 @@ import {
 import {
   aiOutboundIdempotencyKey,
 } from "./outbound-policy";
+import { stripMarkdownForWhatsApp } from "./reply-text";
+import { guardUnconfirmedClaims } from "./reply-claim-guard";
 import {
   MAX_HISTORY_MESSAGES,
   MAX_KNOWLEDGE_CHARS,
@@ -54,9 +56,16 @@ import {
   type KnowledgeSearchDeps,
 } from "./knowledge-search-service";
 import {
+  formatConversationMemoryBlock,
   isConversationMemoryEnabled,
+  MAX_MEMORY_BLOCK_CHARS,
   type ConversationMemoryContext,
 } from "./conversation-memory";
+import {
+  checkCallBudget,
+  emptyCallMeter,
+  enforceContextBudget,
+} from "./context-budget";
 import {
   getDefaultConversationMemoryPort,
   type ConversationMemoryPort,
@@ -573,7 +582,7 @@ export async function processAiReplyJob(params: {
       bestKeywordScore: knowledgeSelection.bestKeywordScore ?? null,
       bestVectorSimilarity: knowledgeSelection.bestVectorSimilarity ?? null,
     }, logger);
-    const knowledge = relevantKnowledge.map((item) => ({
+    let knowledge = relevantKnowledge.map((item) => ({
       category: item.category,
       title: item.title,
       content: item.content,
@@ -651,6 +660,74 @@ export async function processAiReplyJob(params: {
         }, logger);
       }
     }
+    // Context budget harness: measure every injected section and enforce
+    // hard ceilings with the fixed degradation ladder (facts → summary →
+    // knowledge). History gets absolute caps so a giant message cannot
+    // bypass the ceiling. Pure trimming only — never rewrites content.
+    const budgetStartedAt = Date.now();
+    const budgeted = enforceContextBudget({
+      knowledgeItems: knowledge.map(
+        (item) =>
+          `${item.topicTitle?.trim() ? `TOPIC: ${item.topicTitle}\n` : ""}[${item.category}] ${item.title}\n${item.content}`,
+      ),
+      customerFacts: customerFactsBlock,
+      memory: conversationMemory
+        ? formatConversationMemoryBlock(
+            conversationMemory,
+            MAX_MEMORY_BLOCK_CHARS,
+          )
+        : null,
+      liveContext: liveErpContext.text,
+      history: recentMessages.map((m) => m.textContent ?? ""),
+    });
+    knowledge = budgeted.knowledgeKeptIndexes.map((index, position) => {
+      const item = knowledge[index]!;
+      const keptText = budgeted.knowledgeItems[position]!;
+      // A lone truncated survivor carries its cut in the rendered text;
+      // reflect it in content so the provider cannot re-expand it.
+      return keptText.length < item.content.length
+        ? { ...item, content: keptText }
+        : item;
+    });
+    customerFactsBlock = budgeted.sections.customerFacts;
+    const conversationMemoryBlock = budgeted.sections.memory;
+    const budgetedLiveContext = budgeted.sections.liveContext;
+    const budgetedHistory = recentMessages
+      .slice(recentMessages.length - budgeted.sections.history.length)
+      .map((message, index) => ({
+        ...message,
+        textContent: budgeted.sections.history[index] ?? message.textContent,
+      }));
+    const callMeter = {
+      ...emptyCallMeter(),
+      modelCalls: liveErpContext.replyText ? 0 : 1,
+      embeddingCalls: knowledgeSelection.meter.embeddingCalls,
+      embeddingTexts: knowledgeSelection.meter.embeddingTexts,
+      rerankerCalls: knowledgeSelection.meter.rerankerCalls,
+    };
+    const callVerdict = checkCallBudget(callMeter);
+    logAi("context_budget", {
+      businessId,
+      conversationId: job.conversationId,
+      jobId: job.aiReplyJobId,
+      injectedCharsBefore: budgeted.before.total.chars,
+      injectedChars: budgeted.after.total.chars,
+      injectedApproxTokens: budgeted.after.total.approxTokens,
+      knowledgeChars: budgeted.after.knowledge.chars,
+      customerFactsChars: budgeted.after.customerFacts.chars,
+      memoryChars: budgeted.after.memory.chars,
+      historyChars: budgeted.after.history.chars,
+      liveContextChars: budgeted.after.liveContext.chars,
+      degradationSteps: budgeted.steps,
+      stillOverBudget: budgeted.stillOverBudget,
+      modelCalls: callMeter.modelCalls,
+      embeddingCalls: callMeter.embeddingCalls,
+      embeddingTexts: callMeter.embeddingTexts,
+      rerankerCalls: callMeter.rerankerCalls,
+      callBudgetViolations: callVerdict.violations,
+      budgetEnforceMs: Date.now() - budgetStartedAt,
+    }, logger);
+
     const provider = params.provider ?? createGeminiProvider();
 
     logAi("generation_start", {
@@ -686,21 +763,44 @@ export async function processAiReplyJob(params: {
             instructions: agent.instructions,
           },
           knowledge,
-          recentMessages: recentMessages.map((m) => ({
+          recentMessages: budgetedHistory.map((m) => ({
             direction: m.direction,
             textContent: m.textContent,
             createdAtUtc: m.createdAtUtc,
             messageId: m.messageId,
           })),
           customerPhoneHint,
-          liveContext: liveErpContext.text,
+          liveContext: budgetedLiveContext,
           conversationMemory,
+          conversationMemoryBlock,
           customerFactsBlock,
         });
         replyText = generated.text;
         modelName = generated.model;
         genLatency = generated.latencyMs;
       }
+      if (!replyText.trim()) {
+        await releaseAiQuota();
+        return finishTerminal("FAILED", "GEMINI_EMPTY");
+      }
+      // Outbound safety normalization before persist, so the stored reply,
+      // any crash-retry reuse, and the sent message are identical: strip
+      // Markdown, and block booking/discount confirmations that no
+      // successful ERP write verified. Only the ERP-verified write reply
+      // (which bypasses generation) may confirm a booking change.
+      const guarded = guardUnconfirmedClaims(
+        stripMarkdownForWhatsApp(replyText),
+        { booking: modelName === "erp-verified-action" },
+      );
+      if (guarded.blocked.length > 0) {
+        logAi("unconfirmed_claim_blocked", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          blocked: guarded.blocked,
+        }, logger);
+      }
+      replyText = guarded.text;
       if (!replyText.trim()) {
         await releaseAiQuota();
         return finishTerminal("FAILED", "GEMINI_EMPTY");
@@ -740,6 +840,22 @@ export async function processAiReplyJob(params: {
       model: modelName,
     }, logger);
   } else {
+    // Reused replies were normalized before persist; re-applying is
+    // deterministic and also covers rows persisted before this guard.
+    const guarded = guardUnconfirmedClaims(
+      stripMarkdownForWhatsApp(replyText),
+      { booking: modelName === "erp-verified-action" },
+    );
+    if (guarded.blocked.length > 0) {
+      logAi("unconfirmed_claim_blocked", {
+        businessId,
+        conversationId: job.conversationId,
+        jobId: job.aiReplyJobId,
+        blocked: guarded.blocked,
+        reused: true,
+      }, logger);
+    }
+    replyText = guarded.text;
     logAi("generation_reused", {
       businessId,
       conversationId: job.conversationId,
@@ -1108,6 +1224,8 @@ export async function processAiReplyJob(params: {
           conversationId: job.conversationId,
           jobId: job.aiReplyJobId,
           status: refresh.status,
+          // Primary + fallback on fallback_updated; zero when not due.
+          summarizerCalls: refresh.status === "fallback_updated" ? 2 : 1,
         }, logger);
       }
     } catch {
@@ -1140,6 +1258,7 @@ export async function processAiReplyJob(params: {
           superseded: extraction.superseded,
           invalidated: extraction.invalidated,
           rejected: extraction.rejected,
+          extractorCalls: extraction.status === "fallback_extracted" ? 2 : 1,
         }, logger);
       }
     } catch {

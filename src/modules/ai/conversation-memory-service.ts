@@ -8,6 +8,8 @@
  * memory must never block or break a reply.
  */
 
+import { normalizeUuid } from "@/lib/ids/uuid";
+
 import {
   deterministicSummarizer,
   extractSlotsFromMessages,
@@ -26,6 +28,7 @@ import {
   type StoredConversationMemory,
 } from "./conversation-memory-repository";
 import { createGeminiConversationSummarizer } from "./gemini-summarizer";
+import { createKeyedLease, type KeyedLease } from "./keyed-lease";
 
 export type ConversationMemoryDeps = {
   getMemory: (params: {
@@ -52,6 +55,8 @@ export type ConversationMemoryDeps = {
   /** Primary summarizer; deterministic fallback is applied on any failure. */
   summarizer: ConversationSummarizer;
   fallbackSummarizer?: ConversationSummarizer;
+  /** Per-conversation refresh exclusion; injectable for tests. */
+  lease?: KeyedLease;
 };
 
 export type ConversationMemoryPort = {
@@ -64,17 +69,46 @@ export type ConversationMemoryPort = {
     businessId: string;
     conversationId: string;
     historyWindowMessages: number;
-  }) => Promise<{ status: "not_due" | "updated" | "fallback_updated" }>;
+  }) => Promise<{
+    status: "not_due" | "updated" | "fallback_updated" | "in_progress" | "failed_open";
+  }>;
 };
 
 export function createConversationMemoryPort(
   deps: ConversationMemoryDeps,
 ): ConversationMemoryPort {
   const fallback = deps.fallbackSummarizer ?? deterministicSummarizer;
+  const lease = deps.lease ?? createKeyedLease();
+
+  // A summary stored for another tenant/conversation (identical
+  // conversation id across tenants) is treated as absent: never
+  // injected, and never folded into this tenant's next summary.
+  const inScope = (
+    stored: StoredConversationMemory | null,
+    params: { businessId: string; conversationId: string },
+  ): StoredConversationMemory | null =>
+    stored
+    && typeof stored.businessId === "string"
+    && typeof stored.conversationId === "string"
+    && normalizeUuid(stored.businessId) === normalizeUuid(params.businessId)
+    && normalizeUuid(stored.conversationId)
+      === normalizeUuid(params.conversationId)
+      ? stored
+      : null;
 
   return {
     async loadForReply(params) {
-      const stored = await deps.getMemory(params);
+      const stored = inScope(await deps.getMemory(params), params);
+      // Corrupt stored row (non-string summary / non-object slots) must
+      // degrade to no memory, never crash the reply that loads it.
+      if (
+        stored
+        && (typeof stored.summaryText !== "string"
+          || !stored.slots
+          || typeof stored.slots !== "object")
+      ) {
+        return null;
+      }
       // No stored summary yet (short conversation, or first long one before
       // its post-send refresh): inject nothing, keeping short-thread prompts
       // byte-identical to the pre-memory baseline.
@@ -91,10 +125,28 @@ export function createConversationMemoryPort(
     },
 
     async refreshIfDue(params) {
-      const [stored, totalMessages] = await Promise.all([
+      const leaseKey = `summary-refresh:${params.businessId}:${params.conversationId}`;
+      if (!lease.tryAcquire(leaseKey)) return { status: "in_progress" };
+      try {
+        return await refreshSegment(params);
+      } catch {
+        // Fail-open at the port: summarizer + fallback + DB failures all
+        // report failed_open; the count-based plan retries next reply.
+        return { status: "failed_open" };
+      } finally {
+        lease.release(leaseKey);
+      }
+    },
+  };
+
+  async function refreshSegment(
+    params: Parameters<ConversationMemoryPort["refreshIfDue"]>[0],
+  ): Promise<{ status: "not_due" | "updated" | "fallback_updated" }> {
+      const [rawStored, totalMessages] = await Promise.all([
         deps.getMemory(params),
         deps.countMessages(params),
       ]);
+      const stored = inScope(rawStored, params);
       const summarizedMessageCount = stored?.summarizedMessageCount ?? 0;
       const plan = planSummaryRefresh({
         totalMessages,
@@ -135,8 +187,7 @@ export function createConversationMemoryPort(
         slots: extractSlotsFromMessages(foldMessages, stored?.slots ?? {}),
       });
       return { status: usedFallback ? "fallback_updated" : "updated" };
-    },
-  };
+  }
 }
 
 let defaultPort: ConversationMemoryPort | null = null;

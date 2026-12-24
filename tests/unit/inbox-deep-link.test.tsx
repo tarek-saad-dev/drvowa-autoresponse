@@ -44,7 +44,8 @@ describe("Inbox conversation deep links", () => {
     expect(html).toContain("محتاج حد يتابع الطلب");
     expect(html).toContain('aria-label="محتوى المحادثة"');
     expect(html).toContain("رد يدوي");
-    expect(html).not.toContain("كل محادثاتك. في مكان واحد.");
+    expect(html).not.toContain("كل محادثاتك.");
+    expect(html).not.toContain("في مكان واحد.");
   });
   it("stays on the normal unselected inbox only when no conversation was requested", () => {
     const html = renderToStaticMarkup(createElement(InboxPanel, {
@@ -53,6 +54,7 @@ describe("Inbox conversation deep links", () => {
       initialHasMore: true,
       initialCursor: null,
     }));
-    expect(html).toContain("كل محادثاتك. في مكان واحد.");
+    expect(html).toContain("كل محادثاتك.");
+    expect(html).toContain("في مكان واحد.");
   });
 });

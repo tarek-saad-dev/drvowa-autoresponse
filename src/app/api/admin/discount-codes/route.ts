@@ -3,6 +3,11 @@ import { query, sql } from "@/lib/db";
 import { requirePlatformAdmin } from "@/modules/platform-admin/service";
 import { handleApiError, jsonOk, parseJsonBody } from "@/lib/api/http";
 import { normalizeDiscountCode } from "@/modules/pricing/discount-codes";
+import {
+  DISCOUNT_HARD_LIMITS,
+  discountConfirmationError,
+  discountRisks,
+} from "@/modules/pricing/discount-safety";
 import { ConflictError, ValidationError } from "@/lib/tenancy/errors";
 
 const create = z.object({
@@ -16,6 +21,9 @@ const create = z.object({
   billingInterval: z.enum(["MONTHLY","ANNUAL"]).nullable(),
   startsAtUtc: z.string().datetime().nullable(),
   expiresAtUtc: z.string().datetime().nullable(),
+  // Required (server-enforced) when the draft carries risky values:
+  // deep discount, wide scope, unlimited/long-lived. See discount-safety.
+  confirmHighDiscount: z.boolean().optional(),
 });
 const toggle = z.object({
   action: z.literal("toggle"),
@@ -51,8 +59,10 @@ export async function POST(request:Request) {
       if(!result.recordset.length) throw new ValidationError("الكود غير موجود");
       return jsonOk({code,active:body.active});
     }
-    if(body.kind==="PERCENT" && body.value>90)
-      throw new ValidationError("أقصى نسبة خصم بالكود 90%");
+    if(body.kind==="PERCENT" && body.value>DISCOUNT_HARD_LIMITS.percentValue)
+      throw new ValidationError(`أقصى نسبة خصم بالكود ${DISCOUNT_HARD_LIMITS.percentValue}%`);
+    if(body.kind==="FIXED" && body.value>DISCOUNT_HARD_LIMITS.fixedValueEgp)
+      throw new ValidationError(`أقصى مبلغ خصم بالكود ${DISCOUNT_HARD_LIMITS.fixedValueEgp} جنيه`);
     if(Math.round(body.value*100)!==body.value*100 && body.kind==="FIXED")
       throw new ValidationError("مبلغ الخصم يقبل رقمين عشريين فقط");
     if(body.startsAtUtc && body.expiresAtUtc &&
@@ -60,6 +70,9 @@ export async function POST(request:Request) {
       throw new ValidationError("تاريخ الانتهاء لازم يكون بعد البداية");
     if(body.expiresAtUtc && Date.parse(body.expiresAtUtc)<=Date.now())
       throw new ValidationError("انتهاء الصلاحية لازم يكون في المستقبل");
+    const risks=discountRisks(body);
+    if(risks.length && body.confirmHighDiscount!==true)
+      throw new ValidationError(discountConfirmationError(risks));
     const exists=await query<{Code:string}>(`SELECT Code FROM dbo.TblPricingDiscountCode WHERE Code=@code`,
       [{name:"code",type:sql.NVarChar(32),value:code}]);
     if(exists.recordset.length) throw new ConflictError("كود الخصم موجود بالفعل");

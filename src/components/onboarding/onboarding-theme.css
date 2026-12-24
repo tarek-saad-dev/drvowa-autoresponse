@@ -10,18 +10,18 @@
   --ob-neon-glow: color-mix(in srgb, var(--ob-neon) 22%, transparent);
   --ob-ink: var(--brand-white, #f7f9fc);
   --ob-muted: #bac5d0;
-  --ob-glass: rgb(21 27 35 / 0.88);
+  --ob-glass: rgb(21 27 35 / 0.72);
   --ob-glass-border: #35404a;
   --ob-input-border: #64717f;
   --ob-glass-highlight: rgb(255 255 255 / 0.08);
-  --ob-surface: rgb(27 36 46 / 0.86);
-  --ob-fog: rgb(123 243 106 / 0.10);
+  --ob-surface: rgb(27 36 46 / 0.68);
+  --ob-fog: rgb(123 243 106 / 0.05);
   font-family: var(--font-ui-arabic), "Segoe UI", Tahoma, sans-serif;
   color: var(--ob-ink);
   background:
-    radial-gradient(ellipse 70% 45% at 100% -8%, rgb(123 243 106 / 0.09), transparent 58%),
-    radial-gradient(ellipse 50% 35% at 0% 100%, rgb(31 157 85 / 0.07), transparent 55%),
-    linear-gradient(180deg, #0b0f14 0%, #151b23 100%);
+    radial-gradient(ellipse 70% 45% at 100% -8%, rgb(123 243 106 / 0.13), transparent 58%),
+    radial-gradient(ellipse 50% 35% at 0% 100%, rgb(31 157 85 / 0.09), transparent 55%),
+    linear-gradient(180deg, #080b10 0%, #0b0f14 55%, #151b23 100%);
   color-scheme: dark;
 }
 
@@ -37,7 +37,7 @@ html[data-theme="light"] .drvo-onboarding {
   --ob-input-border: #8895a1;
   --ob-glass-highlight: rgb(255 255 255 / 0.84);
   --ob-surface: rgb(247 249 252 / 0.94);
-  --ob-fog: rgb(31 157 85 / 0.07);
+  --ob-fog: rgb(31 157 85 / 0.04);
   background:
     radial-gradient(ellipse 70% 45% at 100% -8%, rgb(31 157 85 / 0.06), transparent 58%),
     radial-gradient(ellipse 50% 35% at 0% 100%, rgb(123 243 106 / 0.04), transparent 55%),
@@ -62,11 +62,11 @@ html[data-theme="light"] .drvo-onboarding {
 }
 
 .drvo-onboarding h1 {
-  font-size: clamp(2.1rem, 4.8vw, 3.4rem);
+  font-size: clamp(2.4rem, 5.4vw, 3.9rem);
 }
 
 .drvo-onboarding h2 {
-  font-size: clamp(1.7rem, 3.4vw, 2.55rem);
+  font-size: clamp(1.9rem, 3.8vw, 2.9rem);
 }
 
 .drvo-onboarding-fog {

@@ -72,6 +72,77 @@ describe("Arabic normalization (M3)", () => {
       normalizeForSearch("اسعار الحلاقه"),
     );
   });
+
+  it("expands a percent claim to discount/offer vocabulary (search key only)", () => {
+    // The symbol is stripped by normalizeText; without the bridge a
+    // percent-only question never lexically reaches خصم/عرض policy items.
+    for (const query of [
+      "عليها 30% النهارده؟",
+      "فيه ٢٥٪ على القص؟",
+      "خصم عشرين في المية شغال؟",
+      "بالمية كام التخفيض؟",
+    ]) {
+      const tokens = tokenize(query);
+      expect(tokens).toContain("خصم");
+      expect(tokens).toContain("عرض");
+    }
+    // Display normalization is untouched, and implausible magnitudes
+    // (>100) are not discount claims.
+    expect(normalizeText("عليها 30%")).toBe("عليها 30");
+    expect(tokenize("النمو 150% السنة دي")).not.toContain("خصم");
+    expect(tokenize("مواعيد الفرع ايه")).not.toContain("خصم");
+  });
+
+  it("a percent-claim question retrieves the pricing policy past branch noise", () => {
+    const branch = (id: string, name: string): KnowledgeItem => ({
+      knowledgeItemId: id,
+      knowledgeBaseId: "kb-1",
+      businessId: BUSINESS,
+      category: "LOCATION_INFO",
+      title: `فرع حي ${name}`,
+      content: `فرع حي ${name} في شارع النموذج، لوكيشن حي ${name} على الخريطة.`,
+      topicKey: null,
+      topicTitle: null,
+      isActive: true,
+      createdAtUtc: new Date("2026-01-01T00:00:00Z"),
+      updatedAtUtc: new Date("2026-01-01T00:00:00Z"),
+    });
+    const policy: KnowledgeItem = {
+      knowledgeItemId: "policy",
+      knowledgeBaseId: "kb-1",
+      businessId: BUSINESS,
+      category: "POLICY",
+      title: "قاعدة التعامل مع الأسعار",
+      content:
+        "لا يجوز إعطاء خصم أو عرض غير موجود في النظام، والأسعار المعتمدة هي أسعار النظام الحالية.",
+      topicKey: null,
+      topicTitle: null,
+      isActive: true,
+      createdAtUtc: new Date("2026-01-01T00:00:00Z"),
+      updatedAtUtc: new Date("2026-01-01T00:00:00Z"),
+    };
+    const selected = selectRelevantKnowledge({
+      items: [
+        branch("b1", "الورد"),
+        branch("b2", "الياسمين"),
+        {
+          ...branch("r1", "الورد"),
+          title: "رابط تقييم فرع حي الورد",
+        },
+        {
+          ...branch("r2", "الياسمين"),
+          title: "رابط تقييم فرع حي الياسمين",
+        },
+        policy,
+      ],
+      recentMessages: [{
+        direction: "INBOUND",
+        textContent: "أول مرة أجي عليها 40% في حي الورد صح؟",
+        createdAtUtc: new Date(),
+      }],
+    });
+    expect(selected.map((item) => item.knowledgeItemId)).toContain("policy");
+  });
 });
 
 describe("Franco aliases (M3)", () => {

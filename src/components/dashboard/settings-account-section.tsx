@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { LogoutButton } from "@/components/dashboard/logout-button";
 import { WorkspaceSwitcher } from "@/components/dashboard/workspace-switcher";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { resolveActiveBusiness } from "@/lib/tenancy/active-business";
@@ -21,11 +20,11 @@ export async function SettingsAccountSection() {
   const showPlatformAdmin = await isPlatformAdminUser(user.userId);
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-5">
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+    <div className="mx-auto w-full max-w-xl space-y-4">
+      <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl space-y-3">
         <div>
           <p className="text-[11px] font-bold text-muted-foreground">الاسم</p>
-          <p className="mt-1 text-sm font-black">{user.fullName}</p>
+          <p className="mt-1 font-display text-2xl font-black">{user.fullName}</p>
         </div>
         <div>
           <p className="text-[11px] font-bold text-muted-foreground">البريد الإلكتروني</p>
@@ -35,7 +34,7 @@ export async function SettingsAccountSection() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-black">مساحة العمل</p>
@@ -50,7 +49,7 @@ export async function SettingsAccountSection() {
         </div>
       </section>
 
-      <section className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+      <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-black">المظهر</p>
           <p className="mt-0.5 text-xs text-muted-foreground">فاتح أو داكن</p>
@@ -58,7 +57,7 @@ export async function SettingsAccountSection() {
         <ThemeToggle />
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <section className="rounded-[1.5rem] border border-border/50 bg-surface/35 p-6 backdrop-blur-xl space-y-3">
         <Link href="/forgot-password" className="block text-sm font-bold text-muted-foreground">
           استعادة كلمة المرور
         </Link>
@@ -69,7 +68,6 @@ export async function SettingsAccountSection() {
         ) : null}
       </section>
 
-      <LogoutButton className="w-full sm:w-auto" />
     </div>
   );
 }

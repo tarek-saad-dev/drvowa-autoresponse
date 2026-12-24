@@ -69,10 +69,10 @@ export function EmployeeLocationSuggestion({ suggestion }: { suggestion: Locatio
 
   if (dismissed) return null;
   return (
-    <aside className="rounded-2xl border border-primary/25 bg-primary/5 p-3 sm:p-4">
+    <aside className="rounded-3xl border-s-[3px] border-primary bg-primary/8 p-4 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-black">{saved ? "بيانات الفرع محفوظة ✓" : "تعلمت معلومات عن فرع"}</p>
+          <p className="text-sm font-black">{saved ? "بيانات الفرع محفوظة" : "تعلمت معلومات عن فرع"}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {saved ? "تقدر تعلّمه أي معلومة جديدة." : "تقدر تحفظ الفرع كبيانات منظمة كمان، من غير ما تدخل صفحة إعدادات منفصلة."}
           </p>

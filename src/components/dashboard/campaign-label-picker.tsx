@@ -33,12 +33,12 @@ export function CampaignLabelChoices({
         <button key={label.channelConnectionId + ":" + label.id}
           type="button" onClick={() => onPick(label)}
           aria-label={"جهز رسالة لقائمة " + label.name}
-          className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-start transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          className="group flex min-w-0 items-center gap-3 border-t border-border/60 bg-card px-4 py-3.5 text-start transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">◎</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold text-foreground">{label.name}</span>
             <span className="mt-0.5 block text-[11px] text-muted-foreground">
-              {label.source === "DRVO" ? "قائمة DRVO" : "قائمة واتساب"} · {label.observedContacts.toLocaleString("ar-EG")} عميل{label.source === "DRVO" ? "" : " مرصود"}
+              {label.source === "DRVO" ? "قائمة درڤو" : "قائمة واتساب"} · {label.observedContacts.toLocaleString("ar-EG-u-nu-latn")} عميل{label.source === "DRVO" ? "" : " مرصود"}
             </span>
           </span>
           <span aria-hidden="true" className="text-lg text-muted-foreground group-hover:text-primary">‹</span>
@@ -88,7 +88,7 @@ export function CampaignLabelPicker({
 
   if (mode === "manage") {
     return (
-      <section aria-label="إدارة قوائم عملاء DRVO" className="space-y-5">
+      <section aria-label="إدارة قوائم عملاء درڤو" className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold">قوائم العملاء</h2>
@@ -100,12 +100,12 @@ export function CampaignLabelPicker({
           </button>
         </div>
         <CampaignLocalListManager labels={active} onChanged={refresh} />
-        <details className="rounded-xl border border-border px-4 py-3">
+        <details className="border-t border-border/60 px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">عندك Labels على WhatsApp Business؟</summary>
           <div className="space-y-2 pt-3 text-xs leading-6 text-muted-foreground">
             <p>Android: من WhatsApp Business افتح قائمة Labels وأضف العملاء.</p>
             <p>iPhone: من WhatsApp Business افتح Tools ثم Lists.</p>
-            <p>قوائم واتساب القديمة ممكن لا تظهر كلها في DRVO بسبب محدودية المزامنة. قوائم DRVO مستقلة عن تطبيق واتساب.</p>
+            <p>قوائم واتساب القديمة ممكن لا تظهر كلها في درڤو بسبب محدودية المزامنة. قوائم درڤو مستقلة عن تطبيق واتساب.</p>
             <a href="https://faq.whatsapp.com/3398508707096369/"
               target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline">
               مساعدة WhatsApp Business
@@ -122,7 +122,7 @@ export function CampaignLabelPicker({
         <div>
           <h2 className="text-base font-bold">اختار القائمة اللي هتبعت لها</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {loaded ? active.length.toLocaleString("ar-EG") + " قوائم متاحة" : "قوائمك من واتساب وDRVO"}
+            {loaded ? active.length.toLocaleString("ar-EG-u-nu-latn") + " قوائم متاحة" : "قوائمك من واتساب وDRVO"}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -166,7 +166,7 @@ export function CampaignLabelPicker({
         <div className="rounded-2xl bg-surface px-5 py-8 text-center">
           <p className="text-sm font-bold">لسه ماعندكش قائمة هنا</p>
           <p className="mx-auto mt-2 max-w-sm text-xs leading-6 text-muted-foreground">
-            اعمل أول قائمة في DRVO وأضف أرقام عملائك، وبعدها اختارها للحملة.
+            اعمل أول قائمة في درڤو وأضف أرقام عملائك، وبعدها اختارها للحملة.
           </p>
           <button type="button" onClick={onManage}
             className="mt-4 min-h-11 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">

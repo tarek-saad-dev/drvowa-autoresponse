@@ -5,7 +5,7 @@ import { FormEvent, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -52,9 +52,9 @@ export default function SignupPage() {
   }
 
   return (
-    <Card>
+    <section className="rounded-[2rem] border border-border/60 bg-card/55 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_60px_rgb(0_0_0/0.28)] backdrop-blur-xl">
       <CardHeader>
-        <CardTitle className="text-xl sm:text-2xl">إنشاء حساب</CardTitle>
+        <CardTitle className="text-3xl font-black leading-tight sm:text-4xl">إنشاء حساب</CardTitle>
         <CardDescription className="leading-6">ابدأ بإعداد موظف الاستقبال لنشاطك</CardDescription>
       </CardHeader>
       <CardContent>
@@ -110,7 +110,7 @@ export default function SignupPage() {
             </Link>
             .
           </p>
-          <Button type="submit" className="w-full text-base" disabled={pending} loading={pending}>
+          <Button type="submit" size="lg" className="w-full text-base shadow-[0_0_28px_color-mix(in_srgb,var(--primary)_35%,transparent)]" disabled={pending} loading={pending}>
             {pending ? "جارٍ الإنشاء..." : "إنشاء الحساب"}
           </Button>
         </form>
@@ -121,6 +121,6 @@ export default function SignupPage() {
           </Link>
         </p>
       </CardContent>
-    </Card>
+    </section>
   );
 }

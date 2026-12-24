@@ -31,7 +31,7 @@ const statuses: Record<RefundItem["status"], { label: string; description: strin
   REQUESTED: { label: "طلب استرداد قيد المراجعة", description: "استلمنا طلبك، ولم يتم اعتماد أي استرداد بعد." },
   PROCESSING: { label: "جارٍ تجهيز الاسترداد", description: "الإدارة بدأت إجراءات الاسترداد. لم يتم تأكيد إعادة المبلغ بعد." },
   SUCCEEDED: { label: "تم تسجيل إتمام الاسترداد", description: "الإدارة أكدت التحويل الفعلي وسجلت مرجعه." },
-  FAILED: { label: "تعذر تنفيذ الاسترداد", description: "يمكنك متابعة سبب تعذر التحويل مع إدارة DRVO." },
+  FAILED: { label: "تعذر تنفيذ الاسترداد", description: "يمكنك متابعة سبب تعذر التحويل مع إدارة درڤو." },
   REJECTED: { label: "لم يُقبل طلب الاسترداد", description: "راجع ملاحظة الإدارة أدناه." },
 };
 
@@ -75,13 +75,13 @@ export function BillingCustomerActions(props: Props) {
   if (props.mode === "cancellation") {
     if (!props.paid) return null;
     const formattedEnd = props.periodEnd
-      ? new Date(props.periodEnd).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "long", year: "numeric" })
+      ? new Date(props.periodEnd).toLocaleDateString("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "numeric", month: "long", year: "numeric" })
       : null;
     return (
-      <div className="mt-4 border-t border-border pt-4" aria-label="إدارة الاشتراك">
+      <div className="mt-6 rounded-[1.5rem] border border-border/50 bg-surface/35 p-5 backdrop-blur-xl" aria-label="إدارة الاشتراك">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold">إدارة اشتراكك</p>
+            <p className="font-display text-xl font-black">إدارة اشتراكك</p>
             <p className="mt-1 text-xs leading-6 text-muted-foreground">
               لا يتم تحصيل رسوم تلقائيًا عبر InstaPay. إلغاء الاشتراك لا يُعيد أي مبالغ تم دفعها.
             </p>
@@ -102,13 +102,13 @@ export function BillingCustomerActions(props: Props) {
           ) : null}
         </div>
         {props.scheduledKind === "CANCEL" ? (
-          <p role="status" className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3 py-3 text-xs leading-6 text-warning">
+          <p role="status" className="mt-3 rounded-2xl border border-warning/40 bg-warning-soft/40 px-4 py-3 text-xs leading-6 text-warning backdrop-blur">
             تم جدولة الانتقال للباقة المجانية {formattedEnd ? "يوم " + formattedEnd : "بنهاية الفترة الحالية"}.
             الخدمة المدفوعة تظل متاحة حتى ذلك الموعد، ولا يحدث استرداد تلقائي.
           </p>
         ) : null}
         {cancelOpen && props.scheduledKind !== "CANCEL" ? (
-          <div className="mt-3 space-y-3 rounded-xl border border-border bg-surface p-4">
+          <div className="mt-3 space-y-3 rounded-[1.5rem] border border-destructive/30 bg-destructive/[0.06] p-5 backdrop-blur">
             <p className="text-sm font-bold">تأكيد الإلغاء بنهاية الفترة</p>
             <p className="text-xs leading-6 text-muted-foreground">
               ستظل باقتك ومزاياها متاحة حتى {formattedEnd ?? "نهاية الفترة المدفوعة"}، ثم تنتقل إلى المجاني.
@@ -130,10 +130,10 @@ export function BillingCustomerActions(props: Props) {
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="طلبات الاسترداد">
+    <section className="rounded-[1.75rem] border border-border/60 bg-card/50 p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl sm:p-7" aria-label="طلبات الاسترداد">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-base font-bold">المدفوعات وطلبات الاسترداد</h3>
+          <h3 className="font-display text-2xl font-black">المدفوعات وطلبات الاسترداد</h3>
           <p className="mt-1 text-xs leading-6 text-muted-foreground">
             تقدر تطلب استرداد دفعة معتمدة. تقديم الطلب لا يضمن الموافقة ولا يحوّل المبلغ تلقائيًا.
           </p>
@@ -143,7 +143,7 @@ export function BillingCustomerActions(props: Props) {
         </a>
       </div>
       {props.payments.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm text-muted-foreground">
+        <p className="mt-4 rounded-2xl border border-border/50 bg-surface/40 px-4 py-3 text-sm text-muted-foreground backdrop-blur">
           لا توجد دفعات معتمدة بفواتير مدفوعة مؤهلة لتقديم طلب استرداد حاليًا.
         </p>
       ) : (
@@ -155,11 +155,11 @@ export function BillingCustomerActions(props: Props) {
                   <p className="font-bold">{p.planName} <span className="font-normal text-muted-foreground">• فاتورة #{p.invoiceNumber}</span></p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     <span dir="ltr" className="inline-block">{p.reference}</span>
-                    {p.paidAt ? " • " + new Date(p.paidAt).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo" }) : ""}
+                    {p.paidAt ? " • " + new Date(p.paidAt).toLocaleDateString("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo" }) : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <strong dir="ltr" className="text-sm tabular-nums">{money(p.amount, p.currency)}</strong>
+                  <strong dir="ltr" className="drvo-data text-xl font-black tabular-nums">{money(p.amount, p.currency)}</strong>
                   {p.status === "NONE" && props.canManage ? (
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => {
                       setOpenPayment(p.paymentRequestId === openPayment ? null : p.paymentRequestId);
@@ -176,13 +176,13 @@ export function BillingCustomerActions(props: Props) {
                 </div>
               </div>
               {p.status !== "NONE" ? (
-                <div className="rounded-lg bg-surface px-3 py-2.5 text-xs leading-6 text-muted-foreground">
+                <div className="rounded-2xl border border-border/50 bg-surface/40 px-4 py-3 text-xs leading-6 text-muted-foreground backdrop-blur">
                   {statuses[p.status].description}
                   {p.reviewNote ? <p className="mt-1 font-semibold text-foreground">ملاحظة الإدارة: {p.reviewNote}</p> : null}
                 </div>
               ) : null}
               {openPayment === p.paymentRequestId && p.status === "NONE" ? (
-                <form className="space-y-3 rounded-xl border border-warning/25 bg-surface p-4" onSubmit={e => {
+                <form className="space-y-3 rounded-[1.5rem] border border-warning/30 bg-warning-soft/25 p-5 backdrop-blur" onSubmit={e => {
                   e.preventDefault();
                   void run({
                     action: "request_refund", paymentRequestId: p.paymentRequestId, reason: reason.trim(),

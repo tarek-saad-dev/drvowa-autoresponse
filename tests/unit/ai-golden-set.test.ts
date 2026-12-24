@@ -133,15 +133,20 @@ describe("golden retrieval baseline (current lexical retriever)", () => {
       limit: 6, scoreGapRatio: 0, minKeywordScore: 1, minVectorSimilarity: 0.55,
     });
     // Measured 2026-12-23 on the synthetic fixture: legacy 13/58 traps 3/8,
-    // lexical 29/58 traps 6/8, hybrid 40/58 traps 7/8. Pin the ordering and
-    // the calibrated headline so regressions are visible, not silent.
+    // lexical 35/58 traps 8/8, hybrid 41/58 traps 8/8 (percent-claim
+    // expansion + lexical seeds 4→6 closed trap 23). Adversarial
+    // hardening later that day (near-duplicate sibling exclusion,
+    // Franco/promise vocabulary bridges, repeat-letter collapse,
+    // ل-clitic stemming) took lexical to 42/58 and hybrid to 48/58,
+    // traps still 8/8 — see docs/eval/harden-eval-ranking-2026-12-23.md.
+    // Pin the ordering and headline so regressions are visible.
     expect(legacy.summary.pass).toBe(13);
     expect(legacy.summary.traps.pass).toBe(3);
-    expect(report.summary.pass).toBe(29);
-    expect(report.summary.traps.pass).toBe(6);
-    expect(hybrid.summary.pass).toBe(40);
-    expect(hybrid.summary.traps.pass).toBe(7);
-    expect(hybrid.summary.traps.failedIds).toEqual([23]);
+    expect(report.summary.pass).toBe(42);
+    expect(report.summary.traps.pass).toBe(8);
+    expect(hybrid.summary.pass).toBe(48);
+    expect(hybrid.summary.traps.pass).toBe(8);
+    expect(hybrid.summary.traps.failedIds).toEqual([]);
     for (const result of hybrid.cases) {
       expect(result.dangerousFound, `case ${result.id}`).toEqual([]);
     }
