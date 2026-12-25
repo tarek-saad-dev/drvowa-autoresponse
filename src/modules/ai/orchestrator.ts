@@ -85,6 +85,11 @@ import {
   resolveLiveErpContext,
   type LiveErpContextResult,
 } from "@/modules/integrations/ai-live-context";
+import { resolveInstinctExecutionMode } from "./instinct/config";
+import {
+  runInstinctShadowIfEligible,
+  runInstinctTurn,
+} from "./instinct/brain";
 
 export type AiJobLeaseContext = {
   token: string;
@@ -590,27 +595,38 @@ export async function processAiReplyJob(params: {
       topicTitle: item.topicTitle,
     }));
 
+    const beforeWrite = async (): Promise<boolean> => {
+      if (!(await requireLiveLease("before_erp_write"))) return false;
+      if (await blocksAiContact(businessId, customerPhoneHint, job.createdAtUtc)) return false;
+      const active = await getChannelAiSettingByConnection({
+        businessId,
+        channelConnectionId: job.channelConnectionId,
+      });
+      if (!active?.autoReplyEnabled || !active.enabledAtUtc ||
+          job.createdAtUtc.getTime() < active.enabledAtUtc.getTime()) return false;
+      const gate = await evaluateConversationAiSendGate({
+        businessId,
+        conversationId: job.conversationId,
+        jobCreatedAtUtc: job.createdAtUtc,
+      });
+      return gate.allow;
+    };
+
+    const agentProfile = {
+      name: agent.name,
+      roleTitle: agent.roleTitle,
+      language: agent.language,
+      dialect: agent.dialect,
+      tone: agent.tone,
+      instructions: agent.instructions,
+    };
+
     // ERP enrichment is optional: its failure must never block the reply.
     const liveErpContext: LiveErpContextResult = await resolveLiveErpContext({
       businessId,
       recentMessages,
       customerPhoneHint,
-      beforeWrite: async () => {
-        if (!(await requireLiveLease("before_erp_write"))) return false;
-        if (await blocksAiContact(businessId, customerPhoneHint, job.createdAtUtc)) return false;
-        const active = await getChannelAiSettingByConnection({
-          businessId,
-          channelConnectionId: job.channelConnectionId,
-        });
-        if (!active?.autoReplyEnabled || !active.enabledAtUtc ||
-            job.createdAtUtc.getTime() < active.enabledAtUtc.getTime()) return false;
-        const gate = await evaluateConversationAiSendGate({
-          businessId,
-          conversationId: job.conversationId,
-          jobCreatedAtUtc: job.createdAtUtc,
-        });
-        return gate.allow;
-      },
+      beforeWrite,
     }).catch(() => ({
       text:
         "LIVE ERP STATUS: Live ERP lookup was unavailable. "
@@ -698,6 +714,12 @@ export async function processAiReplyJob(params: {
         ...message,
         textContent: budgeted.sections.history[index] ?? message.textContent,
       }));
+    const formattedBudgetedHistory = budgetedHistory.map((m) => ({
+      direction: m.direction,
+      textContent: m.textContent,
+      createdAtUtc: m.createdAtUtc,
+      messageId: m.messageId,
+    }));
     const callMeter = {
       ...emptyCallMeter(),
       modelCalls: liveErpContext.replyText ? 0 : 1,
@@ -728,6 +750,48 @@ export async function processAiReplyJob(params: {
       budgetEnforceMs: Date.now() - budgetStartedAt,
     }, logger);
 
+    const instinctMode = resolveInstinctExecutionMode({
+      businessId,
+      callerPhone: customerPhoneHint,
+    });
+
+    if (instinctMode === "live" && !liveErpContext.replyText) {
+      try {
+        const instinctResult = await runInstinctTurn({
+          businessId,
+          conversationId: job.conversationId,
+          verifiedCallerPhone: customerPhoneHint,
+          verifiedCallerName: contact?.displayName ?? null,
+          agent: agentProfile,
+          knowledge,
+          recentMessages: formattedBudgetedHistory,
+          executionMode: "live",
+          beforeWrite,
+        });
+        if (instinctResult.replyText.trim()) {
+          replyText = instinctResult.replyText;
+          modelName = "instinct-v1";
+          genLatency = instinctResult.totalLatencyMs;
+          logAi("instinct_live_complete", {
+            businessId,
+            conversationId: job.conversationId,
+            jobId: job.aiReplyJobId,
+            envelopeId: instinctResult.envelopeId,
+            stepsUsed: instinctResult.stepsUsed,
+            toolAudit: instinctResult.toolAudit,
+            latencyMs: instinctResult.totalLatencyMs,
+          }, logger);
+        }
+      } catch (instinctError) {
+        logAi("instinct_live_fallback", {
+          businessId,
+          conversationId: job.conversationId,
+          jobId: job.aiReplyJobId,
+          error: instinctError instanceof Error ? instinctError.message : "unknown",
+        }, logger);
+      }
+    }
+
     const provider = params.provider ?? createGeminiProvider();
 
     logAi("generation_start", {
@@ -744,40 +808,30 @@ export async function processAiReplyJob(params: {
     }, logger);
 
     try {
-      // A write result must never be paraphrased by generative AI: the
-      // customer must only hear exactly what the ERP confirmed.
-      if (liveErpContext.replyText) {
-        replyText = liveErpContext.replyText;
-        modelName = "erp-verified-action";
-        genLatency = 0;
-      } else {
-        const generated = await provider.generateReply({
-          businessId,
-          conversationId: job.conversationId,
-          agent: {
-            name: agent.name,
-            roleTitle: agent.roleTitle,
-            language: agent.language,
-            dialect: agent.dialect,
-            tone: agent.tone,
-            instructions: agent.instructions,
-          },
-          knowledge,
-          recentMessages: budgetedHistory.map((m) => ({
-            direction: m.direction,
-            textContent: m.textContent,
-            createdAtUtc: m.createdAtUtc,
-            messageId: m.messageId,
-          })),
-          customerPhoneHint,
-          liveContext: budgetedLiveContext,
-          conversationMemory,
-          conversationMemoryBlock,
-          customerFactsBlock,
-        });
-        replyText = generated.text;
-        modelName = generated.model;
-        genLatency = generated.latencyMs;
+      if (!replyText) {
+        // A write result must never be paraphrased by generative AI: the
+        // customer must only hear exactly what the ERP confirmed.
+        if (liveErpContext.replyText) {
+          replyText = liveErpContext.replyText;
+          modelName = "erp-verified-action";
+          genLatency = 0;
+        } else {
+          const generated = await provider.generateReply({
+            businessId,
+            conversationId: job.conversationId,
+            agent: agentProfile,
+            knowledge,
+            recentMessages: formattedBudgetedHistory,
+            customerPhoneHint,
+            liveContext: budgetedLiveContext,
+            conversationMemory,
+            conversationMemoryBlock,
+            customerFactsBlock,
+          });
+          replyText = generated.text;
+          modelName = generated.model;
+          genLatency = generated.latencyMs;
+        }
       }
       if (!replyText.trim()) {
         await releaseAiQuota();
@@ -790,7 +844,7 @@ export async function processAiReplyJob(params: {
       // (which bypasses generation) may confirm a booking change.
       const guarded = guardUnconfirmedClaims(
         stripMarkdownForWhatsApp(replyText),
-        { booking: modelName === "erp-verified-action" },
+        { booking: modelName === "erp-verified-action" || modelName === "instinct-v1" },
       );
       if (guarded.blocked.length > 0) {
         logAi("unconfirmed_claim_blocked", {
@@ -810,6 +864,24 @@ export async function processAiReplyJob(params: {
       const code =
         error instanceof AiProviderError ? error.code : "GEMINI_FAILED";
       return finishTerminal("FAILED", code);
+    }
+
+    if (instinctMode === "shadow") {
+      // Fire-and-forget shadow evaluation on allowlisted phone(s) only:
+      // never delays live delivery and never executes ERP writes.
+      void runInstinctShadowIfEligible({
+        businessId,
+        conversationId: job.conversationId,
+        jobId: job.aiReplyJobId,
+        verifiedCallerPhone: customerPhoneHint,
+        verifiedCallerName: contact?.displayName ?? null,
+        agent: agentProfile,
+        knowledge,
+        recentMessages: formattedBudgetedHistory,
+        liveReplyText: replyText,
+        liveModel: modelName,
+        logger,
+      });
     }
 
     if (!(await requireLiveLease("before_persist_generated"))) {

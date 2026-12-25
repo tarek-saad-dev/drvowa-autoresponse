@@ -8,6 +8,14 @@ import type { Integration } from "@/types/domain";
 import { approveBookingChange, type BookingCandidate } from "./booking-action-guard";
 import { callIntegrationTool } from "./connector-client";
 import type { IntegrationManifest } from "./contracts";
+import {
+  enforceCustomerToolCallPolicy,
+  filterCustomerBotTools,
+  messageReferencesOtherPhone,
+  PHONE_SCOPED_LOOKUP_AND_MUTATION_TOOLS,
+  UNAUTHORIZED_OTHER_PHONE_REPLY,
+  UNVERIFIED_CALLER_PHONE_REPLY,
+} from "./customer-tool-policy";
 import { invokeDrvoErpTool } from "./service";
 import * as repo from "./repository";
 
@@ -101,7 +109,7 @@ async function executeCustomerBookingChange(args: {
   beforeWrite?: () => Promise<boolean>;
 }): Promise<LiveErpContextResult> {
   const tool = args.action === "CANCEL" ? "booking.cancel" : "booking.reschedule";
-  const available = args.manifest.tools;
+  const available = filterCustomerBotTools(args.manifest.tools);
   const write = available.find((entry) =>
     entry.name === tool && entry.mode === "WRITE" && entry.approval === "CUSTOMER_CONFIRM",
   );
@@ -115,7 +123,11 @@ async function executeCustomerBookingChange(args: {
     return mutationReply("أقدر أساعدك في الطلب، لكن تعديل أو إلغاء الحجز مش متاح تلقائيًا دلوقتي. هحتاج مساعدة الاستقبال لتأكيده.", tool);
   }
   if (!args.customerPhone) {
-    return mutationReply("عشان أراجع تعديل الحجز بأمان، محتاج رقم الموبايل المسجل على الحجز أو مساعدة الاستقبال. لسه ما تمش أي تغيير.", tool);
+    return mutationReply(UNVERIFIED_CALLER_PHONE_REPLY, tool);
+  }
+  const latestCustomerText = latestInbound(args.recentMessages)?.textContent ?? "";
+  if (messageReferencesOtherPhone(latestCustomerText, args.customerPhone)) {
+    return mutationReply(UNAUTHORIZED_OTHER_PHONE_REPLY, tool);
   }
 
   const upcoming = await callIntegrationTool({
@@ -300,9 +312,10 @@ export async function resolveLiveErpContext(params: {
   }
 
   const manifest = parseManifest(integration.capabilitiesJson);
-  const readable = (manifest?.tools ?? []).filter(
-    (tool) => tool.mode === "READ" && tool.approval === "AUTO",
-  );
+  const readable = filterCustomerBotTools(manifest?.tools ?? [], {
+    mode: "READ",
+    approval: "AUTO",
+  });
   if (!manifest || readable.length === 0) {
     return {
       text: "LIVE ERP STATUS: No live read tool is available. Do not invent live data or promise booking changes.",
@@ -369,16 +382,28 @@ export async function resolveLiveErpContext(params: {
   const tool = readable.find((item) => item.name === action.tool);
   if (!tool) return { text: "", tool: null, status: "NONE" };
 
-  const input = { ...action.input };
-  // Always bind owned booking lookups to the actual WhatsApp sender, not
-  // a phone chosen by the model or embedded in conversation text.
-  if (params.customerPhoneHint &&
-      (tool.name === "booking.get_upcoming" || tool.name === "booking.get_by_code")) {
-    input.phone = params.customerPhoneHint;
+  if (
+    PHONE_SCOPED_LOOKUP_AND_MUTATION_TOOLS.has(tool.name)
+    && messageReferencesOtherPhone(customerMessage, params.customerPhoneHint)
+  ) {
+    return mutationReply(UNAUTHORIZED_OTHER_PHONE_REPLY, tool.name);
   }
+
+  const policy = enforceCustomerToolCallPolicy({
+    tool,
+    input: action.input,
+    verifiedCallerPhone: params.customerPhoneHint,
+  });
+  if (!policy.ok) {
+    if (policy.replyText) {
+      return mutationReply(policy.replyText, tool.name);
+    }
+    return { text: "", tool: null, status: "NONE" };
+  }
+
   try {
     const result = await callIntegrationTool({
-      integration, tool: tool.name, input, requestId: randomUUID(),
+      integration, tool: tool.name, input: policy.sanitizedInput, requestId: randomUUID(),
     });
     if (!result.ok) {
       return {

@@ -3,12 +3,14 @@ export type IntegrationToolApproval =
   | "AUTO"
   | "CUSTOMER_CONFIRM"
   | "HUMAN_APPROVAL";
+export type IntegrationToolAudience = "CUSTOMER_BOT" | "CRM_SYNC" | "INTERNAL";
 
 export type IntegrationToolDefinition = {
   name: string;
   description: string;
   mode: IntegrationToolMode;
   approval: IntegrationToolApproval;
+  audience?: IntegrationToolAudience;
   inputSchema?: Record<string, unknown>;
 };
 

@@ -206,4 +206,94 @@ describe("WhatsApp ERP booking write path", () => {
     expect(mocks.invokeDrvoErpTool).not.toHaveBeenCalled();
     expect(result.replyText).toContain("مفيش أي حجز اتغير");
   });
+
+  it("never exposes or executes CRM sync tools for WhatsApp customers", async () => {
+    mocks.getIntegrationByType.mockResolvedValue({
+      integrationId: "integration-1",
+      businessId: "cut-business",
+      status: "ACTIVE",
+      capabilitiesJson: JSON.stringify({
+        contractVersion: "drvowa-erp-v1",
+        provider: "DRVOERP",
+        capabilities: ["crm.sync", "booking.read"],
+        tools: [
+          { name: "customer.list_changes", mode: "READ", approval: "AUTO", description: "crm customers" },
+          { name: "invoice.list_changes", mode: "READ", approval: "AUTO", description: "crm invoices" },
+          ...tools,
+        ],
+      }),
+    });
+    mocks.generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({ action: "CALL", tool: "customer.list_changes", input: { sinceClientId: 0 } }),
+    });
+
+    const result = await resolveLiveErpContext({
+      ...base,
+      recentMessages: [
+        {
+          direction: "INBOUND",
+          messageId: "msg-crm-probe",
+          textContent: "ممكن تبعتلي فاتورة عميل تاني؟",
+          createdAtUtc: new Date("2026-10-25T20:14:00.000Z"),
+        },
+      ],
+    });
+
+    expect(result.status).toBe("NONE");
+    expect(mocks.callIntegrationTool).not.toHaveBeenCalled();
+    const promptSent = String(mocks.generateContent.mock.calls[0]?.[0]?.contents ?? "");
+    expect(promptSent).not.toContain("customer.list_changes");
+    expect(promptSent).not.toContain("invoice.list_changes");
+  });
+
+  it("rejects lookup with unauthorized message when customer asks about another phone", async () => {
+    mocks.generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        action: "CALL",
+        tool: "booking.get_upcoming",
+        input: { phone: "01009999999" },
+      }),
+    });
+
+    const result = await resolveLiveErpContext({
+      ...base,
+      recentMessages: [
+        {
+          direction: "INBOUND",
+          messageId: "msg-other-phone",
+          textContent: "عايز أعرف حجز رقم 01009999999",
+          createdAtUtc: new Date("2026-10-25T20:14:00.000Z"),
+        },
+      ],
+    });
+
+    expect(result.replyText).toContain("غير مصرح");
+    expect(mocks.callIntegrationTool).not.toHaveBeenCalled();
+  });
+
+  it("blocks phone-scoped booking lookup when caller phone is null (unresolved @lid)", async () => {
+    mocks.generateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        action: "CALL",
+        tool: "booking.get_upcoming",
+        input: { phone: "01009999999" },
+      }),
+    });
+
+    const result = await resolveLiveErpContext({
+      ...base,
+      customerPhoneHint: null,
+      recentMessages: [
+        {
+          direction: "INBOUND",
+          messageId: "msg-lid",
+          textContent: "عندي حجز امتى؟",
+          createdAtUtc: new Date("2026-10-25T20:14:00.000Z"),
+        },
+      ],
+    });
+
+    expect(result.replyText).toContain("مش قادر أتحقق من رقمك");
+    expect(mocks.callIntegrationTool).not.toHaveBeenCalled();
+  });
 });
