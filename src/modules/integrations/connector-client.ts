@@ -22,6 +22,7 @@ const manifestSchema = z.object({
       description: z.string().min(1).max(500),
       mode: z.enum(["READ", "WRITE"]),
       approval: z.enum(["AUTO", "CUSTOMER_CONFIRM", "HUMAN_APPROVAL"]),
+      audience: z.enum(["CUSTOMER_BOT", "CRM_SYNC", "INTERNAL"]).optional(),
       inputSchema: z.record(z.string(), z.unknown()).optional(),
     }),
   ).max(100),
