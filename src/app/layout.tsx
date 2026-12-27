@@ -1,18 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo } from "next/font/google";
+import "@fontsource-variable/cairo/wght.css";
 import type { ReactNode } from "react";
 
 import { APP_TAGLINE } from "@/constants/app";
 import { appConfig } from "@/lib/config/app";
 
 import "./globals.css";
-
-const cairo = Cairo({
-  variable: "--font-cairo",
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
 
 const siteUrl = process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
 
@@ -84,7 +77,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
       dir="rtl"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${cairo.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />

@@ -1,0 +1,11 @@
+[Unit]
+Description=DRVO recovery failure event for %i
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/logger -p daemon.err -t drvo-recovery-alert -- "RECOVERY_ACTION_REQUIRED unit=%i"
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=10s

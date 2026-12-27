@@ -12,6 +12,7 @@ const navigation = [
   { href: "/admin/discount-codes", label: "أكواد الخصم" },
   { href: "/admin/refunds", label: "الاستردادات" },
   { href: "/admin/whatsapp", label: "واتساب" },
+  { href: "/admin/storage", label: "إدارة التخزين", superAdminOnly: true },
   { href: "/admin/brand-assets", label: "الهوية واللوجوهات", superAdminOnly: true },
 ];
 
@@ -27,6 +28,7 @@ export function AdminNavigation({ canManageBrand = false }: { canManageBrand?: b
           <Link
             key={item.href}
             href={item.href}
+            prefetch={item.href === "/admin/storage" ? false : undefined}
             aria-current={current ? "page" : undefined}
             className={current
               ? "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm"

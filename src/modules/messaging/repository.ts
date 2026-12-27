@@ -92,6 +92,7 @@ type MessageRow = {
   MediaStorageKey?: string | null;
   QuotedProviderMessageID?: string | null;
   IsHistorical?: boolean | number;
+  OutboundDeliveredAtUtc?: Date | null;
   ProviderTimestampUtc: Date | null;
   ReceivedAtUtc: Date;
   CreatedAtUtc: Date;
@@ -196,6 +197,7 @@ function mapMessage(row: MessageRow): Message {
     mediaAvailable: Boolean(row.MediaStorageKey),
     quotedProviderMessageId: row.QuotedProviderMessageID ?? null,
     isHistorical: Boolean(row.IsHistorical),
+    ...(row.Direction === "OUTBOUND" && !row.IsHistorical && row.OutboundDeliveredAtUtc ? {deliveryEvidence:"DELIVERED" as const, outboundDeliveredAtUtc:row.OutboundDeliveredAtUtc} : {}),
     providerTimestampUtc: row.ProviderTimestampUtc,
     receivedAtUtc: row.ReceivedAtUtc,
     createdAtUtc: row.CreatedAtUtc,
@@ -1403,7 +1405,7 @@ export async function listMessagesForConversation(params: {
          m.Direction,m.Provider,m.ProviderMessageID,m.ContentType,m.TextContent,
          m.Origin,m.ActorUserID,m.ActorName,m.MediaMimeType,m.MediaFileName,
          m.MediaSizeBytes,m.MediaStorageKey,m.QuotedProviderMessageID,m.IsHistorical,
-         m.ProviderTimestampUtc,m.ReceivedAtUtc,m.CreatedAtUtc
+         m.ProviderTimestampUtc,m.ReceivedAtUtc,m.CreatedAtUtc,m.OutboundDeliveredAtUtc
   FROM dbo.TblMessage m
   WHERE m.BusinessID=@businessId AND m.ConversationID=@conversationId
     AND EXISTS (SELECT 1 FROM dbo.VwPrivacyCurrentMessage cm WHERE cm.BusinessID=m.BusinessID AND cm.MessageID=m.MessageID)
@@ -1412,7 +1414,7 @@ export async function listMessagesForConversation(params: {
   SELECT o.ChallengeID,c.BusinessID,c.ConversationID,c.ChannelConnectionID,c.ContactID,
          N'OUTBOUND',N'baileys',o.ProviderMessageID,N'TEXT',@otpMarker,
          N'SYSTEM',NULL,N'OTP',NULL,NULL,NULL,NULL,NULL,CAST(0 AS bit),
-         o.CreatedAtUtc,o.CreatedAtUtc,o.CreatedAtUtc
+         o.CreatedAtUtc,o.CreatedAtUtc,o.CreatedAtUtc,CAST(NULL AS datetime2)
   FROM dbo.TblOtpChallenge o
   JOIN dbo.TblConversation c ON c.BusinessID=o.BusinessID
   JOIN dbo.TblContact ct ON ct.BusinessID=c.BusinessID AND ct.ContactID=c.ContactID AND ct.PhoneNormalized=o.PhoneNormalized
@@ -1442,7 +1444,7 @@ export async function listMessagesForConversation(params: {
               Direction, Provider, ProviderMessageID, ContentType, TextContent,
               Origin, ActorUserID, ActorName, MediaMimeType, MediaFileName,
               MediaSizeBytes, MediaStorageKey, QuotedProviderMessageID, IsHistorical,
-              ProviderTimestampUtc, ReceivedAtUtc, CreatedAtUtc
+              ProviderTimestampUtc, ReceivedAtUtc, CreatedAtUtc, OutboundDeliveredAtUtc
            FROM InboxTimeline
            WHERE BusinessID = @businessId AND ConversationID = @conversationId
              AND (
@@ -1471,7 +1473,7 @@ export async function listMessagesForConversation(params: {
               Direction, Provider, ProviderMessageID, ContentType, TextContent,
               Origin, ActorUserID, ActorName, MediaMimeType, MediaFileName,
               MediaSizeBytes, MediaStorageKey, QuotedProviderMessageID, IsHistorical,
-              ProviderTimestampUtc, ReceivedAtUtc, CreatedAtUtc
+              ProviderTimestampUtc, ReceivedAtUtc, CreatedAtUtc, OutboundDeliveredAtUtc
            FROM InboxTimeline
            WHERE BusinessID = @businessId AND ConversationID = @conversationId
            ORDER BY ISNULL(ProviderTimestampUtc, CreatedAtUtc) DESC,
