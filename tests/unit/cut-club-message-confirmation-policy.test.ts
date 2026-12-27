@@ -28,10 +28,12 @@ describe("optional CUT CLUB ordinary-message proof", () => {
   it("requires direct live inbound with trusted matching phone evidence", () => {
     const good=collectLiveConfirmationEvidence(context,event,now);
     expect(good).toMatchObject({phoneNormalized:"201012345678",providerMessageId:"synthetic-1"});
+    expect(collectLiveConfirmationEvidence(context,{...event,externalContactKey:"201012345678"},now)).toMatchObject({phoneNormalized:"201012345678"});
     for(const invalid of [
       {...event,fromMe:true},{...event,isGroup:true},{...event,upsertType:"append"},
       {...event,sourceIsBroadcast:true},{...event,sourceRemoteJid:"123@lid"},
       {...event,sourceRemoteJid:undefined},{...event,sourceRemoteJid:"201122233344@s.whatsapp.net"},
+      {...event,content:{caption:event.content}},{...event,content:{text:event.content,quoted:"not proof"}},
       {...event,accountKey:"account-B"},{...event,messageTimestamp:undefined},
       {...event,messageTimestamp:"2026-12-27T18:00:00.000Z"},
     ]) expect(collectLiveConfirmationEvidence(context,invalid,now)).toBeNull();
