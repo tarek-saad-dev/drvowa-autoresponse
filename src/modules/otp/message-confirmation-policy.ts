@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { normalizeInboundContent, parseOptionalUtc } from "@/modules/messaging/content";
+import { parseOptionalUtc } from "@/modules/messaging/content";
 
 /** Pure acceptance contract. Not itself a login or a session issuer. */
 export type ConfirmationChannel = {businessId:string;channelConnectionId:string;accountKey:string};
@@ -35,7 +35,7 @@ export function collectLiveConfirmationEvidence(channel:ConfirmationChannel,even
      event.accountKey!==channel.accountKey||event.provider!=="baileys"||
      event.fromMe!==false||event.isGroup!==false||event.sourceIsBroadcast===true||
      event.upsertType.toLowerCase()!=="notify"||!event.providerMessageId||event.providerMessageId.length>256)return null;
-  const phone=DIRECT_PHONE.exec(event.externalContactKey)?.[1];
+  const phone=DIRECT_PHONE.exec(event.externalContactKey)?.[1] ?? (/^[1-9]\d{7,14}$/.test(event.externalContactKey)?event.externalContactKey:null);
   const original=DIRECT_PHONE.exec(event.sourceRemoteJid??"")?.[1];
   // Unknown original identity (including unresolved LID) cannot authorize message login.
   if(!phone||phone!==original)return null;
@@ -44,8 +44,13 @@ export function collectLiveConfirmationEvidence(channel:ConfirmationChannel,even
   const time=occurredAtUtc?.getTime(),current=now.getTime();
   if(time===undefined||!Number.isFinite(current)||time>current+MAX_CLOCK_SKEW_MS||time<current-MESSAGE_CONFIRMATION_TTL_MS)return null;
   if(receivedAt&&(receivedAt.getTime()>current+MAX_CLOCK_SKEW_MS||receivedAt.getTime()<time-MAX_CLOCK_SKEW_MS))return null;
-  const content=normalizeInboundContent(event.content);
-  const reference=parseConfirmationMessage(content.contentType==="TEXT"?content.textContent:null);
+  // Do not interpret media captions, quoted messages or arbitrary metadata as login intent.
+  const raw=event.content;
+  const explicitText=typeof raw==="string"?raw:
+    raw&&typeof raw==="object"&&!Array.isArray(raw)&&Object.keys(raw).length===1
+      ? (raw as Record<string,unknown>).text ?? (raw as Record<string,unknown>).conversation ?? (raw as Record<string,unknown>).body
+      : null;
+  const reference=parseConfirmationMessage(explicitText);
   if(!reference)return null;
   return {...channel,phoneNormalized:phone,referenceDigest:confirmationReferenceDigest(channel,phone,reference),providerMessageId:event.providerMessageId,occurredAtUtc:occurredAtUtc!};
 }
