@@ -24,6 +24,8 @@ import { classifyBlockedWhatsAppSource } from "./whatsapp-source-guard";
 import { isCampaignOptOutRequest, recordCampaignOptOut } from "./campaign-optout";
 import { isExplicitCampaignOptIn, recordExplicitCampaignOptIn } from "./campaign-permission";
 import { sql } from "@/lib/db";
+import { MESSAGE_CONFIRMATION_PREFIX } from "@/modules/otp/message-confirmation-policy";
+import { acceptMessageConfirmation } from "@/modules/otp/message-confirmation-service";
 
 export type IngestOutcome =
   | {
@@ -51,7 +53,8 @@ export type IngestOutcome =
         | "not_live_notify"
         | "inactive_connection"
         | "private_contact"
-        | "before_workspace_reset";
+        | "before_workspace_reset"
+        | "login_confirmation";
     };
 
 const USAGE_EVENT = "WHATSAPP_INBOUND_MESSAGE";
@@ -105,6 +108,15 @@ export async function ingestWhatsAppInbound(
     parseOptionalUtc(dto.receivedAt) ?? new Date();
   const messageAt = providerTimestampUtc ?? receivedAtUtc;
   if (isBeforeWhatsAppReset(connection.whatsappResetAtUtc, providerTimestampUtc ?? parseOptionalUtc(dto.receivedAt))) return {outcome:"ignored",reason:"before_workspace_reset"};
+  // Product-specific explicit confirmation is private authentication evidence, not an
+  // ordinary chat, AI input or an opt-in. Only the S2S live inbound path can call the
+  // confirmation service; invalid, wrong-sender and disabled attempts never authenticate.
+  if(normalized.contentType==="TEXT"&&normalized.textContent?.startsWith(MESSAGE_CONFIRMATION_PREFIX)){
+    if(connection.status==="ACTIVE"&&connection.externalAccountKey===dto.accountKey){
+      await acceptMessageConfirmation({businessId,channelConnectionId,accountKey:connection.externalAccountKey},dto);
+    }
+    return {outcome:"ignored",reason:"login_confirmation"};
+  }
   const ownerMessage = await isEscalationOwnerPhone(businessId, phoneNormalized);
   const customerStoppedOffers = !ownerMessage && normalized.contentType === "TEXT"
     && isCampaignOptOutRequest(normalized.textContent);
