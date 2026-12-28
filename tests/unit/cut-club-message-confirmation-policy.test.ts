@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createConfirmationReference, parseConfirmationMessage, collectLiveConfirmationEvidence, matchesChallengeScope } from "@/modules/otp/message-confirmation-policy";
+import { createConfirmationReference, parseConfirmationMessage, hasPrivateConfirmationReference, collectLiveConfirmationEvidence, matchesChallengeScope } from "@/modules/otp/message-confirmation-policy";
+
+import { redactMirroredOtp, MESSAGE_CONFIRMATION_INBOX_MARKER } from "@/modules/otp/redaction";
 
 const ref = "A".repeat(32);
 const now = new Date("2026-12-27T18:30:30.000Z");
@@ -24,6 +26,15 @@ describe("optional CUT CLUB ordinary-message proof", () => {
     expect(parseConfirmationMessage("hello "+event.content)).toBeNull();
     expect(parseConfirmationMessage(event.content+" extra")).toBeNull();
     expect(parseConfirmationMessage("123456")).toBeNull();
+  });
+  it("preserves ordinary prefix-only messages when the feature is off and protects stale private references",()=>{
+    vi.stubEnv("CUT_CLUB_MESSAGE_CONFIRMATION_ENABLED","false");
+    const ordinary="CUT CLUB: أؤكد تسجيل الدخول. طلب: كيف أقدر أحجز؟";
+    expect(hasPrivateConfirmationReference(ordinary)).toBe(false);
+    expect(redactMirroredOtp({direction:"INBOUND",text:ordinary})).toBe(ordinary);
+    expect(hasPrivateConfirmationReference(event.content)).toBe(true);
+    expect(redactMirroredOtp({direction:"INBOUND",text:event.content})).toBe(MESSAGE_CONFIRMATION_INBOX_MARKER);
+    expect(hasPrivateConfirmationReference(event.content+" extra")).toBe(true);
   });
   it("requires direct live inbound with trusted matching phone evidence", () => {
     const good=collectLiveConfirmationEvidence(context,event,now);

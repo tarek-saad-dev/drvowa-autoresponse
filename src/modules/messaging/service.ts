@@ -24,7 +24,7 @@ import { classifyBlockedWhatsAppSource } from "./whatsapp-source-guard";
 import { isCampaignOptOutRequest, recordCampaignOptOut } from "./campaign-optout";
 import { isExplicitCampaignOptIn, recordExplicitCampaignOptIn } from "./campaign-permission";
 import { sql } from "@/lib/db";
-import { MESSAGE_CONFIRMATION_PREFIX } from "@/modules/otp/message-confirmation-policy";
+import { hasPrivateConfirmationReference } from "@/modules/otp/message-confirmation-policy";
 import { acceptMessageConfirmation } from "@/modules/otp/message-confirmation-service";
 
 export type IngestOutcome =
@@ -111,7 +111,7 @@ export async function ingestWhatsAppInbound(
   // Product-specific explicit confirmation is private authentication evidence, not an
   // ordinary chat, AI input or an opt-in. Only the S2S live inbound path can call the
   // confirmation service; invalid, wrong-sender and disabled attempts never authenticate.
-  if(normalized.contentType==="TEXT"&&normalized.textContent?.startsWith(MESSAGE_CONFIRMATION_PREFIX)){
+  if(normalized.contentType==="TEXT"&&hasPrivateConfirmationReference(normalized.textContent)){
     if(connection.status==="ACTIVE"&&connection.externalAccountKey===dto.accountKey){
       await acceptMessageConfirmation({businessId,channelConnectionId,accountKey:connection.externalAccountKey},dto);
     }

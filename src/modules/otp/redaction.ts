@@ -3,7 +3,7 @@
  * device. Do not persist OTP content in the SaaS message history.
  * Restrict matching to the exact application-generated outbound format.
  */
-import { MESSAGE_CONFIRMATION_PREFIX } from "./message-confirmation-policy";
+import { hasPrivateConfirmationReference } from "./message-confirmation-policy";
 export const MESSAGE_CONFIRMATION_INBOX_MARKER = "🔐 طلب تسجيل دخول CUT CLUB؛ تم إخفاء مرجع التحقق.";
 export const OTP_INBOX_MARKER = "🔐 تم إرسال رمز تحقق (OTP). تم إخفاء الرمز لحماية العميل.";
 const OTP_OUTBOUND_PREFIX = /^رمز التحقق الخاص بك في (?:CUT CLUB|حسابك): \*\d{6}\*\nصالح لمدة 5 دقائق\./u;

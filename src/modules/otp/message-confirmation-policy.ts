@@ -25,6 +25,12 @@ export function parseConfirmationMessage(value:unknown):string|null {
   const reference=value.slice(MESSAGE_CONFIRMATION_PREFIX.length);
   return REFERENCE.test(reference)?reference:null;
 }
+/** A private-looking reference must never enter generic message/AI handling, including after a pause.
+ * A prefix-only ordinary customer question is not a credential. */
+export function hasPrivateConfirmationReference(value:unknown):boolean {
+  return typeof value==="string"&&value.startsWith(MESSAGE_CONFIRMATION_PREFIX)&&
+    /^[A-Za-z0-9_-]{32}/.test(value.slice(MESSAGE_CONFIRMATION_PREFIX.length).trimStart());
+}
 export function confirmationReferenceDigest(channel:ConfirmationChannel,phone:string,reference:string):string {
   const secret=process.env.OTP_HMAC_SECRET?.trim();
   if(!secret||Buffer.byteLength(secret,"utf8")<32||!REFERENCE.test(reference))throw new Error("Confirmation policy not configured");
