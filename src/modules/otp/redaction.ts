@@ -13,7 +13,7 @@ export function redactMirroredOtp(params: {
   text: string | null | undefined;
 }): string | null {
   if (params.text == null) return null;
-  if (params.text.startsWith(MESSAGE_CONFIRMATION_PREFIX)) return MESSAGE_CONFIRMATION_INBOX_MARKER;
+  if (hasPrivateConfirmationReference(params.text)) return MESSAGE_CONFIRMATION_INBOX_MARKER;
   if (params.direction !== "OUTBOUND") return params.text;
   return OTP_OUTBOUND_PREFIX.test(params.text)
     ? OTP_INBOX_MARKER
