@@ -56,6 +56,15 @@ const CODE_MESSAGES: Record<string, string> = {
   PAIRING_CODE_EXPIRED: "انتهت صلاحية الكود. اطلب كود جديد وحاول تاني.",
   PAIRING_CODE_FAILED: "تعذر توليد كود الربط. جرّب كود جديد أو استخدم QR.",
   PAIRING_RATE_LIMITED: "محاولات كتير في وقت قصير. استنى شوية قبل ما تطلب كود جديد.",
+  CHANGE_NUMBER_INVALID: "رقم الهاتف غير صالح. اكتب الرقم الدولي كاملًا بكود الدولة، من غير صفر البداية.",
+  CHANGE_NUMBER_CONFIRM_REQUIRED: "لازم تأكد تغيير الرقم صراحة قبل التنفيذ.",
+  CHANGE_NUMBER_OWNER_ONLY: "تغيير رقم واتساب متاح لمالك النشاط فقط.",
+  CHANGE_NUMBER_SAME: "ده نفس الرقم المربوط حاليًا. اكتب رقمًا مختلفًا.",
+  CHANGE_NUMBER_IN_USE: "الرقم ده مستخدم في نشاط آخر داخل النظام.",
+  CHANGE_NUMBER_PAIRING_IN_PROGRESS: "فيه ربط شغّال دلوقتي. أكّد إلغاء الربط الجاري الأول.",
+  CHANGE_NUMBER_IN_PROGRESS: "فيه تغيير رقم شغّال دلوقتي. استنى لحد ما يخلص.",
+  CHANGE_NUMBER_PURGE_FAILED: "تعذر تطهير جلسة الرقم القديم من المشغّل. تحقق من حالة الاتصال وحاول تاني.",
+  CHANGE_NUMBER_PAIRING_FAILED: "الجلسة القديمة اتفكت، لكن بدء ربط الرقم الجديد تعذر. حاول الربط تاني أو ارجع للرقم القديم.",
 };
 
 const TECHNICAL_PATTERNS: RegExp[] = [

@@ -34,7 +34,7 @@ describe("ctrl-ux: WhatsApp status is always visible and safe", () => {
   });
 
   it("no re-pair is offered while connected (would shake a live session)", () => {
-    const readyBlock = card.slice(card.indexOf("!loading && ready"), card.indexOf("!loading && !hasError"));
+    const readyBlock = card.slice(card.indexOf("{ready ? ("), card.indexOf(") : !hasError"));
     expect(readyBlock).toContain("testConnection");
     expect(readyBlock).not.toContain("connect()");
   });
