@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PAIRING_WAIT_MS, PAIRING_WAIT_MESSAGE, pairingNeedsWait, pairingWaitDeadline } from "@/modules/channels/pairing-wait";
 import { WhatsAppHistoryConsent } from "./whatsapp-history-consent";
 import { WhatsAppPairingMethods } from "./whatsapp-pairing-methods";
+import { WhatsAppChangeNumber, type ChangeNumberStarted } from "./whatsapp-change-number";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { mapUserFacingError } from "@/lib/ui/user-errors";
@@ -40,6 +41,11 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
   const [error, setError] = useState<string | null>(null);
   const [lastCheckedAt, setLastCheckedAt] = useState<Date | null>(null);
   const [testing, setTesting] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeSeed, setChangeSeed] = useState<{ phone: string; rollback: boolean; key: number }>({ phone: "", rollback: false, key: 0 });
+  const [changeNotice, setChangeNotice] = useState<string | null>(null);
+  const changePending = useRef<ChangeNumberStarted | null>(null);
+  const [hasChangePending, setHasChangePending] = useState(false);
   const alive = useRef(true);
   const lock = useRef(false);
   const waiting = pairingNeedsWait(view?.uiState, Boolean(qr), pairingActive);
@@ -59,6 +65,12 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
         if (data.uiState !== "QR_REQUIRED") setQr(null);
         if (data.uiState === "READY") setError(null);
         if (data.uiState === "READY") {
+          if (changePending.current) {
+            changePending.current = null;
+            setHasChangePending(false);
+            setChangeNotice("تم ربط الرقم الجديد بنجاح، والرد التلقائي رجع يشتغل. المحادثات والمعرفة والموظف زي ما هم.");
+            setChangeOpen(false);
+          }
           pairingTimedOut.current = false;
           setWaitExpired(false); pairingDeadline.current = 0;
           setQr(null); setExpanded(false); setPairingActive(false);
@@ -175,6 +187,29 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
     finally { if (alive.current) setBusy(false); }
   }
 
+  function onChangeStarted(result: ChangeNumberStarted) {
+    changePending.current = result;
+    setHasChangePending(true);
+    setChangeNotice(null);
+    setError(null);
+    setWaitExpired(false);
+    pairingTimedOut.current = false;
+    pairingDeadline.current = Date.now() + PAIRING_WAIT_MS;
+    setPairingActive(true);
+    setView((previous) => ({
+      ...(previous ?? { uiState: "CONNECTING" as RuntimeState }),
+      uiState: (result.uiState as RuntimeState) ?? "CONNECTING",
+      connection: { maskedPhone: result.maskedPhone ?? previous?.connection?.maskedPhone ?? null },
+    }));
+    void refreshQr().catch(() => {});
+  }
+
+  function openRollback() {
+    const pending = changePending.current;
+    setChangeSeed({ phone: pending?.previousPhone ?? "", rollback: true, key: Date.now() });
+    setChangeOpen(true);
+  }
+
   const ready = view?.uiState === "READY";
   const degraded = ready && view?.runtime?.inboundDelivery?.health === "degraded";
   const reliability = view?.runtime?.reliability;
@@ -225,22 +260,64 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
             {reliabilityMessage && !hasError ? <p className={`mt-1 text-xs ${reliabilityWarning ? "text-warning" : "text-muted-foreground"}`} aria-live="polite">{reliabilityMessage}</p> : null}
           </div>
         </div>
-        {!loading && ready ? (
-          <Button type="button" size="sm" onClick={() => void testConnection()} disabled={busy || testing}>
-            {testing ? "جاري فحص الاتصال…" : "اختبار الاتصال"}
-          </Button>
-        ) : !loading && !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
-          <Button type="button" size="lg" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
-        ) : !loading && hasError && view?.uiState !== "RUNTIME_DISABLED" ? (
-          <Button type="button" size="lg" onClick={() => void connect()} disabled={busy || pairingActive}>إعادة محاولة الربط</Button>
-        ) : !loading && view?.uiState === "RUNTIME_DISABLED" ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>إعادة التحقق</Button>
+        {!loading ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {ready ? (
+              <Button type="button" size="sm" onClick={() => void testConnection()} disabled={busy || testing}>
+                {testing ? "جاري فحص الاتصال…" : "اختبار الاتصال"}
+              </Button>
+            ) : !hasError && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
+              <Button type="button" size="lg" onClick={() => void connect()} disabled={busy}>{busy ? "جاري الربط..." : "ربط واتساب"}</Button>
+            ) : hasError && view?.uiState !== "RUNTIME_DISABLED" ? (
+              <Button type="button" size="lg" onClick={() => void connect()} disabled={busy || pairingActive}>إعادة محاولة الربط</Button>
+            ) : view?.uiState === "RUNTIME_DISABLED" ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}>إعادة التحقق</Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              aria-expanded={changeOpen}
+              disabled={busy || view?.uiState === "RUNTIME_DISABLED"}
+              onClick={() => {
+                setChangeSeed({ phone: "", rollback: false, key: Date.now() });
+                setChangeOpen(!changeOpen);
+              }}
+              className="border-[var(--brand-signal)]/50 text-[var(--brand-signal)] hover:bg-[var(--brand-signal)]/10"
+            >
+              تغيير الرقم
+            </Button>
+          </div>
         ) : null}
       </div>
-      {!loading && !ready && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
+      {changeNotice ? (
+        <p role="status" className="mt-5 border-s-2 border-[var(--brand-signal)] ps-4 text-sm font-bold leading-7 text-[var(--brand-signal)]">
+          {changeNotice}
+        </p>
+      ) : null}
+      {changeOpen && !loading ? (
+        <WhatsAppChangeNumber
+          key={changeSeed.key}
+          currentMaskedPhone={view?.connection?.maskedPhone ?? null}
+          pairingInProgress={connecting || pairing}
+          initialPhone={changeSeed.phone}
+          rollback={changeSeed.rollback}
+          qrNode={
+            qr ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qr} alt="QR ربط واتساب" className="h-60 w-60 rounded-[1.5rem] bg-white p-3 shadow-[0_0_44px_color-mix(in_srgb,var(--brand-signal)_35%,transparent)] ring-1 ring-white/40" />
+            ) : (
+              <p className="text-sm text-muted-foreground">بنجهز رمز QR… سيب الصفحة مفتوحة، الرمز بيتجدد تلقائيًا.</p>
+            )
+          }
+          onStarted={onChangeStarted}
+          onClose={() => setChangeOpen(false)}
+        />
+      ) : null}
+      {!loading && !changeOpen && !ready && !connecting && !pairing && view?.uiState !== "RUNTIME_DISABLED" ? (
         <WhatsAppHistoryConsent enabled={historyImportEnabled} onChange={setHistoryImportEnabled} disabled={busy} />
       ) : null}
-      {(connecting || pairing) && !waitExpired ? (
+      {(connecting || pairing) && !waitExpired && !changeOpen ? (
         <div className="mt-6 rounded-[1.5rem] border border-white/12 bg-white/[0.05] p-5 backdrop-blur-xl sm:p-6">
           {pairing ? (
             <WhatsAppPairingMethods>
@@ -267,7 +344,7 @@ export function SettingsWhatsAppConnection({ openInitially = false }: { openInit
           </Button>
         </div>
       ) : null}
-      {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => { void refresh().then(() => refreshQr()).catch(() => {}); }}>تحقق من حالة الاتصال</button></div> : null}
+      {error || view?.uiState === "ERROR" ? <div className="mt-3"><Alert variant="warning">{error ?? mapUserFacingError({code: view?.code ?? "WHATSAPP_START_FAILED"}, "تعذر بدء الربط.")}</Alert><button type="button" disabled={busy} className="mt-2 text-xs font-bold text-primary underline disabled:opacity-50" onClick={() => { void refresh().then(() => refreshQr()).catch(() => {}); }}>تحقق من حالة الاتصال</button>{hasChangePending ? <button type="button" className="mt-2 ms-4 text-xs font-bold text-warning underline" onClick={openRollback}>التراجع: إعادة ربط الرقم القديم</button> : null}</div> : null}
       </div>
     </section>
   );
