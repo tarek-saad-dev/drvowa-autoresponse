@@ -4,21 +4,24 @@ import { afterAll,beforeAll,describe,expect,it,vi } from "vitest";
 import { closePool,query,sql } from "@/lib/db";
 import type { Integration } from "@/types/domain";
 import { createIsolatedV2Draft, isMessageConfirmationV2Available } from "@/modules/otp/message-confirmation-v2";
+import { createIsolatedV2HttpDraft } from "@/modules/otp/message-confirmation-v2-http";
+import { hashIntegrationApiKey } from "@/lib/security/integration-secrets";
 import { collectLiveConfirmationEvidence } from "@/modules/otp/message-confirmation-policy";
 
 const isolated=process.env.DRVO_TEST_ISOLATED_DB==="1"&&process.env.DB_NAME==="cut_club_message_test_ci"&&process.env.DB_SERVER==="localhost";
 const fixture=()=>({tenantId:randomUUID(),businessId:randomUUID(),integrationId:randomUUID(),channelId:randomUUID(),accountKey:"synthetic-"+randomUUID(),destinationPhone:"201012345678"});
 const a=fixture(),b=fixture();
+const key=(f:ReturnType<typeof fixture>)=>"synthetic-provider-auth-"+f.integrationId;
 const uuid=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
 const txt=(name:string,value:string)=>({name,type:sql.NVarChar(256),value});
 const asIntegration=(f:ReturnType<typeof fixture>):Integration=>({integrationId:f.integrationId,businessId:f.businessId,type:"DRVO_ERP",status:"ACTIVE",externalReference:null,configJson:null,createdAtUtc:new Date(),updatedAtUtc:new Date()});
 async function seed(f:ReturnType<typeof fixture>){
   await query(`INSERT dbo.TblBusiness(BusinessID,Name,Slug,Category,CountryCode,Locale,Timezone,Status)
     VALUES(@businessId,N'Synthetic confirmation v2',@slug,N'salon',N'EG',N'ar-EG',N'Africa/Cairo',N'ACTIVE');
-    INSERT dbo.TblIntegration(IntegrationID,BusinessID,Type,Status) VALUES(@integrationId,@businessId,N'DRVO_ERP',N'ACTIVE');
+    INSERT dbo.TblIntegration(IntegrationID,BusinessID,Type,Status,InboundApiKeyHash) VALUES(@integrationId,@businessId,N'DRVO_ERP',N'ACTIVE',@keyHash);
     INSERT dbo.TblChannelConnection(ChannelConnectionID,BusinessID,Channel,Provider,ExternalAccountKey,Status,IsActive)
     VALUES(@channelId,@businessId,N'WHATSAPP',N'BAILEYS',@accountKey,N'ACTIVE',1);`,
-    [uuid("businessId",f.businessId),uuid("integrationId",f.integrationId),uuid("channelId",f.channelId),txt("slug","confirm-v2-"+f.businessId),txt("accountKey",f.accountKey)]);
+    [uuid("businessId",f.businessId),uuid("integrationId",f.integrationId),uuid("channelId",f.channelId),txt("slug","confirm-v2-"+f.businessId),txt("accountKey",f.accountKey),txt("keyHash",hashIntegrationApiKey(key(f)))]);
 }
 function event(message:string,phone:string,providerMessageId=randomUUID(),f=a){
   return {accountKey:f.accountKey,provider:"baileys" as const,providerMessageId,externalContactKey:phone+"@s.whatsapp.net",
@@ -79,6 +82,31 @@ describe.runIf(isolated)("versioned provider receipt — isolated SQL only",()=>
     expect(stored.recordset[0].Status).toBe("CONSUMED");
     expect(stored.recordset[0].ReferenceDigest).not.toBe(vetted!.referenceDigest);
     await expect(service.consume(consume)).rejects.toThrow();
+  });
+  it("isolated HTTP adapter authenticates integration, rejects untrusted scope fields, returns only the stored receipt",async()=>{
+    const http=createIsolatedV2HttpDraft(a),input=startInput("201055555555");
+    const body={tenantId:input.tenantId,requestId:input.requestId,phone:input.phone,purpose:input.purpose};
+    const post=(data:unknown,token?:string)=>new Request("http://localhost/synthetic-v2",{method:"POST",
+      headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{})},body:JSON.stringify(data)});
+    expect((await http.start(post(body))).status).toBe(401);
+    expect((await http.start(post(body,"wrong"))).status).toBe(401);
+    expect((await http.start(post(body,key(b)))).status).toBe(503);
+    expect((await http.start(post({...body,scope:{tenantId:a.tenantId}},key(a)))).status).toBe(400);
+    expect((await http.start(post({...body,tenantId:b.tenantId},key(a)))).status).toBe(503);
+    const startedResponse=await http.start(post(body,key(a)));
+    expect(startedResponse.status).toBe(200);
+    expect(startedResponse.headers.get("cache-control")).toContain("no-store");
+    const started=await startedResponse.json() as {challengeId:string;message:string};
+    const consume={...body,challengeId:started.challengeId};
+    expect(await (await http.consume(post(consume,key(a)))).json()).toEqual({status:"PENDING",verified:false});
+    expect(await service.accept(channel(),event(started.message,input.phone))).toBe(true);
+    expect((await http.consume(post(consume,key(b)))).status).toBe(503);
+    const receipt=await http.consume(post(consume,key(a)));
+    expect(receipt.status).toBe(200);
+    expect(await receipt.json()).toMatchObject({status:"CONSUMED",verified:true,tenantId:a.tenantId,
+      requestId:body.requestId,challengeId:started.challengeId,phone:body.phone,purpose:body.purpose,
+      scope:{businessId:a.businessId,integrationId:a.integrationId,channelId:a.channelId,accountKey:a.accountKey,destinationPhone:a.destinationPhone}});
+    expect((await http.consume(post(consume,key(a)))).status).toBe(410);
   });
   it("rejects expiry and destination/pair changes, cross-challenge duplicate inbound",async()=>{
     const x=startInput("201011111111"),y=startInput("201022222222"),z=startInput("201033333333");
