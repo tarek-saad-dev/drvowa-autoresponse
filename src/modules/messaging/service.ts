@@ -26,6 +26,7 @@ import { isExplicitCampaignOptIn, recordExplicitCampaignOptIn } from "./campaign
 import { sql } from "@/lib/db";
 import { hasPrivateConfirmationReference } from "@/modules/otp/message-confirmation-policy";
 import { acceptMessageConfirmation } from "@/modules/otp/message-confirmation-service";
+import {isMessageConfirmationV2Available} from "@/modules/otp/message-confirmation-v2-admission";
 
 export type IngestOutcome =
   | {
@@ -113,7 +114,17 @@ export async function ingestWhatsAppInbound(
   // confirmation service; invalid, wrong-sender and disabled attempts never authenticate.
   if(normalized.contentType==="TEXT"&&hasPrivateConfirmationReference(normalized.textContent)){
     if(connection.status==="ACTIVE"&&connection.externalAccountKey===dto.accountKey){
-      await acceptMessageConfirmation({businessId,channelConnectionId,accountKey:connection.externalAccountKey},dto);
+      const confirmationChannel={businessId,channelConnectionId,accountKey:connection.externalAccountKey};
+      if(isMessageConfirmationV2Available()){
+        // The hard gate currently prevents import/processing; if later approved,
+        // private references remain private and any missing proof fails closed.
+        try{
+          const {acceptProductionMessageConfirmationV2}=await import("@/modules/otp/message-confirmation-v2");
+          await acceptProductionMessageConfirmationV2(confirmationChannel,dto);
+        }catch{/* No generic ingestion, fallback or logging of private proof. */}
+      }else{
+        await acceptMessageConfirmation(confirmationChannel,dto);
+      }
     }
     return {outcome:"ignored",reason:"login_confirmation"};
   }

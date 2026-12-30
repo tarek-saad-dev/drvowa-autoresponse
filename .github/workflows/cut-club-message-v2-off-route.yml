@@ -1,0 +1,30 @@
+name: CUT CLUB v2 OFF route and receiver draft
+on:
+  pull_request:
+    branches: [main, 'codex/issue-233', 'codex/issue-235']
+    paths:
+      - 'src/app/api/external/v2/otp/message-confirmation/**'
+      - 'src/modules/otp/message-confirmation-v2*.ts'
+      - 'docs/cut-club-verified-receiver-draft-v2/**'
+      - 'tests/unit/cut-club-message-confirmation-v2-*.test.ts'
+      - '.github/workflows/cut-club-message-v2-off-route.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cut-club-v2-off-route-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  off-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run tests/unit/cut-club-message-confirmation-v2-off-route.test.ts tests/unit/cut-club-message-confirmation-v2-receiver.test.ts tests/unit/cut-club-message-confirmation-v2-receiver-store.test.ts tests/unit/cut-club-message-confirmation-v2-production-http.test.ts
