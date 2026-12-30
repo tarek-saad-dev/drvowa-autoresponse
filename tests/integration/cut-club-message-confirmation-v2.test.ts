@@ -38,7 +38,7 @@ const casherDir="tests/fixtures/casher-message-draft";
 const casherDigest=(v:string)=>createHash("sha256").update(v).digest("hex");
 async function assertPinnedCasherCopies(){
   const manifest=JSON.parse(await readFile(casherDir+"/manifest.json","utf8")) as {commit:string;files:{file:string;gitBlobSha:string}[]};
-  expect(manifest.commit).toBe("7685d3f63c95f2816c824b349bb1861b0acbfa05");
+  expect(manifest.commit).toBe("24dbaf3a979cb6560df94497229f3d1b2bfc1169");
   expect(manifest.files).toHaveLength(5);
   for(const file of manifest.files){
     const bytes=await readFile(casherDir+"/"+file.file);
@@ -93,7 +93,7 @@ async function newCasherFixture(tenantId:string,foreignId:string,phone:string){
       delete process.env.DB_SERVER;
       process.env.CUT_CLUB_EPHEMERAL_SQL="1";
       process.env.CUT_CLUB_EPHEMERAL_HOST="127.0.0.1";
-      writer=await createIsolatedMessageDraftWriter(pool);
+      writer=await createIsolatedMessageDraftWriter(pool,{sessionNoCount:'ON'});
     }finally{
       for(const n of names){if(previous[n]===undefined)delete process.env[n];else process.env[n]=previous[n];}
     }
