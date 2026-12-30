@@ -7,6 +7,8 @@ on:
       - 'src/modules/messaging/service.ts'
       - 'src/app/api/external/v1/otp/message-confirmation/**'
       - 'docs/cut-club-message-confirmation-draft/**'
+      - 'docs/cut-club-message-confirmation-draft-v2/**'
+      - 'tests/integration/cut-club-message-confirmation-v2.test.ts'
       - 'tests/integration/cut-club-message-confirmation.test.ts'
       - '.github/workflows/cut-club-message-confirmation-sql.yml'
 permissions:
@@ -59,4 +61,4 @@ jobs:
           if(!ready)throw Error('synthetic SQL not ready');
           JS
       - run: npm run db:migrate
-      - run: npx vitest run tests/integration/cut-club-message-confirmation.test.ts tests/unit/cut-club-message-confirmation-policy.test.ts tests/unit/cut-club-message-confirmation-scope.test.ts
+      - run: npx vitest run --no-file-parallelism tests/integration/cut-club-message-confirmation.test.ts tests/integration/cut-club-message-confirmation-v2.test.ts tests/unit/cut-club-message-confirmation-policy.test.ts tests/unit/cut-club-message-confirmation-scope.test.ts
