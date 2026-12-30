@@ -6,6 +6,7 @@ import type { Integration } from "@/types/domain";
 import { normalizeOtpPhone } from "./crypto";
 import { OtpApiError } from "./service";
 import {isMessageConfirmationV2Available} from "./message-confirmation-v2-admission";
+import {isMessageConfirmationV1Available} from "./message-confirmation-v1-admission";
 import {
   collectLiveConfirmationEvidence, confirmationMessage, confirmationReferenceDigest,
   createConfirmationReference, type ConfirmationChannel, type ConfirmationInbound,
@@ -17,7 +18,7 @@ export type MessageConfirmationPurpose="LOGIN"|"CUT_CLUB_SIGNUP";
 type Config={businessId:string;integrationId:string;channelConnectionId:string;destinationPhone:string};
 
 export function messageConfirmationConfig(env:Record<string,string|undefined>=process.env):Config|null {
-  if(isMessageConfirmationV2Available())return null; // v1 and reviewed future v2 admission are mutually exclusive
+  if(!isMessageConfirmationV1Available()||isMessageConfirmationV2Available())return null; // V1 hard OFF and future reviewed V2 admission mutually exclusive
   const businessId=env.CUT_CLUB_MESSAGE_CONFIRMATION_BUSINESS_ID?.trim();
   const integrationId=env.CUT_CLUB_MESSAGE_CONFIRMATION_INTEGRATION_ID?.trim();
   const channelConnectionId=env.CUT_CLUB_MESSAGE_CONFIRMATION_CHANNEL_ID?.trim();

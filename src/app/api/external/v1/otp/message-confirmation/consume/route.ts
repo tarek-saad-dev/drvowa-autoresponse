@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {isMessageConfirmationV1Available,rejectOffMessageConfirmationV1} from "@/modules/otp/message-confirmation-v1-admission";
 import { NextResponse } from "next/server";
 import { parseBoundedRuntimeJsonBody } from "@/lib/api/runtime-auth";
 import { authenticateExternalIntegration } from "@/modules/integrations/service";
@@ -20,6 +21,7 @@ function failure(error:unknown) {
 import { consumeMessageConfirmation } from "@/modules/otp/message-confirmation-service";
 const schema=z.object({phone:z.string().trim().min(8).max(32),purpose:z.enum(["LOGIN","CUT_CLUB_SIGNUP"]),challengeId:z.string().uuid()}).strict();
 export async function POST(request:Request) {
+  if(!isMessageConfirmationV1Available())return rejectOffMessageConfirmationV1(request);
   try {
     const integration=await authenticateExternalIntegration(request.headers.get("authorization"),"otp");
     const body=schema.parse(await parseBoundedRuntimeJsonBody(request,4096));

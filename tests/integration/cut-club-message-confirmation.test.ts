@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterAll,beforeAll,describe,expect,it,vi } from "vitest";
+// Historical V1 isolated fixture only: runtime gate remains literal OFF.
+vi.mock("@/modules/otp/message-confirmation-v1-admission",()=>({isMessageConfirmationV1Available:()=>true}));
 import { closePool,query,sql } from "@/lib/db";
 import type { Integration } from "@/types/domain";
 import { startMessageConfirmation,acceptMessageConfirmation,consumeMessageConfirmation } from "@/modules/otp/message-confirmation-service";
