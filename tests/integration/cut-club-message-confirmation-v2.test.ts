@@ -185,7 +185,7 @@ describe.runIf(isolated)("versioned provider receipt — isolated SQL only",()=>
       const startResponse=await http.start(post(body));
       expect(startResponse.status).toBe(200);
       const started=await startResponse.json() as ProviderStarted;
-      const expected={...body,scope,browserTokenDigest};
+      const expected={...body,scope,browserTokenDigest:browserDigest};
       // Expected fields are independent local state. The actual reply is unchanged.
       await expect(writer.prepare(started,{...expected,scope:{...scope,channelId:randomUUID()}})).rejects.toThrow("INVALID_PENDING");
       await writer.prepare(started,expected);
