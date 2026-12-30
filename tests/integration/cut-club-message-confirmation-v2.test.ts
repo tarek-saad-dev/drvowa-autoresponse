@@ -38,7 +38,7 @@ const casherDir="tests/fixtures/casher-message-draft";
 const casherDigest=(v:string)=>createHash("sha256").update(v).digest("hex");
 async function assertPinnedCasherCopies(){
   const manifest=JSON.parse(await readFile(casherDir+"/manifest.json","utf8")) as {commit:string;files:{file:string;gitBlobSha:string}[]};
-  expect(manifest.commit).toBe("6605d6ef270ce2a59293cc7c773006c1eb031708");
+  expect(manifest.commit).toBe("fd5127230aa7d0b2c5ec17de75b9f7b3144e5f4a");
   expect(manifest.files).toHaveLength(5);
   for(const file of manifest.files){
     const bytes=await readFile(casherDir+"/"+file.file);
