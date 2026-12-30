@@ -9,6 +9,7 @@ on:
       - 'docs/cut-club-message-confirmation-draft/**'
       - 'docs/cut-club-message-confirmation-draft-v2/**'
       - 'tests/integration/cut-club-message-confirmation-v2.test.ts'
+      - 'tests/fixtures/casher-message-draft/**'
       - 'tests/integration/cut-club-message-confirmation.test.ts'
       - '.github/workflows/cut-club-message-confirmation-sql.yml'
 permissions:

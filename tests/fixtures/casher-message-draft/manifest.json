@@ -1,0 +1,31 @@
+{
+  "repository": "tarek-saad-dev/casher",
+  "commit": "6605d6ef270ce2a59293cc7c773006c1eb031708",
+  "files": [
+    {
+      "source": "src/lib/cut-club/messageConfirmationDraftWriter.ts",
+      "file": "messageConfirmationDraftWriter.ts",
+      "gitBlobSha": "5b5a52e0bbf8921cebcd65c753f876c4bd0d78fd"
+    },
+    {
+      "source": "src/lib/cut-club/messageConfirmationDraftPolicy.ts",
+      "file": "messageConfirmationDraftPolicy.ts",
+      "gitBlobSha": "6248e778572f9b34e77b36d421430b540f121227"
+    },
+    {
+      "source": "docs/cut-club-message-confirmation-draft-v2/schema.UNREGISTERED.sql",
+      "file": "schema.UNREGISTERED.sql",
+      "gitBlobSha": "213284ad326a0ca68228b6d659ec75ce35d44fd4"
+    },
+    {
+      "source": "db/drvo-migrations/026-cut-club-member-wallet/schema.sql",
+      "file": "026-schema.sql",
+      "gitBlobSha": "33726c873f81f9d87bf558f638a5e24312605d28"
+    },
+    {
+      "source": "db/drvo-migrations/042-cut-club-member-moderation/schema.sql",
+      "file": "042-schema.sql",
+      "gitBlobSha": "8031a14b4400081741563a403f103c5aaee621ea"
+    }
+  ]
+}

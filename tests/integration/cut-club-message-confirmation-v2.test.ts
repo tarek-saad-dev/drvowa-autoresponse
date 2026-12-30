@@ -1,5 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import mssql from "mssql";
+import { createIsolatedMessageDraftWriter } from "../fixtures/casher-message-draft/messageConfirmationDraftWriter";
+import type { ProviderStarted, ProviderReceipt } from "../fixtures/casher-message-draft/messageConfirmationDraftPolicy";
 import { afterAll,beforeAll,describe,expect,it,vi } from "vitest";
 import { closePool,query,sql } from "@/lib/db";
 import type { Integration } from "@/types/domain";
@@ -30,6 +33,66 @@ function event(message:string,phone:string,providerMessageId=randomUUID(),f=a){
 }
 const channel=(f=a)=>({businessId:f.businessId,channelConnectionId:f.channelId,accountKey:f.accountKey});
 const startInput=(phone:string)=>({integration:asIntegration(a),tenantId:a.tenantId,requestId:randomUUID(),phone,purpose:"LOGIN" as const});
+
+const casherDir="tests/fixtures/casher-message-draft";
+const casherDigest=(v:string)=>createHash("sha256").update(v).digest("hex");
+async function assertPinnedCasherCopies(){
+  const manifest=JSON.parse(await readFile(casherDir+"/manifest.json","utf8")) as {commit:string;files:{file:string;gitBlobSha:string}[]};
+  expect(manifest.commit).toBe("6605d6ef270ce2a59293cc7c773006c1eb031708");
+  expect(manifest.files).toHaveLength(5);
+  for(const file of manifest.files){
+    const bytes=await readFile(casherDir+"/"+file.file);
+    const blob=createHash("sha1").update("blob "+bytes.byteLength+"\0").update(bytes).digest("hex");
+    expect(blob,file.file).toBe(file.gitBlobSha);
+  }
+}
+it("paired fixture contains byte-identical pinned Casher source and schemas",assertPinnedCasherCopies);
+async function newCasherFixture(tenantId:string,foreignId:string,phone:string){
+  // Separate database on the exact disposable localhost SQL service; never
+  // read credentials or permit a nonlocal host. Reject any existing database.
+  if(!isolated||process.env.CI!=="true"||process.env.CLOUD_DB_SERVER||process.env.DB_USER!=="sa"||
+    process.env.DB_PASSWORD!=="MessageCI-only-7aF!42"||process.env.DB_PORT!=="1433")throw Error("PAIRED_FIXTURE_ISOLATED_ONLY");
+  await assertPinnedCasherCopies();
+  const config={server:"127.0.0.1",port:1433,user:"sa",password:process.env.DB_PASSWORD,
+    options:{encrypt:false,trustServerCertificate:true}};
+  const master=await new mssql.ConnectionPool({...config,database:"master"}).connect();
+  try{
+    const current=await master.request().query<{DBID:number|null}>("SELECT DB_ID(N'last132_agent') AS DBID");
+    if(current.recordset[0]?.DBID!==null)throw Error("PAIRED_FIXTURE_ALREADY_EXISTS");
+    await master.request().batch("CREATE DATABASE last132_agent");
+  }finally{await master.close();}
+  const pool=await new mssql.ConnectionPool({...config,database:"last132_agent"}).connect();
+  try{
+    for(const path of ["prerequisites.SYNTHETIC.sql","026-schema.sql","042-schema.sql"])
+      await pool.request().batch(await readFile(casherDir+"/"+path,"utf8"));
+    const account=randomUUID(),foreignAccount=randomUUID(),oldToken="legacy-synthetic-"+randomUUID();
+    await pool.request().input("tenant",mssql.UniqueIdentifier,tenantId).input("foreign",mssql.UniqueIdentifier,foreignId)
+      .input("account",mssql.UniqueIdentifier,account).input("foreignAccount",mssql.UniqueIdentifier,foreignAccount)
+      .input("phone",mssql.NVarChar(20),phone).input("oldDigest",mssql.Char(64),casherDigest(oldToken))
+      .query(`INSERT dbo.Tenant(TenantId,Code,Status) VALUES(@tenant,N'PAIRED_TEST',N'active'),(@foreign,N'PAIRED_FOREIGN',N'active');
+        INSERT dbo.TblClient(ClientID,TenantId,Mobile,Name) VALUES(99,@tenant,@phone,N'Synthetic only');
+        INSERT dbo.CutClubMemberAccount(AccountID,TenantId,PhoneNormalized,LegacyClientID,LinkStatus,LinkApprovedAtUtc,LinkProofType)
+          VALUES(@account,@tenant,@phone,99,'ACTIVE',SYSUTCDATETIME(),'VERIFIED_PHONE_UNIQUE');
+        INSERT dbo.CutClubMemberAccount(AccountID,TenantId,PhoneNormalized,LinkStatus) VALUES(@foreignAccount,@foreign,@phone,'UNLINKED');
+        INSERT dbo.CutClubCustomerSession(TokenDigest,TenantId,AccountID,ExpiresAtUtc) VALUES(@oldDigest,@tenant,@account,DATEADD(DAY,1,SYSUTCDATETIME()));`);
+    await pool.request().batch(await readFile(casherDir+"/schema.UNREGISTERED.sql","utf8"));
+    // Pinned Casher factory requires the absence of any global DB_SERVER.
+    // Temporarily isolate that exact factory invocation only. Existing provider
+    // DB configuration is verified local above and restored before any other work.
+    const names=["DB_SERVER","CUT_CLUB_EPHEMERAL_SQL","CUT_CLUB_EPHEMERAL_HOST"] as const;
+    const previous=Object.fromEntries(names.map(n=>[n,process.env[n]]));
+    let writer:Awaited<ReturnType<typeof createIsolatedMessageDraftWriter>>;
+    try{
+      delete process.env.DB_SERVER;
+      process.env.CUT_CLUB_EPHEMERAL_SQL="1";
+      process.env.CUT_CLUB_EPHEMERAL_HOST="127.0.0.1";
+      writer=await createIsolatedMessageDraftWriter(pool);
+    }finally{
+      for(const n of names){if(previous[n]===undefined)delete process.env[n];else process.env[n]=previous[n];}
+    }
+    return {pool,writer,account,foreignAccount,oldToken};
+  }catch(error){await pool.close();throw error;}
+}
 
 it("v2 is hard OFF and the synthetic factory is not a runtime activation switch",()=>{
   expect(isMessageConfirmationV2Available()).toBe(false);
@@ -108,6 +171,68 @@ describe.runIf(isolated)("versioned provider receipt — isolated SQL only",()=>
       scope:{businessId:a.businessId,integrationId:a.integrationId,channelId:a.channelId,accountKey:a.accountKey,destinationPhone:a.destinationPhone}});
     expect((await http.consume(post(consume,key(a)))).status).toBe(410);
   });
+  it("paired provider bearer HTTP and byte-identical Casher SQL consume one unchanged receipt without fresh OTP spend",async()=>{
+    const input=startInput("201077777777"),http=createIsolatedV2HttpDraft(a);
+    const fixture=await newCasherFixture(a.tenantId,b.tenantId,input.phone);
+    const {pool,writer,account,foreignAccount,oldToken}=fixture;
+    const browserDigest=casherDigest(randomUUID()),lease=randomUUID();
+    const scope={businessId:a.businessId,integrationId:a.integrationId,channelId:a.channelId,accountKey:a.accountKey,destinationPhone:a.destinationPhone};
+    const body={tenantId:input.tenantId,requestId:input.requestId,phone:input.phone,purpose:input.purpose};
+    const post=(data:unknown,token=key(a))=>new Request("http://localhost/synthetic-v2",{method:"POST",
+      headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify(data)});
+    try{
+      expect(await writer.maySpend(a.tenantId,oldToken,60_000)).toBe(false);
+      const startResponse=await http.start(post(body));
+      expect(startResponse.status).toBe(200);
+      const started=await startResponse.json() as ProviderStarted;
+      const expected={...body,scope,browserTokenDigest};
+      // Expected fields are independent local state. The actual reply is unchanged.
+      await expect(writer.prepare(started,{...expected,scope:{...scope,channelId:randomUUID()}})).rejects.toThrow("INVALID_PENDING");
+      await writer.prepare(started,expected);
+      expect(await writer.claim(b.tenantId,browserDigest,randomUUID())).toBeNull();
+      expect(await writer.claim(a.tenantId,casherDigest("different-browser"),randomUUID())).toBeNull();
+      expect(await writer.claim(a.tenantId,browserDigest,lease)).toMatchObject({status:"VERIFYING",challengeId:started.challengeId,lease});
+      const consume={...body,challengeId:started.challengeId};
+      const pending=await http.consume(post(consume));
+      expect(await pending.json()).toEqual({status:"PENDING",verified:false});
+      expect(await service.accept(channel(),event(started.message,"201199999999"))).toBe(false);
+      expect(await service.accept(channel(),{...event(started.message,input.phone),upsertType:"append"})).toBe(false);
+      expect((await http.consume(post({...consume,purpose:"CUT_CLUB_SIGNUP"}))).status).toBe(410);
+      expect((await http.consume(post(consume,key(b)))).status).toBe(503);
+      expect(await service.accept(channel(),event(started.message,input.phone))).toBe(true);
+      const response=await http.consume(post(consume));
+      expect(response.status).toBe(200);
+      // Pass exact JSON from authenticated provider adapter; do not reconstruct receipt.
+      const receipt=await response.json() as ProviderReceipt;
+      expect(receipt).toMatchObject({status:"CONSUMED",verified:true,challengeId:started.challengeId,scope});
+      await expect(writer.consume(b.tenantId,browserDigest,lease,receipt,scope,async()=>account)).rejects.toThrow("MESSAGE_PROOF_DENIED");
+      await expect(writer.consume(a.tenantId,casherDigest("different-browser"),lease,receipt,scope,async()=>account)).rejects.toThrow("MESSAGE_PROOF_DENIED");
+      await expect(writer.consume(a.tenantId,browserDigest,randomUUID(),receipt,scope,async()=>account)).rejects.toThrow("MESSAGE_PROOF_DENIED");
+      await expect(writer.consume(a.tenantId,browserDigest,lease,receipt,{...scope,accountKey:"wrong"},async()=>account)).rejects.toThrow("MESSAGE_PROOF_DENIED");
+      await expect(writer.consume(a.tenantId,browserDigest,lease,receipt,scope,async()=>foreignAccount)).rejects.toThrow("ACCOUNT_SCOPE_DENIED");
+      const claim=()=>writer.consume(a.tenantId,browserDigest,lease,receipt,scope,async()=>account);
+      const outcomes=await Promise.allSettled([claim(),claim()]);
+      expect(outcomes.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+      const won=outcomes.find(x=>x.status==="fulfilled") as PromiseFulfilledResult<string>;
+      const session=await pool.request().input("digest",mssql.Char(64),casherDigest(won.value))
+        .query("SELECT AuthProofMethod,OtpVerifiedAtUtc,AuthProofChallengeID FROM dbo.CutClubCustomerSession WHERE TokenDigest=@digest");
+      expect(session.recordset[0]?.AuthProofMethod).toBe("WHATSAPP_MESSAGE");
+      expect(session.recordset[0]?.OtpVerifiedAtUtc).toBeNull();
+      expect(String(session.recordset[0]?.AuthProofChallengeID).toLowerCase()).toBe(started.challengeId);
+      const stored=await pool.request().input("challenge",mssql.UniqueIdentifier,started.challengeId)
+        .query<{InboundAtUtc:Date;ProviderConsumedAtUtc:Date;Status:string}>("SELECT InboundAtUtc,ProviderConsumedAtUtc,Status FROM dbo.CutClubMessagePending WHERE ChallengeID=@challenge");
+      expect(stored.recordset[0]?.Status).toBe("CONSUMED");
+      expect(stored.recordset[0]?.InboundAtUtc.getTime()).toBe(receipt.inboundAtMs);
+      expect(stored.recordset[0]?.ProviderConsumedAtUtc.getTime()).toBe(receipt.consumedAtMs);
+      const paused=process.env.CUT_CLUB_OTP_DISABLED;
+      try{process.env.CUT_CLUB_OTP_DISABLED="true";
+        expect(await writer.maySpend(a.tenantId,won.value,60_000)).toBe(false);
+        expect(await writer.maySpend(a.tenantId,oldToken,60_000)).toBe(false);
+      }finally{if(paused===undefined)delete process.env.CUT_CLUB_OTP_DISABLED;else process.env.CUT_CLUB_OTP_DISABLED=paused;}
+      expect((await http.consume(post(consume))).status).toBe(410);
+      await expect(claim()).rejects.toThrow("MESSAGE_PROOF_DENIED");
+    }finally{await pool.close();}
+  },60_000);
   it("rejects expiry and destination/pair changes, cross-challenge duplicate inbound",async()=>{
     const x=startInput("201011111111"),y=startInput("201022222222"),z=startInput("201033333333");
     const first=await service.start(x),second=await service.start(y),expired=await service.start(z);
