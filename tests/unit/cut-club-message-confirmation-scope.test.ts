@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+// Historical V1 isolated fixture only: runtime gate remains literal OFF.
+vi.mock("@/modules/otp/message-confirmation-v1-admission",()=>({isMessageConfirmationV1Available:()=>true}));
 import { messageConfirmationConfig, isPinnedConfirmationIntegration } from "@/modules/otp/message-confirmation-service";
 
 const business="302a9764-0d3f-46c0-9a85-03ab2ecefdb2";
