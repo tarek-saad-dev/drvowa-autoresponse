@@ -1,0 +1,63 @@
+name: CUT CLUB V1 admin readiness — isolated SQL
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/modules/otp/message-confirmation-v1-*.ts'
+      - 'src/modules/otp/message-confirmation-service.ts'
+      - 'src/app/api/admin/whatsapp/cut-v1-readiness/**'
+      - 'tests/unit/cut-v1-readiness*.test.ts'
+      - 'tests/integration/cut-v1-readiness.test.ts'
+      - '.github/workflows/cut-v1-admin-readiness.yml'
+permissions:
+  contents: read
+concurrency:
+  group: cut-v1-admin-readiness-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: MessageCI-only-7aF!42
+        ports: ['1433:1433']
+    env:
+      DRVO_TEST_ISOLATED_DB: '1'
+      DB_SERVER: localhost
+      DB_PORT: '1433'
+      DB_NAME: cut_v1_readiness_test_ci
+      DB_USER: sa
+      DB_PASSWORD: MessageCI-only-7aF!42
+      DB_ENCRYPT: 'true'
+      DB_TRUST_SERVER_CERTIFICATE: 'true'
+      DRVO_SAAS_FINANCIAL_CAPTURE_ENABLED: '0'
+      BILLING_EMAIL_NOTICES_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Create synthetic database only
+        run: |
+          node --input-type=module <<'JS'
+          import sql from 'mssql';
+          if(process.env.DB_SERVER!=='localhost'||process.env.DB_NAME!=='cut_v1_readiness_test_ci'||process.env.DRVO_TEST_ISOLATED_DB!=='1') throw Error('not isolated');
+          let ready=false;
+          for(let i=0;i<45;i++){
+            const pool=new sql.ConnectionPool({server:'localhost',port:1433,database:'master',user:'sa',password:process.env.DB_PASSWORD,options:{encrypt:true,trustServerCertificate:true},connectionTimeout:2000});
+            try{await pool.connect();await pool.request().query("IF DB_ID(N'cut_v1_readiness_test_ci') IS NULL CREATE DATABASE cut_v1_readiness_test_ci");ready=true;break;}
+            catch{await new Promise(r=>setTimeout(r,2000));}finally{await pool.close();}
+          }
+          if(!ready)throw Error('synthetic SQL not ready');
+          JS
+      - run: npm run db:migrate
+      - run: npm run typecheck
+      - run: npx vitest run --no-file-parallelism tests/unit/cut-v1-readiness.test.ts tests/unit/cut-v1-readiness-config.test.ts tests/integration/cut-v1-readiness.test.ts

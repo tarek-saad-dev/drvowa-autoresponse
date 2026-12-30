@@ -6,6 +6,7 @@ import type { Integration } from "@/types/domain";
 import { normalizeOtpPhone } from "./crypto";
 import { OtpApiError } from "./service";
 import {isMessageConfirmationV2Available} from "./message-confirmation-v2-admission";
+import {parseV1ScopeConfig,v1FlagEnabled,type V1ScopeConfig} from "./message-confirmation-v1-config";
 import {
   collectLiveConfirmationEvidence, confirmationMessage, confirmationReferenceDigest,
   createConfirmationReference, type ConfirmationChannel, type ConfirmationInbound,
@@ -14,18 +15,11 @@ import {
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const equalId=(a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 export type MessageConfirmationPurpose="LOGIN"|"CUT_CLUB_SIGNUP";
-type Config={businessId:string;integrationId:string;channelConnectionId:string;destinationPhone:string};
+type Config=V1ScopeConfig;
 
 export function messageConfirmationConfig(env:Record<string,string|undefined>=process.env):Config|null {
-  if(isMessageConfirmationV2Available())return null; // v1 and reviewed future v2 admission are mutually exclusive
-  const businessId=env.CUT_CLUB_MESSAGE_CONFIRMATION_BUSINESS_ID?.trim();
-  const integrationId=env.CUT_CLUB_MESSAGE_CONFIRMATION_INTEGRATION_ID?.trim();
-  const channelConnectionId=env.CUT_CLUB_MESSAGE_CONFIRMATION_CHANNEL_ID?.trim();
-  const destinationPhone=env.CUT_CLUB_MESSAGE_CONFIRMATION_DESTINATION_PHONE?.trim();
-  if(env.CUT_CLUB_MESSAGE_CONFIRMATION_ENABLED!=="true"||
-    !businessId||!UUID.test(businessId)||!integrationId||!UUID.test(integrationId)||
-    !channelConnectionId||!UUID.test(channelConnectionId)||!destinationPhone||!/^[1-9]\d{7,14}$/.test(destinationPhone))return null;
-  return {businessId,integrationId,channelConnectionId,destinationPhone};
+  if(isMessageConfirmationV2Available()||!v1FlagEnabled(env))return null;
+  return parseV1ScopeConfig(env);
 }
 export function isPinnedConfirmationIntegration(config:Config|null, integration:Pick<Integration,"businessId"|"integrationId"|"type"|"status">|{
   businessId:string;integrationId:string;type:string;status:string
