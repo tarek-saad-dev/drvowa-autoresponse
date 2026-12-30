@@ -1,11 +1,11 @@
 {
   "repository": "tarek-saad-dev/casher",
-  "commit": "fd5127230aa7d0b2c5ec17de75b9f7b3144e5f4a",
+  "commit": "7685d3f63c95f2816c824b349bb1861b0acbfa05",
   "files": [
     {
       "source": "src/lib/cut-club/messageConfirmationDraftWriter.ts",
       "file": "messageConfirmationDraftWriter.ts",
-      "gitBlobSha": "90cb2b2798999dc194373a9ebbe5f150d0db36e9"
+      "gitBlobSha": "7f6f0443be9b7aa85ce6c830992e1c6590908c47"
     },
     {
       "source": "src/lib/cut-club/messageConfirmationDraftPolicy.ts",

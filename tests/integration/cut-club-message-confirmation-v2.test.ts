@@ -38,7 +38,7 @@ const casherDir="tests/fixtures/casher-message-draft";
 const casherDigest=(v:string)=>createHash("sha256").update(v).digest("hex");
 async function assertPinnedCasherCopies(){
   const manifest=JSON.parse(await readFile(casherDir+"/manifest.json","utf8")) as {commit:string;files:{file:string;gitBlobSha:string}[]};
-  expect(manifest.commit).toBe("fd5127230aa7d0b2c5ec17de75b9f7b3144e5f4a");
+  expect(manifest.commit).toBe("7685d3f63c95f2816c824b349bb1861b0acbfa05");
   expect(manifest.files).toHaveLength(5);
   for(const file of manifest.files){
     const bytes=await readFile(casherDir+"/"+file.file);
@@ -61,7 +61,7 @@ async function newCasherFixture(tenantId:string,foreignId:string,phone:string){
     if(current.recordset[0]?.DBID!==null)throw Error("PAIRED_FIXTURE_ALREADY_EXISTS");
     await master.request().batch("CREATE DATABASE last132_agent");
   }finally{await master.close();}
-  let pool=await new mssql.ConnectionPool({...config,database:"last132_agent"}).connect();
+  const pool=await new mssql.ConnectionPool({...config,database:"last132_agent"}).connect();
   try{
     for(const path of ["prerequisites.SYNTHETIC.sql","026-schema.sql","042-schema.sql"])
       await pool.request().batch(await readFile(casherDir+"/"+path,"utf8"));
@@ -76,15 +76,13 @@ async function newCasherFixture(tenantId:string,foreignId:string,phone:string){
         INSERT dbo.CutClubMemberAccount(AccountID,TenantId,PhoneNormalized,LinkStatus) VALUES(@foreignAccount,@foreign,@phone,'UNLINKED');
         INSERT dbo.CutClubCustomerSession(TokenDigest,TenantId,AccountID,ExpiresAtUtc) VALUES(@oldDigest,@tenant,@account,DATEADD(DAY,1,SYSUTCDATETIME()));`);
     await pool.request().batch(await readFile(casherDir+"/schema.UNREGISTERED.sql","utf8"));
-    // The exact 026 and 042 migrations SET NOCOUNT ON for their SQL connection.
-    // Use a fresh pool for the writer, as the original Casher SQL CI does, so
-    // SQL affected-row receipts are genuine rather than suppressed by DDL session state.
-    await pool.close();
-    pool=await new mssql.ConnectionPool({...config,database:"last132_agent"}).connect();
+    // Intentionally retain the real migration connection settings. The writer
+    // must prove each mutation by OUTPUT rows even when SQL NOCOUNT is set.
     const preflight=await pool.request().input("tenant",mssql.UniqueIdentifier,tenantId)
-      .query<{NoCount:number;ActiveTenant:number}>(`SELECT CASE WHEN (@@OPTIONS & 512)=512 THEN 1 ELSE 0 END AS NoCount,
+      .query<{NoCount:number;ActiveTenant:number}>(`SET NOCOUNT ON; SELECT CASE WHEN (@@OPTIONS & 512)=512 THEN 1 ELSE 0 END AS NoCount,
         (SELECT COUNT(*) FROM dbo.Tenant WHERE TenantId=@tenant AND Status=N\'active\') AS ActiveTenant`);
-    if(preflight.recordset[0]?.NoCount!==0||preflight.recordset[0]?.ActiveTenant!==1)throw Error("PAIRED_FIXTURE_SESSION_PREFLIGHT_FAILED");
+    if(preflight.recordset[0]?.NoCount!==1||preflight.recordset[0]?.ActiveTenant!==1)throw Error("PAIRED_FIXTURE_SESSION_PREFLIGHT_FAILED");
+    console.log("Paired Casher SQL preflight: NOCOUNT=1; active tenant rows=1");
     // Pinned Casher factory requires the absence of any global DB_SERVER.
     // Temporarily isolate that exact factory invocation only. Existing provider
     // DB configuration is verified local above and restored before any other work.
