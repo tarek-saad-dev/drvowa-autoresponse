@@ -25,7 +25,9 @@ const unready=()=>new OtpApiError("MESSAGE_CONFIRMATION_UNAVAILABLE",503,"Messag
 const invalid=()=>new OtpApiError("MESSAGE_CONFIRMATION_EXPIRED_OR_USED",410,"Message confirmation expired or already used");
 const bad=()=>new OtpApiError("INVALID_REQUEST",400,"Invalid login request");
 
-export { isMessageConfirmationV2Available } from "./message-confirmation-v2-admission";
+import {isMessageConfirmationV2Available} from "./message-confirmation-v2-admission";
+export {isMessageConfirmationV2Available};
+import {resolveProductionReceiverForIntegration,resolveProductionReceiverForInbound,type VerifiedMappingBinding} from "./message-confirmation-v2-receiver-store";
 const uuidParam=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
 const textParam=(name:string,value:string,length:number)=>({name,type:sql.NVarChar(length),value});
 const scopeSql="TenantID=@tenantId AND BusinessID=@businessId AND IntegrationID=@integrationId AND ChannelID=@channelId AND AccountKey=@accountKey AND DestinationPhone=@destinationPhone";
@@ -75,8 +77,24 @@ async function isActiveChannel(scope:V2Pair):Promise<boolean>{
   return !!channel&&channel.isActive&&channel.status==="ACTIVE"&&channel.channel==="WHATSAPP"&&channel.provider==="BAILEYS"&&
     equalId(channel.businessId,scope.businessId)&&equalId(channel.channelConnectionId,scope.channelId)&&channel.externalAccountKey===scope.accountKey;
 }
-function createDraft(raw:V2Pair) {
+function createDraft(raw:V2Pair,mapping?:VerifiedMappingBinding) {
   const pair=pairedConfig(raw);
+  // A production operation re-checks the exact signed receiver mapping under
+  // the same transaction locks as its mutation. Revocation, expiry, changed
+  // account/owner evidence or a different signature fail closed.
+  const writeScopeSql=mapping?`${liveScopeSql}
+    AND EXISTS(SELECT 1 FROM dbo.TblCutClubVerifiedReceiverV2 m WITH (UPDLOCK,HOLDLOCK)
+    WHERE m.MappingID=@mappingId AND m.TenantID=@tenantId AND m.BusinessID=@businessId
+      AND m.IntegrationID=@integrationId AND m.ChannelID=@channelId AND m.AccountKey=@accountKey
+      AND m.DestinationPhone=@destinationPhone AND m.Status='ACTIVE' AND m.ObservedSelfJid=@selfJid
+      AND m.EvidenceDigest=@evidenceDigest AND m.VerifierKeyID=@verifierKeyId AND m.Signature=@signature
+      AND m.ObservedAtUtc=@mappingObserved AND m.ExpiresAtUtc=@mappingExpires AND m.ExpiresAtUtc>SYSUTCDATETIME())`:liveScopeSql;
+  const writerScopeParams=()=>[...scopedParams(pair),...(mapping?[
+    uuidParam("mappingId",mapping.mappingId),textParam("selfJid",mapping.observedSelfJid,64),
+    textParam("evidenceDigest",mapping.evidenceDigest,64),textParam("verifierKeyId",mapping.verifierKeyId,64),
+    textParam("signature",mapping.signature,86),{name:"mappingObserved",type:sql.DateTime2,value:mapping.observedAtUtc},
+    {name:"mappingExpires",type:sql.DateTime2,value:mapping.expiresAtUtc}
+  ]:[])];
   const confirmationChannel:ConfirmationChannel={businessId:pair.businessId,channelConnectionId:pair.channelId,accountKey:pair.accountKey};
   async function start(input:V2StartInput) {
     const {phone,purpose,requestId}=inputIdentity(input,pair);
@@ -88,7 +106,7 @@ function createDraft(raw:V2Pair) {
         @LockOwner='Transaction',@LockTimeout=10000; SELECT @lockStatus AS lockStatus;`,
         [textParam("resource","drvo:message-confirm:"+pair.businessId,128)]);
       if((locked.recordset[0]?.lockStatus??-1)<0)throw unready();
-      const params=[...scopedParams(pair),textParam("phone",phone,20),textParam("purpose",purpose,24),uuidParam("requestId",requestId)];
+      const params=[...writerScopeParams(),textParam("phone",phone,20),textParam("purpose",purpose,24),uuidParam("requestId",requestId)];
       const counts=await trx.query<{RequestCount:number;HourCount:number;TooRecent:number;BusinessHour:number;Duplicate:number}>(`
         WITH requests AS (
           SELECT IntegrationID,RequestID,PhoneNormalized,CreatedAtUtc FROM dbo.TblCutClubMessageConfirmation WHERE BusinessID=@businessId
@@ -110,7 +128,7 @@ function createDraft(raw:V2Pair) {
           DestinationPhone,RequestID,PhoneNormalized,Purpose,ReferenceDigest,Status,CreatedAtUtc,ExpiresAtUtc)
         OUTPUT ${output}
         SELECT @challengeId,@tenantId,@businessId,@integrationId,@channelId,@accountKey,@destinationPhone,@requestId,
-          @phone,@purpose,@digest,'PENDING',@now,DATEADD(SECOND,120,@now) WHERE ${liveScopeSql};`,
+          @phone,@purpose,@digest,'PENDING',@now,DATEADD(SECOND,120,@now) WHERE ${writeScopeSql};`,
         [...params,uuidParam("challengeId",challengeId),textParam("digest",digest,64)]);
       if(inserted.recordset.length!==1)throw unready();
       const row=inserted.recordset[0];
@@ -132,12 +150,12 @@ function createDraft(raw:V2Pair) {
         FROM dbo.TblCutClubMessageConfirmationV2 c
         WHERE ${scopeSql} AND PhoneNormalized=@phone AND ReferenceDigest=@digest AND Status='PENDING'
           AND ExpiresAtUtc>@now AND @occurredAt>=CreatedAtUtc AND @occurredAt<=@now AND @occurredAt<ExpiresAtUtc
-          AND ${liveScopeSql}
+          AND ${writeScopeSql}
           AND NOT EXISTS(SELECT 1 FROM dbo.TblCutClubMessageConfirmationV2 prior WITH (UPDLOCK,HOLDLOCK)
             WHERE prior.ChannelID=@channelId AND prior.InboundProviderMessageID=@messageId)
           AND NOT EXISTS(SELECT 1 FROM dbo.TblCutClubMessageConfirmation prior WITH (UPDLOCK,HOLDLOCK)
             WHERE prior.ChannelConnectionID=@channelId AND prior.InboundProviderMessageID=@messageId);`,
-        [...scopedParams(pair),textParam("phone",evidence.phoneNormalized,20),
+        [...writerScopeParams(),textParam("phone",evidence.phoneNormalized,20),
           textParam("digest",v2Digest(pair,evidence.referenceDigest),64),textParam("messageId",evidence.providerMessageId,256),
           {name:"occurredAt",type:sql.DateTime2,value:evidence.occurredAtUtc}]);
       return accepted.recordset.length===1;
@@ -148,9 +166,9 @@ function createDraft(raw:V2Pair) {
     if(!UUID.test(input.challengeId))throw invalid();
     if(!await isActiveChannel(pair))throw unready();
     return withTransaction(async trx=>{
-      const params=[...scopedParams(pair),uuidParam("requestId",requestId),uuidParam("challengeId",input.challengeId),
+      const params=[...writerScopeParams(),uuidParam("requestId",requestId),uuidParam("challengeId",input.challengeId),
         textParam("phone",phone,20),textParam("purpose",purpose,24)];
-      const match=`${scopeSql} AND RequestID=@requestId AND ChallengeID=@challengeId AND PhoneNormalized=@phone AND Purpose=@purpose AND ${liveScopeSql}`;
+      const match=`${scopeSql} AND RequestID=@requestId AND ChallengeID=@challengeId AND PhoneNormalized=@phone AND Purpose=@purpose AND ${writeScopeSql}`;
       const consumed=await trx.query<V2Row>(`
         DECLARE @now DATETIME2(3)=SYSUTCDATETIME();
         UPDATE dbo.TblCutClubMessageConfirmationV2 WITH (UPDLOCK,HOLDLOCK)
@@ -173,7 +191,30 @@ function createDraft(raw:V2Pair) {
   }
   return {start,accept,consume};
 }
-/** Test-only assembly. The service is inaccessible on a production runtime even if flags change. */
+/** Production assembly can only resolve reviewed, signed persisted receiver
+ * mapping via the authenticated integration. There is no public arbitrary-pair factory. */
+export async function capabilityProductionMessageConfirmationV2(integration:Integration,tenantId:string){
+  if(!isMessageConfirmationV2Available())throw unready();
+  const {pair}=await resolveProductionReceiverForIntegration(integration,tenantId);
+  const {tenantId:verifiedTenant,...scope}=pair;
+  return {available:true as const,tenantId:verifiedTenant,scope};
+}
+export async function startProductionMessageConfirmationV2(input:V2StartInput){
+  if(!isMessageConfirmationV2Available())throw unready();
+  const {pair,binding}=await resolveProductionReceiverForIntegration(input.integration,input.tenantId);
+  return createDraft(pair,binding).start(input);
+}
+export async function consumeProductionMessageConfirmationV2(input:V2ConsumeInput){
+  if(!isMessageConfirmationV2Available())throw unready();
+  const {pair,binding}=await resolveProductionReceiverForIntegration(input.integration,input.tenantId);
+  return createDraft(pair,binding).consume(input);
+}
+export async function acceptProductionMessageConfirmationV2(channel:ConfirmationChannel,event:ConfirmationInbound){
+  if(!isMessageConfirmationV2Available())return false;
+  const {pair,binding}=await resolveProductionReceiverForInbound(channel);
+  return createDraft(pair,binding).accept(channel,event);
+}
+/** Test-only assembly. Not imported or callable by the production HTTP path. */
 export function createIsolatedV2Draft(pair:V2Pair) {
   if(process.env.NODE_ENV!=="test"||process.env.DRVO_TEST_ISOLATED_DB!=="1"||
     process.env.DB_NAME!=="cut_club_message_test_ci"||process.env.DB_SERVER!=="localhost")throw unready();

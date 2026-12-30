@@ -6,12 +6,13 @@ vi.mock("@/lib/db",()=>({query:guards.query}));
 vi.mock("@/modules/otp/message-confirmation-v2",()=>({createIsolatedV2Draft:guards.createDraft}));
 import { POST as start } from "@/app/api/external/v2/otp/message-confirmation/start/route";
 import { POST as consume } from "@/app/api/external/v2/otp/message-confirmation/consume/route";
+import { POST as capability } from "@/app/api/external/v2/otp/message-confirmation/capability/route";
 import { isMessageConfirmationV2Available } from "@/modules/otp/message-confirmation-v2-admission";
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
 const make=(auth?:string)=>new Request("http://localhost/synthetic-off",{method:"POST",
   headers:{"content-type":"application/json",...(auth?{authorization:auth}:{})},body:'{"unexpected":"ignored while hard OFF"}'});
 describe("versioned CUT CLUB provider route hard OFF",()=>{
-  for(const post of [start,consume])it("denies anonymous and well-formed bearer without reading body, touching DB or invoking provider",async()=>{
+  for(const post of [start,consume,capability])it("denies anonymous and well-formed bearer without reading body, touching DB or invoking provider",async()=>{
     vi.stubEnv("CUT_CLUB_MESSAGE_CONFIRMATION_ENABLED","true");
     vi.stubEnv("CUT_CLUB_MESSAGE_CONFIRMATION_V2_ENABLED","true");
     expect(isMessageConfirmationV2Available()).toBe(false);

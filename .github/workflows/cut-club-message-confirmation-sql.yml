@@ -1,7 +1,7 @@
 name: CUT CLUB message confirmation — isolated SQL
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/issue-235']
     paths:
       - 'src/modules/otp/**'
       - 'src/modules/messaging/service.ts'
@@ -9,6 +9,9 @@ on:
       - 'docs/cut-club-message-confirmation-draft/**'
       - 'docs/cut-club-message-confirmation-draft-v2/**'
       - 'tests/integration/cut-club-message-confirmation-v2.test.ts'
+      - 'tests/integration/cut-club-message-confirmation-v2-production.test.ts'
+      - 'docs/cut-club-verified-receiver-draft-v2/**'
+      - 'src/app/api/external/v2/otp/message-confirmation/**'
       - 'tests/fixtures/casher-message-draft/**'
       - 'tests/integration/cut-club-message-confirmation.test.ts'
       - '.github/workflows/cut-club-message-confirmation-sql.yml'
@@ -62,4 +65,4 @@ jobs:
           if(!ready)throw Error('synthetic SQL not ready');
           JS
       - run: npm run db:migrate
-      - run: npx vitest run --no-file-parallelism tests/integration/cut-club-message-confirmation.test.ts tests/integration/cut-club-message-confirmation-v2.test.ts tests/unit/cut-club-message-confirmation-policy.test.ts tests/unit/cut-club-message-confirmation-scope.test.ts
+      - run: npx vitest run --no-file-parallelism tests/integration/cut-club-message-confirmation.test.ts tests/integration/cut-club-message-confirmation-v2.test.ts tests/integration/cut-club-message-confirmation-v2-production.test.ts tests/unit/cut-club-message-confirmation-policy.test.ts tests/unit/cut-club-message-confirmation-scope.test.ts
