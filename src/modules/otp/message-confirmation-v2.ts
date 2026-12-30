@@ -25,11 +25,7 @@ const unready=()=>new OtpApiError("MESSAGE_CONFIRMATION_UNAVAILABLE",503,"Messag
 const invalid=()=>new OtpApiError("MESSAGE_CONFIRMATION_EXPIRED_OR_USED",410,"Message confirmation expired or already used");
 const bad=()=>new OtpApiError("INVALID_REQUEST",400,"Invalid login request");
 
-export function isMessageConfirmationV2Available():boolean {
-  // Deliberately hard OFF, independent of environment flags. No production
-  // start, poll, or inbound dispatch is wired to this isolated draft.
-  return false;
-}
+export { isMessageConfirmationV2Available } from "./message-confirmation-v2-admission";
 const uuidParam=(name:string,value:string)=>({name,type:sql.UniqueIdentifier,value});
 const textParam=(name:string,value:string,length:number)=>({name,type:sql.NVarChar(length),value});
 const scopeSql="TenantID=@tenantId AND BusinessID=@businessId AND IntegrationID=@integrationId AND ChannelID=@channelId AND AccountKey=@accountKey AND DestinationPhone=@destinationPhone";
